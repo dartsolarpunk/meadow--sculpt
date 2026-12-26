@@ -179,7 +179,7 @@ impl NativeMenu {
     }
 
     fn app_menu(&mut self, ed: &Editor) -> Submenu {
-        let app = Submenu::new("OxyBrush", true);
+        let app = Submenu::new("Meadow Sculpt", true);
         let settings = self
             .accelerator(ed, Some(crate::tips::Cmd::Preferences))
             .or_else(|| Some(Accelerator::new(Modifiers::META, Code::Comma)));
@@ -187,7 +187,7 @@ impl NativeMenu {
             .accelerator(ed, Some(crate::tips::Cmd::Quit))
             .or_else(|| Some(Accelerator::new(Modifiers::META, Code::KeyQ)));
         let _ = app.append_items(&[
-            &MenuItem::with_id(ABOUT, "About OxyBrush", true, None),
+            &MenuItem::with_id(ABOUT, "About Meadow Sculpt", true, None),
             &PredefinedMenuItem::separator(),
             &MenuItem::with_id(SETTINGS, "Settings…", true, settings),
             &PredefinedMenuItem::separator(),

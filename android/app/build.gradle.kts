@@ -1,0 +1,38 @@
+// Meadow Sculpt for Android: a NativeActivity app. All code is the Rust library libmeadow_sculpt.so,
+// built by cargo-ndk into src/main/jniLibs before this runs (see .github/workflows/android.yml).
+plugins { id("com.android.application") }
+
+val versionNameProp = (project.findProperty("meadowVersion") as String?) ?: "6.0.0"
+val versionCodeProp = ((project.findProperty("meadowBuild") as String?) ?: "1").toInt()
+
+android {
+    namespace = "com.dartmeadow.sculpt"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "com.dartmeadow.sculpt"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = versionCodeProp
+        versionName = versionNameProp
+    }
+    signingConfigs {
+        create("meadow") {
+            val ks = System.getenv("MEADOW_KEYSTORE")
+            if (ks != null && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("MEADOW_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MEADOW_KEY_ALIAS") ?: "meadow"
+                keyPassword = System.getenv("MEADOW_KEY_PASSWORD") ?: System.getenv("MEADOW_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            // The project's own key when the repository has one, otherwise the debug key (installable, but updates
+            // between builds signed with different keys need an uninstall first).
+            signingConfig = if (System.getenv("MEADOW_KEYSTORE") != null) signingConfigs.getByName("meadow") else signingConfigs.getByName("debug")
+        }
+    }
+    packaging { jniLibs { useLegacyPackaging = true } }
+}

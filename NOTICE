@@ -1,0 +1,17 @@
+Meadow Sculpt
+Copyright 2026 Radical Deepscale LLC (DART Meadow)
+
+This product is built on OxyBrush (https://github.com/crisprintsstuff/OxyBrush),
+Copyright 2026 The OxyBrush Contributors, licensed under MIT OR Apache-2.0.
+Imported from OxyBrush commit a361351c9cedbfcfe9e72c628f912004ac772717 (version 6.0.0).
+
+Changes made in Meadow Sculpt (as required by Apache-2.0 section 4(b)):
+- Android support: new crate crates/meadow-android (NativeActivity entry point), android/ Gradle project,
+  .github/workflows/android.yml; crates/oxy-app split into a library (lib.rs) with desktop_main and android_run;
+  an in-app file chooser on Android (crates/oxy-app/src/dialogs.rs); surface re-creation on resume.
+- Branding: window title, About window and menus say Meadow Sculpt and credit OxyBrush; new icon; repository links.
+- Default look: Midnight theme with the Amber accent and a navy viewport, plus a "Meadow" look.
+- The self-updater is off by default (it fetches OxyBrush releases).
+
+Third-party notices that come with OxyBrush (fonts, meshes, vendored crates) are unchanged; see third_party/ and the
+About window.

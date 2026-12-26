@@ -19,6 +19,8 @@ use winit::window::{Window, WindowId};
 
 struct Gfx {
     window: Arc<Window>,
+    /// Kept so the surface can be made again (Android destroys it whenever the app leaves the screen).
+    instance: wgpu::Instance,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -74,6 +76,8 @@ pub struct App {
     /// The generation of each surface-instance buffer last sent to the
     /// renderer, so transforms are uploaded only when they change.
     instance_uploaded: std::collections::HashMap<u64, u64>,
+    /// Android: off screen, with no window to draw into until `resumed`.
+    paused: bool,
     fur_preview: crate::fur::Preview,
     /// Middle button held over a panel: last pointer position, for drag-scrolling.
     mmb_scroll: Option<Vec2>,
@@ -340,6 +344,7 @@ impl App {
             applied_matcap: None,
             material_slots: vec![None; oxy_render::MATERIAL_SLOTS as usize],
             instance_uploaded: Default::default(),
+            paused: false,
             fur_preview: Default::default(),
             mmb_scroll: None,
             last_pressure: None,
@@ -585,7 +590,7 @@ impl App {
         let saved = self.editor.window_geometry.filter(|_| self.auto.screenshot.is_none());
         let (w, h) = saved.map_or((1440.0, 900.0), |g| (g.width, g.height));
         let mut attrs = Window::default_attributes()
-            .with_title("OxyBrush")
+            .with_title("Meadow Sculpt")
             .with_inner_size(winit::dpi::LogicalSize::new(w, h))
             .with_maximized(saved.is_some_and(|g| g.maximized));
         // Reuse the position only if the title bar would be on a monitor
@@ -650,11 +655,11 @@ impl App {
                 apply_limit_buckets: false,
             }))
             .map_err(|e| format!("no compatible GPU adapter: {e}"))?;
-            Ok::<_, String>((surface, adapter))
+            Ok::<_, String>((instance, surface, adapter))
         };
-        let (surface, adapter) = select_adapter(None)?;
+        let (instance, surface, adapter) = select_adapter(None)?;
         let candidate = adapter.get_info();
-        let (surface, adapter) = if cfg!(target_os = "windows")
+        let (instance, surface, adapter) = if cfg!(target_os = "windows")
             && needs_intel_dx12(
                 candidate.backend,
                 candidate.vendor,
@@ -664,10 +669,11 @@ impl App {
             log::warn!("Using Direct3D 12 for Intel UHD Graphics 600 to avoid a reported Vulkan startup crash");
             drop(surface);
             drop(adapter);
+            drop(instance);
             select_adapter(Some(wgpu::Backends::DX12))
                 .map_err(|e| format!("could not start in Direct3D 12 compatibility mode: {e}"))?
         } else {
-            (surface, adapter)
+            (instance, surface, adapter)
         };
         let info = adapter.get_info();
         log::info!("GPU adapter: {info:?}");
@@ -726,6 +732,7 @@ impl App {
         );
         self.gfx = Some(Gfx {
             window,
+            instance,
             surface,
             device,
             queue,
@@ -740,6 +747,9 @@ impl App {
     }
 
     fn redraw(&mut self, event_loop: &ActiveEventLoop) {
+        if self.paused {
+            return;
+        }
         self.editor.flush_drag();
         self.poll_dialog();
         // Before borrowing the GPU state, so a listener started last frame shows its address.
@@ -850,6 +860,7 @@ impl App {
         let ed = &mut self.editor;
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
             (action, canvas) = ui::draw(ui, ed);
+            crate::dialogs::ui(ui.ctx());
         });
         if let Some(request) = ed.window_request.take() {
             use crate::title_bar::WindowRequest as W;
@@ -1722,7 +1733,7 @@ impl App {
 
     fn spawn_dialog<F>(&mut self, future: F, map: impl FnOnce(Option<PathBuf>) -> DialogReply + Send + 'static)
     where
-        F: std::future::Future<Output = Option<rfd::FileHandle>> + Send + 'static,
+        F: std::future::Future<Output = Option<crate::dialogs::FileHandle>> + Send + 'static,
     {
         self.dialog_active = true;
         let tx = self.dialog_tx.clone();
@@ -1741,7 +1752,7 @@ impl App {
     /// so Shift-click and Ctrl/Cmd-click work in the native panel.
     fn spawn_files<F>(&mut self, future: F, map: impl FnOnce(Option<Vec<PathBuf>>) -> DialogReply + Send + 'static)
     where
-        F: std::future::Future<Output = Option<Vec<rfd::FileHandle>>> + Send + 'static,
+        F: std::future::Future<Output = Option<Vec<crate::dialogs::FileHandle>>> + Send + 'static,
     {
         self.dialog_active = true;
         let tx = self.dialog_tx.clone();
@@ -1779,7 +1790,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("OxyBrush project (*.oxb)", &[oxy_doc::format::EXTENSION])
                     .set_file_name("sculpt.oxb");
                 if let Some(g) = &self.gfx {
@@ -1792,7 +1803,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("OxyBrush project (*.oxb)", &[oxy_doc::format::EXTENSION])
                     .set_file_name("sculpt.oxb");
                 if let Some(g) = &self.gfx {
@@ -1804,7 +1815,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter(
                         "OxyBrush project or mesh",
                         &[
@@ -1828,7 +1839,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter(
                         "Meshes",
                         &[
@@ -1852,7 +1863,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("Matcap image", &["png", "jpg", "jpeg", "PNG", "JPG", "JPEG"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
@@ -1863,7 +1874,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("Reference image", &["png", "jpg", "jpeg", "PNG", "JPG", "JPEG"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
@@ -1882,7 +1893,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new().add_filter(
+                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter(
                     "Alpha image",
                     &[
                         "png", "jpg", "jpeg", "tif", "tiff", "webp", "psd", "PNG", "JPG", "JPEG", "TIF", "TIFF",
@@ -1911,7 +1922,7 @@ impl App {
                     return;
                 }
                 let doc_id = ed.id;
-                let mut dialog = rfd::AsyncFileDialog::new().set_title("Extrude SVG").add_filter("SVG", &["svg"]);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new().set_title("Extrude SVG").add_filter("SVG", &["svg"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -1930,7 +1941,7 @@ impl App {
                     crate::text_geometry_ui::FileKind::Text => ("Load text", "Plain text", &["txt"]),
                     crate::text_geometry_ui::FileKind::Font => ("Open local font", "OpenType font", &["ttf", "otf"]),
                 };
-                let mut dialog = rfd::AsyncFileDialog::new().set_title(title).add_filter(filter, extensions);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new().set_title(title).add_filter(filter, extensions);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -1944,7 +1955,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new().add_filter("Vector displacement EXR", &["exr", "EXR"]);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("Vector displacement EXR", &["exr", "EXR"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -1957,7 +1968,7 @@ impl App {
                     return;
                 }
                 let Some(request) = crate::vdm_bake::request(ed) else { return };
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("Vector displacement EXR", &["exr", "EXR"])
                     .set_file_name("vdm-stamp.exr");
                 if let Some(g) = &self.gfx {
@@ -1973,7 +1984,7 @@ impl App {
                     ed.status = "Select an alpha to export first".into();
                     return;
                 };
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("PNG image", &["png", "PNG"])
                     .set_file_name(format!("{}.png", alpha.name));
                 if let Some(g) = &self.gfx {
@@ -1986,7 +1997,7 @@ impl App {
                     return;
                 }
                 let ext = oxy_sculpt::preset::EXTENSION;
-                let mut dialog = rfd::AsyncFileDialog::new().add_filter("OxyBrush brush preset", &[ext]);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush brush preset", &[ext]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2002,7 +2013,7 @@ impl App {
                 }
                 if let Some(preset) = ed.request_export_preset.take() {
                     let ext = oxy_sculpt::preset::EXTENSION;
-                    let mut dialog = rfd::AsyncFileDialog::new()
+                    let mut dialog = crate::dialogs::AsyncFileDialog::new()
                         .add_filter("OxyBrush brush preset", &[ext])
                         .set_file_name(crate::presets::file_name(&preset.name));
                     if let Some(g) = &self.gfx {
@@ -2023,7 +2034,7 @@ impl App {
                     return;
                 }
                 let mut dialog =
-                    rfd::AsyncFileDialog::new().add_filter("OxyBrush layout", &[crate::custom_layout::EXTENSION]);
+                    crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush layout", &[crate::custom_layout::EXTENSION]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2041,7 +2052,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new().add_filter("OxyBrush keymap", &[keymap::EXTENSION, "txt"]);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush keymap", &[keymap::EXTENSION, "txt"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2051,7 +2062,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("OxyBrush keymap", &[keymap::EXTENSION])
                     .set_file_name("oxybrush.oxkeys");
                 if let Some(g) = &self.gfx {
@@ -2070,7 +2081,7 @@ impl App {
                     .and_then(|p| p.file_stem())
                     .map(|s| format!("{}.{}", s.to_string_lossy(), format.extension()))
                     .unwrap_or_else(|| format!("sculpt.{}", format.extension()));
-                let mut dialog = rfd::AsyncFileDialog::new();
+                let mut dialog = crate::dialogs::AsyncFileDialog::new();
                 if cfg!(target_os = "macos") {
                     // macOS save panels have no file type list: offer only the
                     // type chosen in File > Export type.
@@ -2092,7 +2103,7 @@ impl App {
                 }
                 let doc_id = ed.documents[ed.active_document].id;
                 let mut dialog =
-                    rfd::AsyncFileDialog::new().add_filter("Animated GLB", &["glb"]).set_file_name("oxymorph.glb");
+                    crate::dialogs::AsyncFileDialog::new().add_filter("Animated GLB", &["glb"]).set_file_name("oxymorph.glb");
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2112,7 +2123,7 @@ impl App {
                 };
                 let name = ed.path.as_ref().and_then(|p| p.file_stem()).unwrap_or_else(|| "sculpt".as_ref());
                 let extensions = format.extensions();
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .set_title(format!("Save {}", source.label()))
                     .add_filter(format.label(), extensions)
                     .set_file_name(format!("{}{suffix}.{}", name.to_string_lossy(), extensions[0]));
@@ -2129,7 +2140,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .set_title(request.label())
                     .add_filter("Texture", &["png", "jpg", "jpeg"]);
                 if let Some(g) = &self.gfx {
@@ -2154,7 +2165,7 @@ impl App {
                 };
                 let name = ed.path.as_ref().and_then(|p| p.file_stem()).unwrap_or_else(|| "sculpt".as_ref());
                 let extension = image.extension();
-                let mut dialog = rfd::AsyncFileDialog::new()
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .set_title(format!("Save {label}"))
                     .add_filter(image.label(), &[extension])
                     .set_file_name(format!("{}-{suffix}.{extension}", name.to_string_lossy()));
@@ -2170,7 +2181,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new().add_filter("Python script", &["py", "PY"]);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("Python script", &["py", "PY"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2180,7 +2191,7 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = rfd::AsyncFileDialog::new().add_filter("OxyBrush add-on", &["oxyaddon"]);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush add-on", &["oxyaddon"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2607,6 +2618,7 @@ fn poll_background(ed: &mut Editor) -> bool {
 
 impl ApplicationHandler for App {
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        self.paused = cfg!(target_os = "android");
         self.editor.force_autosave();
         self.editor.autosaver.finish();
     }
@@ -2736,15 +2748,31 @@ impl ApplicationHandler for App {
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gfx.is_some() {
+        self.paused = false;
+        if let Some(g) = &mut self.gfx {
+            // Android gives the app a new native window each time it comes back: draw into a fresh surface.
+            #[cfg(target_os = "android")]
+            match g.instance.create_surface(g.window.clone()) {
+                Ok(surface) => {
+                    let size = g.window.inner_size();
+                    g.config.width = size.width.max(1);
+                    g.config.height = size.height.max(1);
+                    surface.configure(&g.device, &g.config);
+                    g.surface = surface;
+                    g.window.request_redraw();
+                }
+                Err(e) => log::error!("could not recreate the drawing surface: {e}"),
+            }
+            #[cfg(not(target_os = "android"))]
+            let _ = &g.instance;
             self.sync_agent();
             return;
         }
         if let Err(e) = self.init_gfx(event_loop) {
             log::error!("failed to initialize graphics: {e}");
-            rfd::MessageDialog::new()
-                .set_title("OxyBrush")
-                .set_description(format!("OxyBrush could not initialize graphics:\n{e}"))
+            crate::dialogs::MessageDialog::new()
+                .set_title("Meadow Sculpt")
+                .set_description(format!("Meadow Sculpt could not initialize graphics:\n{e}"))
                 .show();
             event_loop.exit();
             return;

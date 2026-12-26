@@ -1271,16 +1271,16 @@ impl Default for Settings {
             split_view: "off".into(),
             split_ratio: 0.5,
             custom_matcap: String::new(),
-            background_style: view.background_style,
-            background: view.background,
-            background_center: view.background_center,
+            background_style: oxy_render::BackgroundStyle::Gradient,
+            background: [0.012, 0.024, 0.062],
+            background_center: [0.003, 0.005, 0.014],
             focal_mm: oxy_render::default_focal_mm(),
             recent_files: Vec::new(),
-            theme: ThemePreset::Graphite,
+            theme: ThemePreset::Midnight,
             atelier_workspace: Workspace::default(),
             atelier_shelf: true,
             theme_mix: ThemeMix::default(),
-            accent: AccentPreset::Terracotta,
+            accent: AccentPreset::Amber,
             custom_accent: [0xE0, 0x7A, 0x4F],
             corner_style: CornerStyle::Rounded,
             slider_size: SliderSize::Normal,
@@ -2085,7 +2085,7 @@ mod tests {
 
     #[test]
     fn studio_theme_is_saved_and_graphite_stays_the_default() {
-        assert_eq!(Settings::default().theme, ThemePreset::Graphite);
+        assert_eq!(Settings::default().theme, ThemePreset::Midnight);
         let s = Settings { theme: ThemePreset::Studio, ..Settings::default() };
         assert!(s.to_text().contains("theme = studio"));
         assert_eq!(Settings::from_text(&s.to_text()).theme, ThemePreset::Studio);

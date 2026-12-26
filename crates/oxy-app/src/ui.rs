@@ -2238,10 +2238,18 @@ struct Look {
     background: (oxy_render::BackgroundStyle, [f64; 3], [f64; 3]),
 }
 
-const LOOKS: [Look; 4] = [
+const LOOKS: [Look; 5] = [
+    Look {
+        name: "Meadow",
+        note: "DART Meadow: deep navy glass panels, a gold accent, rounded corners and a navy viewport. Meadow Sculpt's default look.",
+        theme: ThemePreset::Midnight,
+        accent: AccentPreset::Amber,
+        corners: CornerStyle::Rounded,
+        background: (oxy_render::BackgroundStyle::Gradient, [0.012, 0.024, 0.062], [0.003, 0.005, 0.014]),
+    },
     Look {
         name: "Classic",
-        note: "Neutral graphite, the clay accent and rounded corners: OxyBrush's default look.",
+        note: "Neutral graphite, the clay accent and rounded corners: OxyBrush's look.",
         theme: ThemePreset::Graphite,
         accent: AccentPreset::Terracotta,
         corners: CornerStyle::Rounded,
@@ -5866,7 +5874,7 @@ fn help_menu(ui: &mut Ui, ed: &mut Editor) {
     if tips::hover(ui.button("Changelog"), plain::CHANGELOG).clicked() {
         open(ui, format!("{REPO_URL}/blob/main/CHANGELOG.md"));
     }
-    if tips::hover(ui.button("About OxyBrush"), plain::ABOUT).clicked() {
+    if tips::hover(ui.button("About Meadow Sculpt"), plain::ABOUT).clicked() {
         ed.show_about = true;
     }
 }
@@ -8959,10 +8967,12 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
 
     let info = ed.system_info.clone();
     let mut copied = false;
-    egui::Window::new("About OxyBrush").open(&mut ed.show_about).resizable(false).show(&ctx, |ui| {
-        ui.heading(format!("OxyBrush {}", env!("CARGO_PKG_VERSION")));
-        ui.label("An open-source digital sculpting application written in Rust.");
-        ui.label("Licensed under MIT OR Apache-2.0.");
+    egui::Window::new("About Meadow Sculpt").open(&mut ed.show_about).resizable(false).show(&ctx, |ui| {
+        ui.heading(format!("Meadow Sculpt {}", env!("CARGO_PKG_VERSION")));
+        ui.label("Digital sculpting by DART Meadow (Radical Deepscale LLC), for desktop and Android.");
+        ui.label("Built on OxyBrush by The OxyBrush Contributors, used under MIT OR Apache-2.0.");
+        tips::hover(ui.hyperlink(crate::support::UPSTREAM_URL), plain::REPO);
+        ui.label("Meadow Sculpt is licensed under MIT OR Apache-2.0 too.");
         ui.label(
             RichText::new("Interface font: Inter, by The Inter Project Authors, under the SIL Open Font License 1.1.")
                 .weak()
@@ -9000,7 +9010,7 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
         ui.add_space(6.0);
         ui.label(
             RichText::new(
-                "OxyBrush is an independent project, not affiliated with any commercial sculpting software vendor.",
+                "Meadow Sculpt is a DART Meadow product. It is not made or endorsed by the OxyBrush project, nor affiliated with any commercial sculpting software vendor.",
             )
             .small()
             .weak(),

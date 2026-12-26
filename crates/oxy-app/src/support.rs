@@ -11,7 +11,9 @@ use std::fs::File;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
-pub const REPO_URL: &str = "https://github.com/crisprintsstuff/OxyBrush";
+pub const REPO_URL: &str = "https://github.com/dartsolarpunk/meadow--sculpt";
+/// The project Meadow Sculpt is built on.
+pub const UPSTREAM_URL: &str = "https://github.com/crisprintsstuff/OxyBrush";
 
 pub fn log_dir() -> Option<PathBuf> {
     let app = if cfg!(windows) { "OxyBrush" } else { "oxybrush" };
@@ -58,7 +60,8 @@ pub fn init_logging() -> Option<PathBuf> {
         env_logger::Env::default().default_filter_or("info,wgpu_core=warn,wgpu_hal=warn,naga=warn"),
     )
     .target(env_logger::Target::Pipe(Box::new(Tee { file })))
-    .init();
+    .try_init()
+    .ok(); // on Android the system logger is already installed
 
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

@@ -1,0 +1,23 @@
+[package]
+name = "meadow-android"
+description = "Meadow Sculpt for Android (built on OxyBrush)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# The library Android loads (NativeActivity: lib_name = meadow_sculpt).
+[lib]
+name = "meadow_sculpt"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+oxy-app = { path = "../oxy-app", default-features = false }
+winit = { workspace = true, features = ["android-native-activity"] }
+android_logger = "0.15"
+log.workspace = true
+
+# Not the workspace lints: `android_main` must be exported by name, which needs an unsafe attribute,
+# and the environment is set before any other thread starts.

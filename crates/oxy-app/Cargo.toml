@@ -1,6 +1,6 @@
 [package]
 name = "oxy-app"
-description = "OxyBrush desktop application"
+description = "Meadow Sculpt (built on OxyBrush): the sculpting application"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,7 +14,8 @@ path = "src/main.rs"
 [features]
 # Opt-in update checks and downloads (docs/rfcs/0002-updates.md). Build with
 # --no-default-features for a copy with no network code at all.
-default = ["updater"]
+# Off in Meadow Sculpt: the updater would fetch OxyBrush releases, signed with their key.
+default = []
 updater = ["oxy-update/network"]
 
 [dependencies]
@@ -38,7 +39,6 @@ log.workspace = true
 env_logger.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
-rfd.workspace = true
 fs4 = "0.13.1"
 dirs.workspace = true
 png.workspace = true
@@ -50,6 +50,9 @@ oxy-update.workspace = true
 rayon.workspace = true
 bytemuck.workspace = true
 sha2.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd.workspace = true
 
 [lints]
 workspace = true
