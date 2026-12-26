@@ -1,0 +1,9 @@
+{
+  "name": "Measure",
+  "version": "1.1",
+  "description": "Shows the size (width × height × depth) and volume of the active piece, in millimetres or inches (Preferences > Units), and draws its bounding box while this panel is open.",
+  "api": 5,
+  "capabilities": ["read_mesh", "overlay"],
+  "commands": [{ "id": "measure", "label": "Measure" }],
+  "params": []
+}

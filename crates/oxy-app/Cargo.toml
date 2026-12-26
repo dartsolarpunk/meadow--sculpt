@@ -1,0 +1,63 @@
+[package]
+name = "oxy-app"
+description = "OxyBrush desktop application"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "oxybrush"
+path = "src/main.rs"
+
+[features]
+# Opt-in update checks and downloads (docs/rfcs/0002-updates.md). Build with
+# --no-default-features for a copy with no network code at all.
+default = ["updater"]
+updater = ["oxy-update/network"]
+
+[dependencies]
+oxy-mesh.workspace = true
+oxy-sculpt.workspace = true
+oxy-history.workspace = true
+oxy-io.workspace = true
+oxy-render.workspace = true
+oxy-doc.workspace = true
+oxy-topo.workspace = true
+oxy-mcp.workspace = true
+oxy-plugin.workspace = true
+glam.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+egui-winit.workspace = true
+pollster.workspace = true
+log.workspace = true
+env_logger.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+rfd.workspace = true
+fs4 = "0.13.1"
+dirs.workspace = true
+png.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["exr", "hdr", "jpeg", "tiff", "webp"] }
+miniz_oxide.workspace = true
+# JPEG matcaps (pure Rust; MIT OR Apache-2.0 OR Zlib).
+zune-jpeg = "0.5"
+oxy-update.workspace = true
+rayon.workspace = true
+bytemuck.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+winresource = "0.1.34"
+
+# The macOS menu bar (RFC 0028). Pure Rust on macOS (objc2); not built
+# elsewhere.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.21", default-features = false }

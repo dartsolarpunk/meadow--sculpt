@@ -1,0 +1,85 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Vendored, patched dependencies (see third_party/README.md).
+exclude = ["third_party/winit"]
+
+[workspace.package]
+version = "6.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/crisprintsstuff/OxyBrush"
+rust-version = "1.88"
+
+[workspace.dependencies]
+oxy-mesh = { path = "crates/oxy-mesh" }
+oxy-sculpt = { path = "crates/oxy-sculpt" }
+oxy-history = { path = "crates/oxy-history" }
+oxy-io = { path = "crates/oxy-io" }
+oxy-render = { path = "crates/oxy-render" }
+oxy-topo = { path = "crates/oxy-topo" }
+oxy-vdb = { path = "crates/oxy-vdb" }
+oxy-doc = { path = "crates/oxy-doc" }
+oxy-ztl = { path = "crates/oxy-ztl" }
+oxy-update = { path = "crates/oxy-update", default-features = false }
+oxy-mcp = { path = "crates/oxy-mcp" }
+oxy-plugin = { path = "crates/oxy-plugin" }
+
+glam = { version = "0.34", features = ["bytemuck"] }
+rayon = "1.12"
+rustc-hash = "2.1"
+bytemuck = { version = "1.25", features = ["derive"] }
+tobj = { version = "4", default-features = false }
+wgpu = "30"
+winit = "0.30"
+egui = { version = "0.37", features = ["default_fonts"] }
+egui-wgpu = "0.37"
+egui-winit = { version = "0.37", features = ["accesskit"] }
+rfd = "0.17"
+pollster = "1"
+log = "0.4"
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
+crc32fast = "1.5"
+dirs = "7"
+miniz_oxide = "0.9"
+serde_json = "1"
+fbx-reader = "0.1"
+fbx-rs = "0.1"
+# In-process plugins (docs/rfcs/0011-wasm-plugins.md): a pure-Rust WebAssembly
+# interpreter. `wat` lets plugins and tests be written as WebAssembly text.
+# `portable-dispatch`: the loop-based interpreter, which cannot overflow the
+# native stack whatever the optimization level or target (the tail-call one
+# overflowed in test builds).
+wasmi = { version = "2", default-features = false, features = ["std", "validate", "wat", "portable-dispatch"] }
+# Opt-in updater (see docs/rfcs/0002-updates.md). ureq/rustls/ring are the
+# documented exception to the pure-Rust rule (ring compiles a little C/asm).
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+sha2 = "0.10"
+ed25519-dalek = "2"
+getrandom = "0.3"
+png = "0.18"
+env_logger = "0.11"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+debug = 1
+
+# Published binaries: smaller and faster to download (no debug info).
+[profile.dist]
+inherits = "release"
+debug = 0
+strip = true
+lto = "thin"
+
+# winit 0.30.13 with one change: a Windows Ink pen touching down with its
+# barrel button held is reported as the right mouse button (issue #59).
+[patch.crates-io]
+winit = { path = "third_party/winit" }

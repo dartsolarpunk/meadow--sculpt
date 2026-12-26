@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OxyBrush — High-Performance 3D Digital Sculpting in Rust</title>
+  <meta name="description" content="OxyBrush is a lightweight, open-source 3D digital sculpting app written in Rust. Features multiresolution subdivision, 19 sculpting brushes, vertex color painting, posing, glTF export, SSAO viewport shading, and background meshing.">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@1.59.0/dist/umd/lucide.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+            display: ['Outfit', 'sans-serif'],
+          },
+          colors: {
+            oxy: {
+                pink: '#ec4899',
+                purple: '#a855f7',
+                blue: '#3b82f6',
+                dark: '#050505'
+            },
+            // Kept for semantic text highlights in changelogs
+            accent: {
+              cyan: '#38bdf8',
+              emerald: '#34d399',
+              violet: '#a78bfa',
+              amber: '#fbbf24'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+        background-color: #050505;
+        color: #f8fafc;
+        overflow-x: hidden;
+    }
+
+    /* Fluid Gradient Blobs */
+    @keyframes blob {
+        0% { transform: translate(0px, 0px) scale(1); }
+        33% { transform: translate(50px, -50px) scale(1.1); }
+        66% { transform: translate(-20px, 40px) scale(0.9); }
+        100% { transform: translate(0px, 0px) scale(1); }
+    }
+    
+    .animate-blob { animation: blob 10s infinite; }
+    .animation-delay-2000 { animation-delay: 2s; }
+    .animation-delay-4000 { animation-delay: 4s; }
+    .animation-delay-6000 { animation-delay: 6s; }
+
+    /* Glassmorphism Utilities */
+    .glass {
+        background: rgba(255, 255, 255, 0.03);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+    }
+    
+    .glass-card:hover {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(236, 72, 153, 0.3);
+        box-shadow: 0 0 40px rgba(168, 85, 247, 0.15);
+        transform: translateY(-5px);
+    }
+    
+    .glass-card {
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Text Gradients */
+    .text-gradient {
+        background: linear-gradient(135deg, #ec4899 0%, #a855f7 50%, #3b82f6 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    /* Brush Specific Styles */
+    .clay-gradient { background: radial-gradient(circle at 35% 35%, #e09f80 0%, #b86b4b 55%, #632d18 100%); }
+    .matcap-pearl { background: radial-gradient(circle at 30% 30%, #ffffff 0%, #cbd5e1 45%, #475569 85%, #1e293b 100%); }
+    .matcap-obsidian { background: radial-gradient(circle at 35% 30%, #64748b 0%, #1e293b 50%, #020617 100%); }
+    .matcap-bronze { background: radial-gradient(circle at 30% 30%, #fde047 0%, #b45309 60%, #451a03 100%); }
+    
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #050505; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(236, 72, 153, 0.5); }
+  </style>
+</head>
+<body class="antialiased selection:bg-oxy-pink selection:text-white flex flex-col min-h-screen">
+
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-full focus:bg-white focus:text-black focus:font-semibold focus:text-sm">Skip to content</a>
+
+  <!-- Ambient Background Elements -->
+  <div class="fixed inset-0 overflow-hidden pointer-events-none z-0">
+      <div class="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-oxy-pink/20 rounded-full mix-blend-screen filter blur-[120px] animate-blob"></div>
+      <div class="absolute top-[20%] right-[-10%] w-[600px] h-[600px] bg-oxy-purple/20 rounded-full mix-blend-screen filter blur-[120px] animate-blob animation-delay-2000"></div>
+      <div class="absolute bottom-[-20%] left-[20%] w-[700px] h-[700px] bg-oxy-blue/20 rounded-full mix-blend-screen filter blur-[120px] animate-blob animation-delay-4000"></div>
+  </div>
+
+  <!-- Notification Toast -->
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="fixed bottom-6 right-6 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none flex items-center gap-3 px-4 py-3 max-w-[calc(100vw-3rem)] rounded-2xl glass text-xs font-mono text-slate-200 shadow-2xl">
+    <div class="w-2 h-2 rounded-full bg-oxy-pink animate-ping" aria-hidden="true"></div>
+    <span id="toastMsg"></span>
+  </div>
+
+  <!-- Navigation -->
+  <header class="fixed w-full z-40 top-0 transition-all duration-300 glass border-x-0 border-t-0 border-b border-white/5">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
+      
+      <!-- Brand -->
+      <a href="#" class="flex items-center gap-3 group">
+        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-oxy-pink to-oxy-blue p-[2px] shadow-lg">
+          <div class="w-full h-full bg-[#050505] rounded-full flex items-center justify-center text-white group-hover:text-oxy-pink transition-colors">
+            <i data-lucide="box" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="font-display font-bold text-xl tracking-wide text-white">OxyBrush</span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/20 text-slate-300 font-medium" data-latest-version>v5.0.0</span>
+        </div>
+      </a>
+
+      <!-- Desktop Nav -->
+      <nav class="hidden lg:flex items-center gap-8 text-xs font-medium font-sans text-slate-300">
+        <a href="#latest-highlights" class="hover:text-oxy-pink transition-colors flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-oxy-pink"></span>
+          <span>What's new</span>
+        </a>
+        <a href="#features" class="hover:text-oxy-purple transition-colors">Sculpting System</a>
+        <a href="living-strokes/" class="hover:text-oxy-pink transition-colors">Living Strokes</a>
+        <a href="#brushes" class="hover:text-oxy-blue transition-colors">Brushes</a>
+        <a href="#performance" class="hover:text-white transition-colors">Performance</a>
+        <a href="#architecture" class="hover:text-oxy-pink transition-colors">Architecture</a>
+        <a href="#changelog" class="hover:text-oxy-purple transition-colors">Changelog</a>
+      </nav>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-3">
+        <a href="#downloads" class="px-5 py-2.5 rounded-full bg-gradient-to-r from-oxy-pink to-oxy-purple hover:opacity-90 text-white font-semibold text-xs transition-all flex items-center gap-1.5 shadow-lg">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span data-latest-version data-short>Get v5.0.0</span>
+        </a>
+        <a href="https://discord.gg/Vfm7Km7xvG" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-full glass hover:bg-white/10 text-slate-300 hover:text-white transition-all group" title="Join the OxyBrush Discord" aria-label="OxyBrush community on Discord">
+          <svg class="w-4 h-4 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>
+        </a>
+        <a href="https://github.com/crisprintsstuff/OxyBrush" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-full glass hover:bg-white/10 text-slate-300 hover:text-white transition-all group" title="GitHub repository" aria-label="OxyBrush on GitHub">
+          <svg class="w-4 h-4 group-hover:scale-110 transition-transform" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"></path></svg>
+        </a>
+      </div>
+
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="flex-grow relative z-10 pt-20 focus:outline-none">
+    
+    <!-- Hero Section -->
+    <section class="relative pt-24 pb-20 border-b border-white/5">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 text-center relative z-10">
+        
+        <!-- Badge row -->
+        <div class="inline-flex flex-wrap items-center justify-center gap-3 mb-8">
+          <span class="glass px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-oxy-pink animate-pulse"></span>
+            Rust + wgpu + Naga
+          </span>
+          <span class="glass px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 flex items-center gap-2">
+            <i data-lucide="monitor" class="w-3.5 h-3.5 text-oxy-purple"></i>
+            Windows &bull; macOS &bull; Linux
+          </span>
+          <span class="glass px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5 text-oxy-blue"></i>
+            Atomic .oxb Format
+          </span>
+        </div>
+
+        <h1 class="text-5xl sm:text-6xl lg:text-7xl font-display font-extrabold tracking-tight mb-6 leading-tight">
+          High-performance <br class="hidden sm:block"/> <span class="text-gradient">3D digital sculpting</span> in pure Rust
+        </h1>
+
+        <p class="text-slate-400 text-lg max-w-3xl mx-auto mb-10 font-light leading-relaxed">
+          OxyBrush is a lightweight, responsive desktop 3D sculpting studio built for speed and stability. Sculpt at dense multiresolution levels without UI lockup, render instant viewport ambient occlusion and cavity details, and paint organic forms with 17 dedicated tools.
+        </p>
+
+        <!-- CTA Downloads / Commands -->
+        <div class="flex flex-wrap items-center justify-center gap-4 mb-16">
+          <a href="#downloads" class="px-8 py-4 rounded-full bg-white hover:bg-slate-200 text-black font-semibold transition-all flex items-center gap-2 shadow-xl hover:shadow-2xl hover:-translate-y-1">
+            <i data-lucide="download-cloud" class="w-5 h-5 text-oxy-pink"></i>
+            <span>Download <span data-latest-version>v5.0.0</span></span>
+          </a>
+          <button type="button" onclick="copyCommand('git clone https://github.com/crisprintsstuff/OxyBrush.git')" aria-label="Copy command: git clone https://github.com/crisprintsstuff/OxyBrush.git" class="px-6 py-4 rounded-full glass hover:bg-white/10 text-slate-300 hover:text-white font-mono text-xs transition-all flex items-center gap-3">
+            <i data-lucide="terminal" class="w-4 h-4 text-oxy-blue"></i>
+            <span>git clone https://github.com/crisprintsstuff/OxyBrush.git</span>
+            <i data-lucide="copy" class="w-4 h-4 opacity-50"></i>
+          </button>
+        </div>
+
+        <!-- Metric highlights -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-4xl mx-auto pt-8 border-t border-white/5">
+          <div class="glass glass-card p-6 rounded-3xl">
+            <div class="text-3xl font-display font-bold text-white mb-1">5.2M+</div>
+            <div class="text-xs text-slate-400 uppercase tracking-wide">Dense Triangles</div>
+          </div>
+          <div class="glass glass-card p-6 rounded-3xl">
+            <div class="text-3xl font-display font-bold text-oxy-pink mb-1">~0.7s</div>
+            <div class="text-xs text-slate-400 uppercase tracking-wide">Level Switch Speed</div>
+          </div>
+          <div class="glass glass-card p-6 rounded-3xl">
+            <div class="text-3xl font-display font-bold text-oxy-purple mb-1">19 Brushes</div>
+            <div class="text-xs text-slate-400 uppercase tracking-wide">Plus Mask, Paint, Insert &amp; Cut Tools</div>
+          </div>
+          <div class="glass glass-card p-6 rounded-3xl">
+            <div class="text-3xl font-display font-bold text-oxy-blue mb-1">Zero Lag</div>
+            <div class="text-xs text-slate-400 uppercase tracking-wide">Worker Decimation</div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Latest release highlights -->
+    <section id="latest-highlights" class="py-24 border-b border-white/5">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        
+        <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
+          <div>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-oxy-pink/10 border border-oxy-pink/20 text-oxy-pink text-xs font-bold uppercase tracking-wider mb-4">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              What's New in v5.0.0
+            </div>
+            <h2 class="text-4xl font-display font-extrabold text-white tracking-tight">Sculpting, Retopology, and Saved Cameras</h2>
+          </div>
+          <a data-release-link href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v5.0.0" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-oxy-blue hover:text-oxy-pink transition-colors flex items-center gap-1.5 self-start md:self-end">
+            <span>View GitHub Release</span>
+            <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+
+          <div class="glass glass-card p-8 rounded-3xl flex flex-col justify-between relative overflow-hidden group">
+            <div class="absolute -right-12 -top-12 w-32 h-32 bg-oxy-pink/20 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
+            <div class="relative z-10">
+              <div class="w-12 h-12 rounded-2xl glass flex items-center justify-center text-oxy-pink mb-6">
+                <i data-lucide="move" class="w-6 h-6"></i>
+              </div>
+              <h3 class="text-xl font-display font-bold text-white mb-3">Stronger Smooth and Retopology</h3>
+              <p class="text-slate-400 text-sm leading-relaxed mb-6">
+                Smooth with strength up to 4.00, mirror retopology across X, snap strips to cage borders, and slide edges.
+              </p>
+            </div>
+            <div class="pt-4 border-t border-white/10 flex items-center gap-2 text-xs text-oxy-pink font-medium relative z-10">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              <span>New in 5.0.0</span>
+            </div>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl flex flex-col justify-between relative overflow-hidden group">
+            <div class="absolute -right-12 -top-12 w-32 h-32 bg-oxy-purple/20 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
+            <div class="relative z-10">
+              <div class="w-12 h-12 rounded-2xl glass flex items-center justify-center text-oxy-purple mb-6">
+                <i data-lucide="printer" class="w-6 h-6"></i>
+              </div>
+              <h3 class="text-xl font-display font-bold text-white mb-3">Saved Cameras</h3>
+              <p class="text-slate-400 text-sm leading-relaxed mb-6">
+                Save a shot with its framing and output size, then export a PNG with the viewport renderer.
+              </p>
+            </div>
+            <div class="pt-4 border-t border-white/10 flex items-center gap-2 text-xs text-oxy-purple font-medium relative z-10">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              <span>New in 5.0.0</span>
+            </div>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl flex flex-col justify-between relative overflow-hidden group">
+            <div class="absolute -right-12 -top-12 w-32 h-32 bg-oxy-blue/20 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
+            <div class="relative z-10">
+              <div class="w-12 h-12 rounded-2xl glass flex items-center justify-center text-oxy-blue mb-6">
+                <i data-lucide="download" class="w-6 h-6"></i>
+              </div>
+              <h3 class="text-xl font-display font-bold text-white mb-3">Fur Grooming</h3>
+              <p class="text-slate-400 text-sm leading-relaxed mb-6">
+                Comb and shape denser coats, then trim, shave, or regrow strands on the surface.
+              </p>
+            </div>
+            <div class="pt-4 border-t border-white/10 flex items-center gap-2 text-xs text-oxy-blue font-medium relative z-10">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              <span>New in 5.0.0</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Sculpting Capabilities -->
+    <section id="features" class="py-24 border-b border-white/5">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        
+        <div class="text-center mb-16">
+            <div class="text-sm font-bold text-oxy-purple uppercase tracking-widest mb-3">Sculpting Architecture</div>
+            <h2 class="text-4xl md:text-5xl font-display font-extrabold text-white tracking-tight mb-6">Designed for Technical Artists</h2>
+            <p class="text-slate-400 text-lg max-w-2xl mx-auto">
+              From non-destructive multiresolution subdivision to stroke stabilization, OxyBrush gives you the precision of industry-standard tools in a native footprint.
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="w-10 h-10 rounded-2xl glass flex items-center justify-center text-white mb-4">
+              <i data-lucide="layers-3" class="w-5 h-5"></i>
+            </div>
+            <h4 class="font-display font-bold text-lg text-white mb-2">Multiresolution Sub-D</h4>
+            <p class="text-sm text-slate-400 leading-relaxed">
+              Press <code class="bg-white/10 px-1 py-0.5 rounded font-mono text-white">Ctrl+D</code> to add subdivision levels; navigate up and down with <code class="bg-white/10 px-1 py-0.5 rounded font-mono text-white">D</code> / <code class="bg-white/10 px-1 py-0.5 rounded font-mono text-white">Shift+D</code>. Modifications made on lower levels automatically carry higher-frequency detail along.
+            </p>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="w-10 h-10 rounded-2xl glass flex items-center justify-center text-white mb-4">
+              <i data-lucide="compass" class="w-5 h-5"></i>
+            </div>
+            <h4 class="font-display font-bold text-lg text-white mb-2">Lazy Mouse &amp; Stroke Modes</h4>
+            <p class="text-sm text-slate-400 leading-relaxed">
+              Stabilize strokes with an elastic drag rope, draw straight lines with Line Mode, drag out single dabs with Stamp Mode, or scatter dabs with procedural Spray dynamics.
+            </p>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="w-10 h-10 rounded-2xl glass flex items-center justify-center text-white mb-4">
+              <i data-lucide="image" class="w-5 h-5"></i>
+            </div>
+            <h4 class="font-display font-bold text-lg text-white mb-2">Procedural Alphas</h4>
+            <p class="text-sm text-slate-400 leading-relaxed">
+              Seven built-in procedural alphas (Noise, Bumps, Scales, Cracks, Stripes, Rings, Square) plus import for custom 8-bit or 16-bit grayscale PNG stamp textures with follow-stroke rotation.
+            </p>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="w-10 h-10 rounded-2xl glass flex items-center justify-center text-white mb-4">
+              <i data-lucide="shield" class="w-5 h-5"></i>
+            </div>
+            <h4 class="font-display font-bold text-lg text-white mb-2">Masking &amp; Face Groups</h4>
+            <p class="text-sm text-slate-400 leading-relaxed">
+              Box marquee or lasso mask selection, unmask, cavity masking, peak masking, mask blur/sharpen, and island/group isolation with <code class="bg-white/10 px-1 py-0.5 rounded font-mono text-white">Ctrl+Shift+Click</code>.
+            </p>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="w-10 h-10 rounded-2xl glass flex items-center justify-center text-white mb-4">
+              <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+            </div>
+            <h4 class="font-display font-bold text-lg text-white mb-2">Voxel Remesh &amp; Decimation</h4>
+            <p class="text-sm text-slate-400 leading-relaxed">
+              Seamlessly rebuild geometry topology using background voxel remeshing or quadric decimation (e.g. 1.3M triangles down to 131k in ~6 seconds).
+            </p>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="w-10 h-10 rounded-2xl glass flex items-center justify-center text-white mb-4">
+              <i data-lucide="hard-drive" class="w-5 h-5"></i>
+            </div>
+            <h4 class="font-display font-bold text-lg text-white mb-2">Atomic .oxb Project Files</h4>
+            <p class="text-sm text-slate-400 leading-relaxed">
+              Native compressed format with CRC32 checksums on every section, background autosave every 2 minutes, crash recovery, and export/import for OBJ and binary STL formats.
+            </p>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Brushes showcase (a selection) -->
+    <section id="brushes" class="py-24 border-b border-white/5 relative">
+        <div class="absolute inset-0 bg-gradient-to-b from-oxy-blue/5 to-transparent pointer-events-none"></div>
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
+        
+        <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
+          <div>
+            <div class="text-sm font-bold text-oxy-blue uppercase tracking-widest mb-3">Brush Palette</div>
+            <h2 class="text-4xl font-display font-extrabold text-white tracking-tight">19 Sculpting Brushes</h2>
+            <p class="text-slate-400 mt-3 max-w-xl">A selection below. The same shelf also holds Mask, Paint, Insert Primitives, Tube and three cutting tools, with rendered clay previews, number keys that follow your shelf order, and drag-to-reorder.</p>
+          </div>
+          <div class="text-sm font-medium text-slate-300 glass px-5 py-2.5 rounded-full">
+            Hold <span class="text-white font-bold bg-white/10 px-2 py-0.5 rounded">Alt</span> to flip Raise &harr; Carve
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4">
+          
+          <!-- Brushes (Generated identical structural content, updated styling) -->
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Draw</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">General</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Clay</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Organic</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Clay Strips</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Planes</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full matcap-pearl mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Smooth</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Relax</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Inflate</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Push</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full matcap-obsidian mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Flatten</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Area</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Pinch</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Crease</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Crease</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Folds</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Layer</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Offset</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Grab</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Move</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Snake</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Horns</span>
+          </div>
+          <div class="glass glass-card p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full matcap-obsidian mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Mask</span>
+            <span class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Isolate</span>
+          </div>
+          <div class="glass glass-card border-oxy-pink/40 p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full matcap-pearl mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Polish</span>
+            <span class="text-[10px] text-oxy-pink uppercase tracking-wide mt-1">Plane</span>
+          </div>
+          <div class="glass glass-card border-oxy-purple/40 p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full matcap-bronze mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Trim</span>
+            <span class="text-[10px] text-oxy-purple uppercase tracking-wide mt-1">Hard Cut</span>
+          </div>
+          <div class="glass glass-card border-oxy-blue/40 p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Topo Move</span>
+            <span class="text-[10px] text-oxy-blue uppercase tracking-wide mt-1">Connected</span>
+          </div>
+          <div class="glass glass-card border-white/30 p-4 rounded-3xl flex flex-col items-center text-center">
+            <div class="w-14 h-14 rounded-full clay-gradient mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Noise</span>
+            <span class="text-[10px] text-white uppercase tracking-wide mt-1">Grain</span>
+          </div>
+          <div class="glass glass-card border-oxy-pink/40 p-4 rounded-3xl flex flex-col items-center text-center lg:col-start-4">
+            <div class="w-14 h-14 rounded-full matcap-pearl mb-3 shadow-inner"></div>
+            <span class="text-sm font-bold text-white">Paint</span>
+            <span class="text-[10px] text-oxy-pink uppercase tracking-wide mt-1">Color</span>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture Ecosystem -->
+    <section id="architecture" class="py-24 border-b border-white/5">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        
+        <div class="text-center mb-16">
+            <div class="text-sm font-bold text-oxy-pink uppercase tracking-widest mb-3">Engine Internals</div>
+            <h2 class="text-4xl md:text-5xl font-display font-extrabold text-white tracking-tight mb-6">Modularity &amp; Memory Safety</h2>
+            <p class="text-slate-400 text-lg max-w-2xl mx-auto">
+              OxyBrush is partitioned into distinct crates designed to be lean, verifiable with headless test benches, and free of unnecessary dependencies.
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+          
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="text-xs font-mono text-oxy-pink bg-oxy-pink/10 px-2 py-1 rounded inline-block mb-4">crate oxy-render</div>
+            <h4 class="text-xl font-display font-bold text-white mb-3">wgpu Pipeline</h4>
+            <p class="text-sm text-slate-400 leading-relaxed mb-6">
+              Modern WebGPU-native backend handling MatCaps, SSAO, cavity shading, and axis gizmos. Shaders are pre-validated via Naga.
+            </p>
+            <div class="p-3 rounded-xl bg-black/40 font-mono text-xs text-slate-400 border border-white/5 overflow-x-auto">
+              cargo run -p oxy-render
+            </div>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="text-xs font-mono text-oxy-purple bg-oxy-purple/10 px-2 py-1 rounded inline-block mb-4">crate oxy-update</div>
+            <h4 class="text-xl font-display font-bold text-white mb-3">Verified Updates</h4>
+            <p class="text-sm text-slate-400 leading-relaxed mb-6">
+              Decoupled network updater checking GitHub releases. Verifies SHA-256 checksums, easily omitted with feature flags.
+            </p>
+            <div class="p-3 rounded-xl bg-black/40 font-mono text-xs text-slate-400 border border-white/5 overflow-x-auto">
+              cargo build --no-default
+            </div>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="text-xs font-mono text-oxy-blue bg-oxy-blue/10 px-2 py-1 rounded inline-block mb-4">crate oxy-app</div>
+            <h4 class="text-xl font-display font-bold text-white mb-3">UI Engine</h4>
+            <p class="text-sm text-slate-400 leading-relaxed mb-6">
+              AccessKit screen-reader accessible interface with Standard, Compact, and Touch-friendly layouts, and persistent settings.
+            </p>
+            <div class="p-3 rounded-xl bg-black/40 font-mono text-xs text-slate-400 border border-white/5 overflow-x-auto">
+              oxybrush --layout touch
+            </div>
+          </div>
+
+          <div class="glass glass-card p-8 rounded-3xl">
+            <div class="text-xs font-mono text-white bg-white/10 px-2 py-1 rounded inline-block mb-4">crate oxy-ztl</div>
+            <h4 class="text-xl font-display font-bold text-white mb-3">Format Research</h4>
+            <p class="text-sm text-slate-400 leading-relaxed mb-6">
+              Dedicated binary format tooling and reverse-engineering research layer targeting digital clay file interoperability.
+            </p>
+            <div class="p-3 rounded-xl bg-black/40 font-mono text-xs text-slate-400 border border-white/5 overflow-x-auto">
+              docs/ROADMAP.md
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads Section -->
+    <section id="downloads" class="py-24 border-b border-white/5 relative">
+        <div class="absolute inset-0 bg-gradient-to-t from-oxy-pink/5 to-transparent pointer-events-none"></div>
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+        
+        <div class="text-center mb-16">
+          <div class="text-sm font-bold text-white uppercase tracking-widest mb-3">Get Started</div>
+          <h2 class="text-4xl md:text-5xl font-display font-extrabold text-white tracking-tight mb-4">Download OxyBrush <span data-latest-version>v5.0.0</span></h2>
+          <p class="text-slate-400 text-lg max-w-xl mx-auto">
+            Binary releases are pre-compiled and published on GitHub Releases with SHA-256 checksums.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+          
+          <!-- Windows -->
+          <div class="glass glass-card p-8 rounded-3xl flex flex-col justify-between group">
+            <div>
+              <div class="flex items-center justify-between mb-6">
+                <div class="w-12 h-12 rounded-full bg-oxy-blue/10 flex items-center justify-center text-oxy-blue">
+                    <i data-lucide="monitor" class="w-6 h-6"></i>
+                </div>
+                <span class="text-xs font-mono px-3 py-1 rounded-full bg-white/10 text-white">x86_64</span>
+              </div>
+              <h3 class="text-2xl font-display font-bold text-white mb-2">Windows</h3>
+              <p class="text-sm text-slate-400 mb-8">Windows 10 / 11 with DirectX 12 or Vulkan support.</p>
+              
+              <div class="space-y-3">
+                <a data-asset="windows-setup" href="https://github.com/crisprintsstuff/OxyBrush/releases/download/v5.0.0/OxyBrush-5.0.0-windows-x86_64-setup.exe" class="w-full py-4 px-6 rounded-2xl glass hover:bg-oxy-blue hover:text-white hover:border-oxy-blue text-sm font-medium text-slate-200 flex items-center justify-between transition-all">
+                  <span class="flex items-center gap-3">
+                    <i data-lucide="package" class="w-4 h-4 opacity-70"></i>
+                    <span>Installer (.exe)</span>
+                  </span>
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                </a>
+                <a data-asset="windows-portable" href="https://github.com/crisprintsstuff/OxyBrush/releases/download/v5.0.0/OxyBrush-5.0.0-windows-x86_64-portable.zip" class="w-full py-4 px-6 rounded-2xl glass hover:bg-white/10 text-sm font-medium text-slate-300 flex items-center justify-between transition-all">
+                  <span class="flex items-center gap-3">
+                    <i data-lucide="file-archive" class="w-4 h-4 opacity-70"></i>
+                    <span>Portable (.zip)</span>
+                  </span>
+                  <i data-lucide="download" class="w-4 h-4 opacity-50"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- macOS -->
+          <div class="glass glass-card p-8 rounded-3xl flex flex-col justify-between group">
+            <div>
+              <div class="flex items-center justify-between mb-6">
+                <div class="w-12 h-12 rounded-full bg-oxy-purple/10 flex items-center justify-center text-oxy-purple">
+                    <i data-lucide="laptop" class="w-6 h-6"></i>
+                </div>
+                <span class="text-xs font-mono px-3 py-1 rounded-full bg-white/10 text-white">Universal</span>
+              </div>
+              <h3 class="text-2xl font-display font-bold text-white mb-2">macOS</h3>
+              <p class="text-sm text-slate-400 mb-8">macOS 11+ running Apple Silicon (M-series) &amp; Intel.</p>
+              
+              <div class="space-y-3">
+                <a data-asset="macos-dmg" href="https://github.com/crisprintsstuff/OxyBrush/releases/download/v5.0.0/OxyBrush-5.0.0-macos-universal.dmg" class="w-full py-4 px-6 rounded-2xl glass hover:bg-oxy-purple hover:text-white hover:border-oxy-purple text-sm font-medium text-slate-200 flex items-center justify-between transition-all">
+                  <span class="flex items-center gap-3">
+                    <i data-lucide="disc" class="w-4 h-4 opacity-70"></i>
+                    <span>App Image (.dmg)</span>
+                  </span>
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Linux -->
+          <div class="glass glass-card p-8 rounded-3xl flex flex-col justify-between group">
+            <div>
+              <div class="flex items-center justify-between mb-6">
+                <div class="w-12 h-12 rounded-full bg-oxy-pink/10 flex items-center justify-center text-oxy-pink">
+                    <i data-lucide="terminal" class="w-6 h-6"></i>
+                </div>
+                <span class="text-xs font-mono px-3 py-1 rounded-full bg-white/10 text-white">Flatpak</span>
+              </div>
+              <h3 class="text-2xl font-display font-bold text-white mb-2">Linux</h3>
+              <p class="text-sm text-slate-400 mb-8">Modern desktop distributions via Flatpak or standalone.</p>
+              
+              <div class="space-y-3">
+                <a data-asset="linux-flatpak" href="https://github.com/crisprintsstuff/OxyBrush/releases/download/v5.0.0/OxyBrush-5.0.0-linux-x86_64.flatpak" class="w-full py-4 px-6 rounded-2xl glass hover:bg-oxy-pink hover:text-white hover:border-oxy-pink text-sm font-medium text-slate-200 flex items-center justify-between transition-all">
+                  <span class="flex items-center gap-3">
+                    <i data-lucide="box" class="w-4 h-4 opacity-70"></i>
+                    <span>Flatpak Bundle</span>
+                  </span>
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                </a>
+                <a data-asset="linux-tarball" href="https://github.com/crisprintsstuff/OxyBrush/releases/download/v5.0.0/OxyBrush-5.0.0-linux-x86_64.tar.gz" class="w-full py-4 px-6 rounded-2xl glass hover:bg-white/10 text-sm font-medium text-slate-300 flex items-center justify-between transition-all">
+                  <span class="flex items-center gap-3">
+                    <i data-lucide="file-archive" class="w-4 h-4 opacity-70"></i>
+                    <span>Portable (.tar.gz)</span>
+                  </span>
+                  <i data-lucide="download" class="w-4 h-4 opacity-50"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Build from Source Banner -->
+        <div class="rounded-3xl glass p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div>
+            <div class="text-lg font-display font-bold text-white mb-2">Prefer building from source?</div>
+            <div class="text-sm text-slate-400">Requires a standard stable Rust toolchain (<code class="bg-white/10 px-1 py-0.5 rounded font-mono text-white">cargo</code>).</div>
+          </div>
+          <button type="button" onclick="copyCommand('cargo run --release -p oxy-app')" aria-label="Copy command: cargo run --release -p oxy-app" class="px-6 py-4 rounded-2xl glass hover:bg-white/10 text-sm font-mono text-white flex items-center gap-3 transition-all">
+            <i data-lucide="terminal" class="w-4 h-4 text-oxy-pink"></i>
+            <span>cargo run --release -p oxy-app</span>
+            <i data-lucide="copy" class="w-4 h-4 opacity-50"></i>
+          </button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Changelog -->
+    <section id="changelog" class="py-24 border-b border-white/5">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6">
+        
+        <div class="text-center mb-16">
+            <div class="text-sm font-bold text-oxy-purple uppercase tracking-widest mb-3">History</div>
+            <h2 class="text-4xl font-display font-extrabold text-white tracking-tight">Release Changelog</h2>
+        </div>
+
+        <div class="space-y-6">
+          
+          <!-- v5.0.0 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">5.0.0</span>
+              <span class="text-sm text-slate-400">2026-12-04</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Stronger Smooth, mirrored retopology, fur grooming, and saved-camera PNG export.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v5.0.0" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 5.0.0 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.5.0 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.5.0</span>
+              <span class="text-sm text-slate-400">2026-12-02</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Repeat Cloth Filter effects, color fur from root to tip, hide back-facing polygons, and flip selected normals.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.5.0" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.5.0 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.3.0 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.3.0</span>
+              <span class="text-sm text-slate-400">2026-12-02</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Draw quad strips and bridge freehand boundaries. Drape cloth across multiple pieces and preserve the size of a sheet or closed shell.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.3.0" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.3.0 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.2.4 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.2.4</span>
+              <span class="text-sm text-slate-400">2026-11-30</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Cloth sculpting, Scale Cover gradients, smoother viewport edges, and improvements to OxySpheres and retopology.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.2.4" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.2.4 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.2.3 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.2.3</span>
+              <span class="text-sm text-slate-400">2026-11-29</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Projected OxyMorph pairs, animated GLB export, side-by-side Windows installs, and sculpting fixes.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.2.3" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.2.3 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.2.2 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.2.2</span>
+              <span class="text-sm text-slate-400">2026-11-28</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Choose a release channel and control the locality of Kelvin Grab. Rebind groomed fur or bake it into solid geometry, and use the improved OxyRemesh, Project Detail, and Poly Edit tools.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.2.2" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.2.2 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.2.1 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.2.1</span>
+              <span class="text-sm text-slate-400">2026-11-28</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Grow and groom fur, dock menus beside the viewport, and save screenshots. The brush shelf gains a dedicated Selection picker, and shaped Line Split strokes reveal their new face groups.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.2.1" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.2.1 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.2.0 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.2.0</span>
+              <span class="text-sm text-slate-400">2026-11-28</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Sculpt two variants and paint a live blend in OxyMorph Beta. Preview clear and frosted glass with tint, absorption, and optional exit refraction. Includes fixes for crowded OxySpheres joints, Plane Clip, and Poly Edit selection.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.2.0" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.2.0 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.1.4 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.1.4</span>
+              <span class="text-sm text-slate-400">2026-11-27</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Build quad hands and feet with up to six links per OxySpheres joint. Inspect imported pieces and repair faces or close suitable holes with Undo.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.1.4" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.1.4 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.1.3 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center gap-4">
+              <span class="font-display font-bold text-white text-lg">4.1.3</span>
+              <span class="text-sm text-slate-400">2026-11-27</span>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-4 leading-relaxed">
+              <p>Pose OxySpheres branches with mirrored rotation and link twist. Draw connected quad rings with Retopology Contour and keep sculpt and paint layers editable across subdivision levels.</p>
+              <p>Import more alpha formats, preview alpha rotation, and use smoother Roll and Scene Project Stamp behavior. OxyRemesh also tests fitted charts with integer-aligned seams.</p>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/releases/tag/v4.1.3" class="text-oxy-blue hover:text-oxy-pink transition-colors">Read the 4.1.3 release notes</a>
+            </div>
+          </div>
+
+          <!-- v4.0.0-beta.18 -->
+          <div class="rounded-3xl glass overflow-hidden border-oxy-pink/30">
+            <div class="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">4.0.0-beta.18</span>
+                <span class="text-sm text-slate-400">2026-11-18</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">New</span>
+                <p class="text-slate-400">Ctrl+click blurs the mask and Ctrl+Alt+click sharpens it, Hide masked hides the masked faces, Alt before releasing a mask box or lasso masks outside it, and Sort brushes A–Z lists the brush selector alphabetically.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Fixes</span>
+                <p class="text-slate-400">In an empty scene the brush size slider and <code>[</code> <code>]</code> work, and the Floor grid toggle shows a grid at the origin.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v4.0.0-beta.17 -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">4.0.0-beta.17</span>
+                <span class="text-sm text-slate-400">2026-11-18</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">New</span>
+                <p class="text-slate-400">Start from an empty scene, import several files together as pieces in one undo step, extrude Poly Edit faces along the gizmo, give the masked area its own face group, and choose an export type from the File menu.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Changed</span>
+                <p class="text-slate-400">Window resizing is smoother, Front faces only is off by default, and movement brushes start at strength 0.5.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Fixes</span>
+                <p class="text-slate-400">Crease brushes no longer leave a ridge on the mirror plane; Kelvin Grab keeps its elasticity on ordinary pulls; Poly Edit picks clear on a click in empty space; Group by islands respects hidden faces.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Earlier betas</span>
+                <p class="text-slate-400">beta.16: Living strokes remember and replay strokes, Edit… re-sculpts a stroke with new settings, adjustable hard-edge angle. beta.15: one transform gizmo for move, turn and scale; the gizmo in Poly Edit, with Shift+drag to extrude or inset; Poly Edit soft selection; move several pieces together; Merge down; sharp or smooth corners in tube profiles. beta.14: area lights with soft shadows, the lit matcap, tube profiles and sharp tube corners, Poly Edit Faces/Edges/Points modes, crisp flat faces on low-poly models, a hotkey for any brush. beta.13: the transform gizmo follows Mirror X/Y/Z, stronger Gravity and Stamp, Kelvin Grab without creases, Poly Edit multi-face picks and paired loops. beta.12: surface instances, Paint Groups brush, edge loops at the mask border, per-brush Gravity, Units, File &gt; Revert. beta.11: orbit around the cursor, tube Twist, Spin and Braid, glTF/GLB import and compressed export, UVs, Sharp Crease brush. beta.10: a material per piece, Living strokes Mirror copy, Split by side and shape keys, plugin API 4, posed-toe remesh fix. beta.9: quad subdivision levels, Smooth toggle, Subdivide masked, Living strokes groups and saving, Disc primitive. beta.8: Living strokes, Poly Edit bevels and smooth subdivision, human base meshes, quad spheres. beta.7: Poly Edit first steps, brush size on the model, painted imports. beta.6: undo on one piece, last stroke as a curve. beta.5: Deform window, mask borders, Inter font. beta.4: Symmetrize, Split masked, Join, custom colors. beta.2 and beta.3: Theme window, pen gestures, retopology pins, orbit by dragging the axis gizmo.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v4.0.0-beta.1 -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">4.0.0-beta.1</span>
+                <span class="text-sm text-slate-400">2026-11-11</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Alphas</span>
+                <p class="text-slate-400">Capture from view up to 4096 px with smooth edges; captured and loaded alphas saved with the project; Export alpha as a 16-bit PNG.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Fixes</span>
+                <p class="text-slate-400">File &gt; New &gt; Cube no longer has open seams.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.8-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.8-beta</span>
+                <span class="text-sm text-slate-400">2026-11-11</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">New</span>
+                <p class="text-slate-400">File &gt; Close project returns to the start screen, asking to save unsaved work first.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Fixes</span>
+                <p class="text-slate-400">OBJ files with broken materials import; imports in other units (like millimetres) are fitted to the scene; mask boxes and lassos follow symmetry; window title bars are a third slimmer.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Look</span>
+                <p class="text-slate-400">Studio theme refined: solid slider handles, slightly squarer corners, and a lighter shadow behind windows and menus.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.7-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.7-beta</span>
+                <span class="text-sm text-slate-400">2026-11-11</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Plugins</span>
+                <p class="text-slate-400">Plugin API 3: face groups and topology, live preview with Accept, richer panels, remembered settings, progress and Stop; a plugin guide and API reference.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Look</span>
+                <p class="text-slate-400">Studio theme with bar sliders and quiet headings; brush names in the shelf can be hidden.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Fixes</span>
+                <p class="text-slate-400">Linux pen pressure, window size and position remembered, open files by double-click (macOS) or drop, 18% less mesh memory.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.6-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.6-beta</span>
+                <span class="text-sm text-slate-400">2026-11-10</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Dynamic Detail</span>
+                <p class="text-slate-400">Even triangles that stay under the brush: edge flips, relaxation along the surface and curved splits.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Retopology &amp; Export</span>
+                <p class="text-slate-400">Subdivide and project the sculpt's detail onto a retopology mesh; vertex color in glTF, PLY and OBJ exports.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Fixes</span>
+                <p class="text-slate-400">Saving to network drives, the interface scale slider, editable tubes after Accept, saved Curve Move curves, optional remembered brush settings.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.5-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.5-beta</span>
+                <span class="text-sm text-slate-400">2026-11-10</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Retopology</span>
+                <p class="text-slate-400">Draw a quad mesh by hand on a sculpt, with X mirroring; it is saved with the project and exports as quads.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Speed</span>
+                <p class="text-slate-400">Voxel remesh up to 17× faster with a triangle estimate, decimate about 5× faster.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Workflow</span>
+                <p class="text-slate-400">Color, mask and face groups survive remesh, merge, booleans and decimate; ring-style rotate gizmo.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.4-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.4-beta</span>
+                <span class="text-sm text-slate-400">2026-11-09</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Transform Gizmo</span>
+                <p class="text-slate-400">Plane handles, snapping with Shift, typed values, pivot and axis choices, mirror, put on the ground and centre at origin.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Plugins</span>
+                <p class="text-slate-400">A Plugins menu, built-in Displace, Mask by Height, Color Ramp, Array and Measure plugins, and Remove for plugins you installed.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.3-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.3-beta</span>
+                <span class="text-sm text-slate-400">2026-11-08</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Primitives &amp; Tubes</span>
+                <p class="text-slate-400">Parametric, low-poly primitives with optional remesh, and a Tube brush that grows tubes out of the piece you sculpt.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Add-ons</span>
+                <p class="text-slate-400">.oxyaddon packages for in-app and Python plugins, and plugin API 2 with masks, colors and new pieces.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Navigation</span>
+                <p class="text-slate-400">F frames the active piece, and zoom drags and the wheel can be inverted.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.2-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.2-beta</span>
+                <span class="text-sm text-slate-400">2026-11-08</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Blender Bridge</span>
+                <p class="text-slate-400">Send meshes from Blender, sculpt, and send them back to the same objects with the OxyBrush Bridge add-on.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">In-App Plugins</span>
+                <p class="text-slate-400">Sandboxed WebAssembly plugins with panels, undoable mesh edits and viewport drawing, with an example included.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Close Holes &amp; Alphas</span>
+                <p class="text-slate-400">Fill openings in a piece with a smooth patch, and capture an alpha from the view.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.1-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.1-beta</span>
+                <span class="text-sm text-slate-400">2026-11-08</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Tubes &amp; New Pieces</span>
+                <p class="text-slate-400">A Tube tool that draws an editable tube along a path, plus cylinder, cone and torus pieces and Split hidden.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Lights &amp; Brushes</span>
+                <p class="text-slate-400">Viewport lights with soft shadows, focal shift for every falloff, and S/U/I/O sliders under the pointer.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Fixes</span>
+                <p class="text-slate-400">No more jagged seams from Grab, the Windows app icon, the log folder, Tab and the brush shelf.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v3.0.0-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">3.0.0-beta</span>
+                <span class="text-sm text-slate-400">2026-11-08</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Dynamic Detail &amp; Curve Move</span>
+                <p class="text-slate-400">Build shapes from a sphere as brushes add detail where you sculpt, and bend parts along a curve you draw.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Curve Strokes &amp; Symmetry</span>
+                <p class="text-slate-400">Strokes you can reshape before applying them, and mirroring that works on models away from the origin.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Tablets &amp; Plugins</span>
+                <p class="text-slate-400">Pen pressure on macOS and in the Flatpak with a two-point curve, and plugins that read the scene, camera and geometry as data.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v2.5.7-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">2.5.7-beta</span>
+                <span class="text-sm text-slate-400">2026-11-07</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Mask Extract Preview &amp; Floor Grid</span>
+                <p class="text-slate-400">Adjust an extracted shell live and accept it when it looks right, and a floor grid that stays under the model and follows its size.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Pen Pressure &amp; macOS Quit</span>
+                <p class="text-slate-400">Pen &amp; tablet settings with a live pressure curve, and Cmd+Q on macOS now asks to save unsaved work.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v2.5.6-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">2.5.6-beta</span>
+                <span class="text-sm text-slate-400">2026-11-07</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Midnight Theme &amp; Pill Corners</span>
+                <p class="text-slate-400">Deep navy glass panels with thin blue outlines and soft shadows, a Pill corner style for fully rounded controls, and a one-click Midnight preset.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Documentation Refresh</span>
+                <p class="text-slate-400">README, homepage, changelog and built-in guide updated to the current names and features.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v2.5.5-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">2.5.5-beta</span>
+                <span class="text-sm text-slate-400">2026-11-07</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Live Insert Preview &amp; Symmetric Cuts</span>
+                <p class="text-slate-400">The Insert Primitives brush shows the primitive growing on the surface as you drag. Plane Clip, Line Split and Cut Away show their line again and follow mirror and radial symmetry.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Windows Ink Pen Side Button</span>
+                <p class="text-slate-400">The side button acts as the right mouse button instead of starting a stroke; Ctrl + side button zooms. The transform gizmo also keeps a moved pivot.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Generic Names &amp; Menus That Fit</span>
+                <p class="text-slate-400">Branded option names replaced (Workstation layout, Matte theme, Tangerine accent, Right-drag orbit and Single-key tools presets); old settings still load. Long menus scroll and the View menu has submenus.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v2.5.0-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">2.5.0-beta</span>
+                <span class="text-sm text-slate-400">2026-11-06</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Screen-Line Cutting Tools</span>
+                <p class="text-slate-400">Plane Clip flattens to a plane, Line Split adds a face group along a line, and Cut Away cuts and caps watertight.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Workstation Layout &amp; Topology Diagnostics</span>
+                <p class="text-slate-400">A dense two-column brush shelf layout, plus Mesh &gt; Topology Diagnostics with one-click degenerate-triangle cleanup.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Subdivision &amp; macOS Fixes</span>
+                <p class="text-slate-400">Sculpting at high subdivision levels carries down to lower levels, dense strokes no longer bead, and the macOS save dialog no longer crashes when resized.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v2.0.0-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">2.0.0-beta</span>
+                <span class="text-sm text-slate-400">2026-11-06</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Insert Primitives Brush</span>
+                <p class="text-slate-400">Drag-to-scale placement of 3D primitives (Sphere, Cube, Cylinder, Cone, Torus, Plane) on mesh surfaces, with symmetry and auto-masking.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Navigation &amp; Shortcut Presets, Workstation Theme</span>
+                <p class="text-slate-400">A right-drag orbit navigation preset and single-key tool shortcuts for artists coming from other sculpting apps, plus a dense workstation theme.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Tablet Detection & 3D Print Overhaul</span>
+                <p class="text-slate-400">Hardware stylus auto-detection with Wayland/X11 auto-fallback, alongside watertight sparse-voxel signed distance hollowing and instant half-space splits.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v1.7.7-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">1.7.7-beta</span>
+                <span class="text-sm text-slate-400">2026-11-06</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">O(1) Quad Metric Caching</span>
+                <p class="text-slate-400">Fixed severe 500k+ polygon lag by lazily computing and caching quad and triangle counts on the mesh via OnceLock, eliminating heavy per-frame status bar recalculations.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Direct GPU Wireframe Paths</span>
+                <p class="text-slate-400">Accelerated viewport mesh synchronization with direct edge generation for triangle meshes and zero-allocation diagonal lookups for quad meshes.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v1.7.6-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">1.7.6-beta</span>
+                <span class="text-sm text-slate-400">2026-11-06</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Grab Symmetry Blending</span>
+                <p class="text-slate-400">Restored C1 continuous polynomial smooth maximum blending across overlapping symmetry dab influences, eliminating harsh midline seams and creases along the mirror plane.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Grab Strength Slider</span>
+                <p class="text-slate-400">Fixed brush strength scaling so Grab displacement modulates linearly from 0% (zero movement) to 100% across screen-plane and along-normal deformations.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v1.7.5-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">1.7.5-beta</span>
+                <span class="text-sm text-slate-400">2026-11-06</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Realtime Matcap Preview</span>
+                <p class="text-slate-400">Instant viewport preview when hovering over any built-in material preset or custom imported matcap tile in the shelf or menu, restoring upon mouse leave.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Dynamic Shift-Smooth Intensity</span>
+                <p class="text-slate-400">Holding Shift to smooth automatically switches the UI strength slider to Smooth intensity, allowing on-the-fly adjustment of smoothing strength directly while sculpting.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Quad Topology Preservation for Voxel Remeshing</span>
+                <p class="text-slate-400">Pure quad wireframe rendering without internal diagonal cuts, authentic quad polygon OBJ export (<code>f a b c d</code>), and quad counts in the status bar for voxel-remeshed models.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v1.0.0-beta -->
+          <div class="rounded-3xl glass overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">1.0.0-beta</span>
+                <span class="text-sm text-slate-400">2026-11-05</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-oxy-pink block mb-2 uppercase tracking-wider font-mono text-[11px]">Mask Extract</span>
+                <p class="text-slate-400">Extract masked regions as an independent piece with customizable solid extrusion thickness, side rim walls, distinct front/back/rim face groups, and Laplacian border smoothing.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-purple block mb-2 uppercase tracking-wider font-mono text-[11px]">Smooth Symmetry Blending</span>
+                <p class="text-slate-400">C1 smooth maximum partition-of-unity blending eliminates midline seams on symmetry strokes. Coalesced gizmo dragging on multi-million poly meshes.</p>
+              </div>
+              <div>
+                <span class="font-bold text-oxy-blue block mb-2 uppercase tracking-wider font-mono text-[11px]">Theme Studio</span>
+                <p class="text-slate-400">6 base theme presets, 7 accent colors with custom RGB picker, and adjustable corner rounding styles.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- v0.6.0-alpha -->
+          <div class="rounded-3xl glass overflow-hidden opacity-80 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">0.6.0-alpha</span>
+                <span class="text-sm text-slate-400">2026-11-05</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-white block mb-2 uppercase tracking-wider font-mono text-[11px]">Kelvinlet Brushes</span>
+                <p class="text-slate-400">Integrated three physically-based elastodynamic brushes with 60+ FPS real-time precomputed tensor deformation.</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- v0.5.2-alpha -->
+          <div class="rounded-3xl glass overflow-hidden opacity-70 hover:opacity-100 transition-opacity">
+            <div class="px-8 py-5 border-b border-white/5 flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <span class="font-display font-bold text-white text-lg">0.5.2-alpha</span>
+                <span class="text-sm text-slate-400">2026-11-04</span>
+              </div>
+            </div>
+            <div class="p-8 text-sm text-slate-300 space-y-6 leading-relaxed">
+              <div>
+                <span class="font-bold text-white block mb-2 uppercase tracking-wider font-mono text-[11px]">Python SDK</span>
+                <p class="text-slate-400">OxyBrush embeds the pure-Python SDK and provisions it to user data storage alongside bundled plugin examples.</p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="relative z-10 border-t border-white/10 bg-[#050505]/80 backdrop-blur-lg pt-12 pb-12">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center">
+          <div class="w-12 h-12 rounded-full bg-gradient-to-br from-oxy-pink to-oxy-blue p-[1px] mb-6">
+              <div class="w-full h-full bg-[#050505] rounded-full flex items-center justify-center">
+                  <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="18" cy="6" r="3"></circle>
+                      <circle cx="6" cy="18" r="3"></circle>
+                      <circle cx="12" cy="12" r="2"></circle>
+                      <path d="M16.5 7.5l-3 3"></path>
+                      <path d="M10.5 13.5l-3 3"></path>
+                  </svg>
+              </div>
+          </div>
+          <div class="flex gap-6 mb-8">
+              <a href="living-strokes/" class="text-slate-400 hover:text-oxy-blue transition-colors text-sm font-medium">Living Strokes</a>
+              <a href="https://github.com/crisprintsstuff/OxyBrush/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" class="text-slate-400 hover:text-oxy-pink transition-colors text-sm font-medium">Changelog</a>
+              <a data-release-link href="https://github.com/crisprintsstuff/OxyBrush/releases" target="_blank" rel="noopener noreferrer" class="text-slate-400 hover:text-oxy-purple transition-colors text-sm font-medium">Releases</a>
+              <a href="https://github.com/crisprintsstuff/OxyBrush" target="_blank" rel="noopener noreferrer" class="text-slate-400 hover:text-oxy-blue transition-colors text-sm font-medium">GitHub</a>
+              <a href="https://discord.gg/Vfm7Km7xvG" target="_blank" rel="noopener noreferrer" class="text-slate-400 hover:text-oxy-pink transition-colors text-sm font-medium">Discord</a>
+          </div>
+          <p class="text-slate-600 text-xs font-mono">
+              &copy; <span id="year">2026</span> Oxytocin Labs. OxyBrush created by crisprintsstuff.
+          </p>
+      </div>
+  </footer>
+
+  <!-- Script Logic -->
+  <script>
+    // Everything below is progressive enhancement. With no JavaScript, or if
+    // a CDN or the GitHub API is unreachable, the page still works: download
+    // links point straight at the v5.0.0 files (update them on release),
+    // and only the icons and the copy buttons are missing.
+    if (window.lucide) lucide.createIcons();
+
+    const year = document.getElementById('year');
+    if (year) year.textContent = new Date().getFullYear();
+
+    // Point the download links at the newest release, if GitHub answers in
+    // time. The release list includes both stable releases and prereleases.
+    // Use the newest published release that has downloadable assets.
+    (async function latestRelease() {
+      const patterns = {
+        'windows-setup': /-windows-x86_64-setup\.exe$/,
+        'windows-portable': /-windows-x86_64-portable\.zip$/,
+        'macos-dmg': /-macos-universal\.dmg$/,
+        'linux-flatpak': /-linux-x86_64\.flatpak$/,
+        'linux-tarball': /-linux-x86_64\.tar\.gz$/,
+      };
+      const controller = 'AbortController' in window ? new AbortController() : null;
+      const timer = controller && setTimeout(() => controller.abort(), 6000);
+      try {
+        const r = await fetch('https://api.github.com/repos/crisprintsstuff/OxyBrush/releases?per_page=10', {
+          headers: { Accept: 'application/vnd.github+json' },
+          signal: controller ? controller.signal : undefined,
+        });
+        // 403/429 (rate limit), 5xx, or anything unexpected: keep the static links.
+        if (!r.ok) return;
+        const list = await r.json();
+        if (!Array.isArray(list)) return;
+        const release = list.find((x) => x && !x.draft && Array.isArray(x.assets) && x.assets.length && x.tag_name && x.html_url);
+        if (!release) return;
+        const tag = String(release.tag_name);
+        document.querySelectorAll('[data-latest-version]').forEach((el) => {
+          el.textContent = el.hasAttribute('data-short') ? 'Get ' + tag.replace(/-.*$/, '') : tag;
+        });
+        document.querySelectorAll('[data-release-link]').forEach((el) => { el.href = release.html_url; });
+        document.querySelectorAll('[data-asset]').forEach((el) => {
+          const pattern = patterns[el.dataset.asset];
+          const asset = pattern && release.assets.find((a) => a && pattern.test(a.name) && a.browser_download_url);
+          // A release missing this file: send people to its release page
+          // rather than to a file from a different version.
+          el.href = asset ? asset.browser_download_url : release.html_url;
+        });
+      } catch (e) {
+        // Offline, blocked, timed out or malformed: the static links stay.
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    })();
+
+    // Copy to clipboard: the async Clipboard API where allowed (HTTPS), else
+    // the legacy fallback. Report failure honestly instead of claiming success.
+    async function copyCommand(text) {
+      let ok = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        } catch (e) { }
+      }
+      if (!ok) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(textarea);
+      }
+      showToast(ok ? 'Copied: ' + text : "Couldn't copy. Select the command and press Ctrl+C (⌘C on a Mac).");
+    }
+
+    // Toast notifications. Clicking again restarts the timer instead of the
+    // first click's timer hiding the second message early. Failures stay
+    // on screen longer so there is time to read the recovery.
+    let toastTimer = null;
+    function showToast(message, ms) {
+      const toast = document.getElementById('toast');
+      const msg = document.getElementById('toastMsg');
+      if (!toast || !msg) return;
+      clearTimeout(toastTimer);
+      msg.textContent = '';
+      // Re-set on the next frame so screen readers announce a repeated message.
+      requestAnimationFrame(() => { msg.textContent = message; });
+      toast.classList.remove('translate-y-24', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-24', 'opacity-0');
+        toast.classList.remove('translate-y-0', 'opacity-100');
+      }, ms || (message.startsWith('Copied') ? 2400 : 6000));
+    }
+  </script>
+</body>
+</html>

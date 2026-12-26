@@ -1,0 +1,18 @@
+[package]
+name = "oxy-history"
+description = "Chunk-snapshot undo/redo for OxyBrush scenes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+oxy-mesh.workspace = true
+oxy-doc.workspace = true
+glam.workspace = true
+lz4_flex.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true
