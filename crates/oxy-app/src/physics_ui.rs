@@ -14,10 +14,11 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
         let fps = f32::from(ed.physics().fps.max(1));
         ctx.request_repaint_after(Duration::from_secs_f32(if ed.timeline.playing { 0.5 / fps } else { 0.1 }));
     }
-    if ed.timeline.show_panel {
+    // Hide UI hides the window and the bar too; playback carries on.
+    if ed.timeline.show_panel && ed.show_panels {
         window(ctx, ed);
     }
-    if ed.timeline.show_bar {
+    if ed.timeline.show_bar && ed.show_panels {
         play_bar(ctx, ed);
     }
     if !ctx.input(|i| i.pointer.any_down()) {
@@ -153,14 +154,13 @@ fn play_bar(ctx: &egui::Context, ed: &mut Editor) {
     if canvas.width() < 120.0 || canvas.height() < 120.0 {
         return;
     }
-    let slim = crate::ui::slim_touch(ed);
-    let touch = slim || ed.layout == crate::settings::UiLayout::Touch;
+    let touch = crate::ui::slim_touch(ed) || ed.layout == crate::settings::UiLayout::Touch;
     let button = if touch { 34.0 } else { 26.0 };
-    // The slim layout keeps its tuck button in the bottom-left corner and shows status
-    // toasts along the bottom edge: sit above both there.
-    let left = canvas.min.x + 12.0;
-    let bottom = canvas.max.y - if slim { 60.0 } else { 10.0 };
-    // The right edge of the viewport has the view tools column.
+    // Along the bottom edge, level with the Hide UI button in the bottom-left corner and
+    // clear of it; the right edge of the viewport has the view tools column.
+    use crate::ui::{HIDE_BUTTON, OVERLAY_GAP, OVERLAY_MARGIN};
+    let left = canvas.min.x + OVERLAY_MARGIN + HIDE_BUTTON + OVERLAY_GAP;
+    let bottom = canvas.max.y - OVERLAY_MARGIN;
     let right = canvas.max.x - 56.0;
     let width = (right - left).min(980.0);
     let x = left + ((right - left) - width) * 0.5;
