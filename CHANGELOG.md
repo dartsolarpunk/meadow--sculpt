@@ -4,6 +4,10 @@ All notable changes to OxyBrush. The format is based on [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Launch splash and first-run intro (Meadow Sculpt).** On Android the launch window is the Dark Meadow backdrop with the night-meadow icon in the middle (the Android 12+ splash attributes, and a layered window background on older versions), so starting the app never flashes white. The first start after install, on Android and desktop, plays a five-second intro drawn from the icon scene: the sky and stars fade in, the tree and meadow rise, the bloom with the mantis opens, the hummingbird glides in, butterflies flutter and fireflies twinkle, then **Meadow Sculpt** and **by DART Meadow** appear before it fades into the app. A tap, click or key skips it; **Help > Play intro again** replays it.
+
 ## [6.0.0] - 2026-12-25
 
 **OxyBrush 6 Atelier** brings the optional Atelier workspace, vector displacement brushes, editable fur locks, text and SVG tools, dense mesh improvements and Presentation rendering to Stable. [Explore the release](docs/releases/v6.0.0.md)

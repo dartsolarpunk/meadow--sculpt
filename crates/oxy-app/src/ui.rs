@@ -5935,6 +5935,12 @@ fn help_menu(ui: &mut Ui, ed: &mut Editor) {
     if tips::button(ui, "Welcome screen", Cmd::Welcome).clicked() {
         ed.show_welcome = true;
     }
+    if tips::hover(ui.button("Play intro again"), "Show the night-meadow intro from the first start once more.")
+        .clicked()
+    {
+        ed.start_intro();
+        ui.close();
+    }
     if tips::button_km(ui, &ed.keymap, "Shortcuts", Cmd::Shortcuts).clicked() {
         ed.show_shortcuts = true;
     }

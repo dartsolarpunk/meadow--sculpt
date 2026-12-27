@@ -594,6 +594,9 @@ pub struct Settings {
     /// True when the settings file named `slim_touch`; an older file gets the slim
     /// layout's narrow shelf and closed settings panel once. Not saved.
     pub slim_touch_known: bool,
+    /// The first-run intro (the night meadow from the icon) has been shown; Help > Play intro
+    /// again shows it once more.
+    pub intro_seen: bool,
     /// The settings panel (inspector) is shown; Shift+Tab or the view
     /// strip's button hides it on its own (#260).
     pub settings_panel: bool,
@@ -1335,6 +1338,7 @@ impl Default for Settings {
             narrow_shelf: false,
             slim_touch: true,
             slim_touch_known: true,
+            intro_seen: false,
             settings_panel: true,
             inspector_width: 0.0,
             recipe_box: false,
@@ -1553,6 +1557,7 @@ impl Settings {
             + &format!("brush_names = {}\n", self.show_brush_names)
             + &format!("narrow_shelf = {}\n", self.narrow_shelf)
             + &format!("slim_touch = {}\n", self.slim_touch)
+            + &format!("intro_seen = {}\n", self.intro_seen)
             + &format!(
                 "settings_panel = {}\ncustom_menus = {}\ncustom_toolbar = {}\nbrush_docks = {}\nworkspace_profiles = {}\n",
                 self.settings_panel,
@@ -1993,6 +1998,7 @@ impl Settings {
                     s.slim_touch = v.parse().unwrap_or(s.slim_touch);
                     s.slim_touch_known = true;
                 }
+                "intro_seen" => s.intro_seen = v.parse().unwrap_or(s.intro_seen),
                 "settings_panel" => s.settings_panel = v.parse().unwrap_or(s.settings_panel),
                 "dock_left" | "dock_right" => {
                     let side = if k == "dock_left" { PanelSide::Left } else { PanelSide::Right };
@@ -2100,6 +2106,17 @@ mod tests {
         assert!(Settings::from_text("welcome_at_startup = false").bridge_listen);
         let off = Settings::from_text("bridge_listen = false");
         assert!(!Settings::from_text(&off.to_text()).bridge_listen);
+    }
+
+    #[test]
+    fn intro_seen_round_trips_and_a_fresh_file_has_not_seen_it() {
+        assert!(!Settings::default().intro_seen, "a fresh install shows the intro");
+        assert!(!Settings::from_text("").intro_seen, "so does a settings file from before the intro");
+        let s = Settings { intro_seen: true, ..Settings::default() };
+        assert!(s.to_text().contains("intro_seen = true\n"));
+        assert!(Settings::from_text(&s.to_text()).intro_seen);
+        assert!(!Settings::from_text(&Settings::default().to_text()).intro_seen);
+        assert!(!Settings::from_text("intro_seen = maybe\n").intro_seen, "junk keeps the default");
     }
 
     #[test]
@@ -2372,6 +2389,7 @@ mod tests {
             narrow_shelf: true,
             slim_touch: false,
             slim_touch_known: true,
+            intro_seen: true,
             settings_panel: false,
             inspector_width: 312.0,
             recipe_box: false,

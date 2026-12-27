@@ -13,6 +13,10 @@ What Meadow Sculpt adds:
   with Vulkan or OpenGL ES through wgpu, with the touch layout on by default.
 - **The DART Meadow look.** Navy glass panels, a gold accent and a navy viewport (Theme window > Looks > Meadow). The
   other OxyBrush looks are all still there.
+- **A night-meadow welcome.** Tapping the icon opens on the Dark Meadow backdrop with the icon in the middle (no white
+  flash). The first start after install plays a short intro of the icon's meadow, tree, mantis, hummingbird and
+  butterflies with the wordmark; a tap skips it, and **Help > Play intro again** replays it. Switching back to the
+  running app returns straight to it.
 - **Built for DART Meadow's tools** (in progress): the Blender side through the Arc Edge and Tessera Projection add-ons.
 
 ## Install on Android

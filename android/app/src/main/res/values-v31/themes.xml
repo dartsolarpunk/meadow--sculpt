@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: the system splash shows the night-meadow icon (288 dp, art inside the 192 dp circle the
+         splash keeps) on the Dark Meadow backdrop on a cold or warm start. Bringing the running app back from
+         the background shows no splash: the app is still there. -->
+    <style name="Theme.MeadowSculpt" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/meadow_splash_background</item>
+        <item name="android:windowSplashScreenBackground">@color/meadow_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
+</resources>

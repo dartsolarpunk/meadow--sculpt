@@ -23,6 +23,7 @@ mod group_paint;
 mod guide;
 mod instances;
 mod instances_ui;
+mod intro;
 mod keymap;
 mod lighter;
 mod lights_ui;
@@ -157,7 +158,7 @@ pub fn desktop_main() {
             }
             "--help" | "-h" => {
                 println!(
-                    "Usage: oxybrush [PROJECT.oxb|MESH.obj|MESH.stl]... [--layout standard|compact|touch] [--backend x11|wayland] [--x11] [--set KEY=VALUE]... [--screenshot OUT.png] [--demo] [--profile-navigation] [--open-keymap [mmb|right-drag|pen]] [--link MANIFEST]\n\nPROJECT.oxb opens the project (a .oxylink.json next to it marks a document from OxyCharacter, which File > Send back to OxyCharacter returns to); a mesh file is imported\n--backend selects windowing backend on Linux (x11 or wayland)\n--x11 shortcut for --backend x11 (recommended for drawing tablets / pens under Wayland)\n--set changes a setting for this start, e.g. --set shelf=bottom (keys as in settings.txt)\n--profile-navigation includes CPU frame times in Help > Copy performance report\n--open-keymap opens Settings > Keymap (add mmb for the middle-mouse preset)\n--link opens an *.oxylink.json link manifest in the running OxyBrush window, or starts one"
+                    "Usage: oxybrush [PROJECT.oxb|MESH.obj|MESH.stl]... [--layout standard|compact|touch] [--backend x11|wayland] [--x11] [--set KEY=VALUE]... [--screenshot OUT.png] [--intro-at SECONDS] [--demo] [--profile-navigation] [--open-keymap [mmb|right-drag|pen]] [--link MANIFEST]\n\nPROJECT.oxb opens the project (a .oxylink.json next to it marks a document from OxyCharacter, which File > Send back to OxyCharacter returns to); a mesh file is imported\n--backend selects windowing backend on Linux (x11 or wayland)\n--x11 shortcut for --backend x11 (recommended for drawing tablets / pens under Wayland)\n--intro-at shows the first-run intro held at that moment (for screenshots)\n--set changes a setting for this start, e.g. --set shelf=bottom (keys as in settings.txt)\n--profile-navigation includes CPU frame times in Help > Copy performance report\n--open-keymap opens Settings > Keymap (add mmb for the middle-mouse preset)\n--link opens an *.oxylink.json link manifest in the running OxyBrush window, or starts one"
                 );
                 return;
             }
@@ -184,6 +185,7 @@ pub fn desktop_main() {
             }
             "--screenshot" => auto.screenshot = args.next().map(PathBuf::from),
             "--demo" => auto.demo = true,
+            "--intro-at" => auto.intro_at = args.next().and_then(|v| v.parse().ok()),
             "--profile-navigation" => auto.profile_navigation = true,
             "--link" => {
                 if let Some(p) = args.next().map(PathBuf::from) {

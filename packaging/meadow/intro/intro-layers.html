@@ -1,0 +1,117 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{display:block}</style></head><body>
+<script src="three.min.js"></script>
+<script>
+/* Meadow Sculpt first-run intro layers, rendered from the icon scene (icon-scene.html) one layer at a time on a
+   transparent background: ?layer=tree|meadow|bloom|bird|bfly_a|bfly_b&w=&h=. The random sequence is the icon's, so every
+   layer matches the icon; only the points of the chosen layer are drawn. Original description: Meadow Sculpt icon: a night meadow in the studio's particle style, with an orchid mantis perched on a bloom,
+   the studio hummingbird hovering in to meet it, and two butterflies. ?s=size&pt=point scale */
+const Q=new URLSearchParams(location.search),W=+(Q.get('w')||1536),S=+(Q.get('h')||1024),PT=+(Q.get('pt')||1),LAYER=Q.get('layer')||'meadow';let CUR='';
+const rnd=(()=>{let a=12345;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();
+const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+const P=[],C=[],Z=[],A=[];   // position, colour, size, alpha
+const L=new THREE.Vector3(-.5,.7,.55).normalize();
+function add(p,c,size,alpha){if(CUR!==LAYER)return;P.push(p[0],p[1],p[2]);C.push(c[0],c[1],c[2]);Z.push(size);A.push(alpha)}
+function lit(c,n,amb){const d=Math.max(0,(n.dot(L)+.45)/1.45);return c.map(v=>v*(amb+(1-amb)*d))}
+
+async function bin(u){return new DataView(await (await fetch(u)).arrayBuffer())}
+(async()=>{
+  CUR='meadow';
+  // ---- meadow (studio forms/meadow.bin): grass blades blue to mint, gold seed heads, floating motes
+  {const dv=await bin('meadow.bin'),lo=hex('#3350FF'),hi=hex('#7FF0C6'),tip=hex('#FFC98A');
+   for(let i=0;i<45000;i++){const o=i*12,x=dv.getInt16(o,1)/32767*3,y=dv.getInt16(o+2,1)/32767*3,z=dv.getInt16(o+4,1)/32767*3,v=dv.getUint8(o+6)/255;
+     if(z>1.6||z<-2.6)continue;
+     let c=mix(lo,hi,Math.min(1,v*1.15));c=mix(c,tip,sm(.85,1,v));
+     const depth=sm(-2.6,1.6,z);c=c.map(q=>q*(.62+.7*depth));
+     add([x*.5,y*.5-.36,z*.5],c,v>.9?1.9:1.25,.55+v*.45)}}
+  CUR='tree';
+  // ---- the studio tree (forms/tree.bin) standing at the back of the meadow, lit from behind by the glow
+  {const dv=await bin('tree.bin'),lo=hex('#3350FF'),hi=hex('#7FF0C6'),tip=hex('#F4FFD6'),sc=.44,off=[.78,.36,-1.9];
+   for(let i=0;i<45000;i++){const o=i*12,x=dv.getInt16(o,1)/32767*3,y=dv.getInt16(o+2,1)/32767*3,z=dv.getInt16(o+4,1)/32767*3,v=dv.getUint8(o+6)/255;
+     let c=mix(mix([.38,.42,1],lo,.3),hi,Math.min(1,v*1.3));c=mix(c,tip,sm(.85,1,v));
+     add([off[0]+x*sc,off[1]+y*sc,off[2]+z*sc],c,v>.85?1.9:1.5,.6+v*.4)}}
+  CUR='bird';
+  // ---- hummingbird (studio forms/bird.bin), Justin's colours: gold head, red hips, pink-violet tail, blue wings
+  {const dv=await bin('bird.bin'),q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.18,.62,-.18)),s=.15,off=new THREE.Vector3(-.5,.36,.45);
+   for(let i=0;i<45000;i++){const o=i*12,p=new THREE.Vector3(dv.getInt16(o,1),dv.getInt16(o+2,1),dv.getInt16(o+4,1)).multiplyScalar(3/32767);
+     const v=dv.getUint8(o+6)/255,k=dv.getUint8(o+7)/255,n=new THREE.Vector3(dv.getInt8(o+8),dv.getInt8(o+9),dv.getInt8(o+10)).normalize();
+     let c;const y=p.y;
+     if(k>0){// raise each wing about its shoulder into a V, as at the top of a beat
+       const sd=Math.sign(p.x),ang=sd*1.05,cx=sd*.2,cy=1.1,dx=p.x-cx,dy=p.y-cy;p.x=cx+dx*Math.cos(ang)-dy*Math.sin(ang);p.y=cy+dx*Math.sin(ang)+dy*Math.cos(ang);
+       const nx=n.x,ny=n.y;n.x=nx*Math.cos(ang)-ny*Math.sin(ang);n.y=nx*Math.sin(ang)+ny*Math.cos(ang);c=mix([.02,.6,1],[.01,.33,.86],sm(.15,.95,k));const d=Math.max(0,n.clone().applyQuaternion(q).dot(L));c=mix(c.map(u=>u*(.62+.5*d)),[.16,.84,1],d*d*d*.5*(1-k*.5));c=mix([.82,.72,.62],c,sm(.02,.15,k))}
+     else{c=mix([.30,.10,.95],[.62,.12,.92],sm(-1.95,-1.5,y));c=mix(c,[.86,.12,.66],sm(-1.45,-.95,y));c=mix(c,[.98,.13,.46],sm(-.95,-.4,y));c=mix(c,[.98,.13,.14],sm(-.35,.22,y));c=mix(c,[1,.28,.02],sm(.22,.48,y));c=mix(c,[1,.47,.02],sm(.45,.78,y));
+       const d=Math.max(0,n.clone().applyQuaternion(q).dot(L)),hot=mix(c,[1,.72,.16],sm(.2,.8,y)*.8).map(u=>u+.1);c=mix(c.map(u=>u*(.6+.5*d)),hot,sm(.5,1,d)*.6)}
+     p.applyQuaternion(q).multiplyScalar(s).add(off);add(p.toArray(),c,.9,.95)}}
+  CUR='bloom';
+  // ---- the bloom: an orchid on a curving stem, petals white at the heart and pink to magenta at the edge
+  const bloom=new THREE.Vector3(.26,-.08,.55);
+  {const stemTop=bloom.clone().add(new THREE.Vector3(0,-.05,0));
+   for(let i=0;i<3500;i++){const t=rnd(),a=rnd()*6.283,r=.012*(1-.4*t);
+     const p=new THREE.Vector3(bloom.x+.08-.08*t*t+.04*Math.sin(t*3),-.95+t*(stemTop.y+.95),bloom.z+.05-.05*t);
+     add([p.x+Math.cos(a)*r,p.y,p.z+Math.sin(a)*r],lit(mix([.12,.45,.42],[.35,.85,.6],t),new THREE.Vector3(Math.cos(a),0,Math.sin(a)),.35),.8,.9)}
+   // leaves on the stem
+   for(const [h,side] of [[.25,1],[.5,-1]]){for(let i=0;i<1600;i++){const u=rnd(),w=(rnd()*2-1)*Math.sin(Math.PI*u)*.06;
+     const base=new THREE.Vector3(bloom.x+.07,-.95+h*.8,bloom.z+.04);const p=base.clone().add(new THREE.Vector3(side*(u*.32),u*.16-u*u*.12+w*.3,w));
+     add(p.toArray(),lit(mix([.1,.4,.45],[.45,.95,.7],u*.8+.1),new THREE.Vector3(0,.8,.6).normalize(),.4),.8,.85)}}
+   const petals=[[.3,.27,.15],[1.55,.24,.14],[2.8,.26,.15],[4.07,.24,.14],[5.33,.26,.15]];
+   for(const [ang,len,wid] of petals){const dir=new THREE.Vector3(Math.cos(ang),.42,Math.sin(ang)*.9).normalize();const side=new THREE.Vector3(-Math.sin(ang),0,Math.cos(ang));
+     for(let i=0;i<5200;i++){const u=Math.sqrt(rnd()),w=(rnd()*2-1)*Math.pow(Math.sin(Math.PI*Math.min(1,u*1.05)),.7)*wid;
+       const cup=.05*u*u-.6*w*w;const p=bloom.clone().addScaledVector(dir,u*len).addScaledVector(side,w).add(new THREE.Vector3(0,cup,0));
+       const vein=Math.abs(w)<.004;let c=mix([1,.97,.99],[1,.42,.75],sm(.35,1,u));c=mix(c,[.78,.3,1],sm(.88,1,u)*.6);if(vein)c=mix(c,[1,.25,.6],.6);
+       add(p.toArray(),lit(c,new THREE.Vector3(0,1,0),.55),.9,.9)}}
+   for(let i=0;i<900;i++){const a=rnd()*6.283,r=rnd()*.04;add([bloom.x+Math.cos(a)*r,bloom.y+.015+rnd()*.02,bloom.z+Math.sin(a)*r],mix([1,.8,.25],[1,.55,.1],rnd()),1,1)}}
+  CUR='meadow';
+  // ---- small flowers scattered in the meadow
+  {const spots=[[-.72,-.36,.3,'#C08BFF','#FFE08A'],[.86,-.4,.2,'#FF7AB8','#FFD27A'],[-.2,-.5,1.0,'#8FB8FF','#FFF2B0'],[1.2,-.32,-.5,'#FFB36B','#FFF2B0'],[-1.15,-.3,-.4,'#FF8FD0','#FFE08A'],[.62,-.52,1.0,'#B48CFF','#FFE08A'],[-.5,-.42,.85,'#FFB36B','#FFE08A']];
+   for(const [x,y,z,pc,cc] of spots){const s=.55+.45*rnd();
+     for(let i=0;i<700;i++){const t=rnd();add([x+.01*Math.sin(t*5),y-.32*t*s,z],[.15,.5,.5],.7,.8)}
+     for(let p=0;p<6;p++){const ang=p/6*6.283+rnd()*.3;for(let i=0;i<260;i++){const u=Math.sqrt(rnd()),w=(rnd()*2-1)*Math.sin(Math.PI*u)*.035*s;
+       add([x+Math.cos(ang)*u*.07*s-Math.sin(ang)*w,y+.02*u,z+Math.sin(ang)*u*.06*s+Math.cos(ang)*w],mix(hex(pc).map(v=>Math.min(1,v*1.1)),hex(pc).map(v=>v*.7),u),.8,.9)}}
+     for(let i=0;i<120;i++)add([x+(rnd()-.5)*.025,y+.025,z+(rnd()-.5)*.025],hex(cc),.9,1)}}
+  CUR='bloom';
+  // ---- orchid mantis (Reflex Rig's mantis, rig/mantis.bin), perched on the bloom facing the hummingbird
+  {const dv=await bin('mantis.bin'),n=(dv.byteLength-256)/16|0,pal=['#fff6fb','#ff5cb4','#ffc6e6','#ff2e93','#ff8cc8','#b65cff'].map(hex);
+   const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-1.95,0)),s=.15,off=bloom.clone().add(new THREE.Vector3(.02,.06,0));
+   for(let i=0;i<n;i++){const o=256+i*16,p=new THREE.Vector3(dv.getInt16(o,1),dv.getInt16(o+2,1),dv.getInt16(o+4,1)).multiplyScalar(1/6000);
+     const nn=new THREE.Vector3(dv.getInt8(o+6),dv.getInt8(o+7),dv.getInt8(o+8)).normalize().applyQuaternion(q);
+     const reg=dv.getUint8(o+10),g=dv.getUint8(o+11)/255,m=dv.getUint8(o+12)/255;
+     let c=g>.62?mix(pal[1],pal[5],(g-.62)/.38):mix(pal[0],pal[1],g/.62);const t=sm(.71,.8,m)*(reg<2||reg===5?1:0);c=mix(c,pal[2],t*.85);
+     if(reg===2||reg===6)c=pal[3];else if(reg===3)c=pal[4];else if(reg===4)c=[.05,.02,.08];else if(reg===5)c=mix(c,pal[3],.25);
+     p.applyQuaternion(q).multiplyScalar(s).add(off);add(p.toArray(),lit(c,nn,.72).map(v=>Math.min(1,v*1.08)),.95,1)}}
+  // ---- butterflies: two wing pairs, gold to coral with violet edges, wings raised in a V
+  function butterfly(at,yaw,open,scale,cols){const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.35,yaw,0));
+    for(const sd of [1,-1]){const wq=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),sd*open);
+      for(const [len,wd,fwd,n0] of [[.16,.11,.35,1800],[.11,.08,-.55,1200]]){
+        for(let i=0;i<n0;i++){const u=Math.sqrt(rnd()),w=(rnd()*2-1)*Math.pow(Math.sin(Math.PI*Math.min(1,u)),.6)*wd;
+          const p=new THREE.Vector3(sd*u*len,0,w+u*len*fwd).applyQuaternion(wq).applyQuaternion(q).multiplyScalar(scale).add(at);
+          let c=mix(hex(cols[0]),hex(cols[1]),u);c=mix(c,hex(cols[2]),sm(.82,1,u));if((u*7)%1<.08&&u>.3)c=c.map(v=>v*.55);
+          add(p.toArray(),c,.75,.92)}}}
+    for(let i=0;i<300;i++){const t=rnd()-.5;add(new THREE.Vector3(0,0,t*.14).applyQuaternion(q).multiplyScalar(scale).add(at).toArray(),[.12,.08,.2],.8,1)}}
+  CUR='bfly_a';butterfly(new THREE.Vector3(-.02,.6,.4),-.6,.55,.85,['#FFD27A','#FF6B8A','#7A3CFF']);
+  CUR='bfly_b';butterfly(new THREE.Vector3(-.4,-.04,.95),.9,.85,.6,['#7FF0FF','#4F8DFF','#C08BFF']);
+  CUR='dust';
+  // ---- fireflies and dust (drawn live by the app instead)
+  for(let i=0;i<260;i++){add([(rnd()-.5)*4,-.6+rnd()*1.7,(rnd()-.5)*2.5],mix([1,.85,.5],[.8,.7,1],rnd()),rnd()<.15?2.2:1,.35+rnd()*.5)}
+
+  // ---- render
+  if(!Z.length){window.DONE=-1;return}
+  const n=Z.length,cam=new THREE.PerspectiveCamera(34,W/S,.1,50);cam.position.set(0,.42,3.1);cam.lookAt(.05,-.02,0);cam.updateMatrixWorld();
+  // back to front
+  const idx=[...Array(n).keys()],v=new THREE.Vector3(),dz=new Float32Array(n);
+  for(let i=0;i<n;i++){v.set(P[i*3],P[i*3+1],P[i*3+2]).applyMatrix4(cam.matrixWorldInverse);dz[i]=v.z}
+  idx.sort((a,b)=>dz[a]-dz[b]);
+  const pos=new Float32Array(n*3),col=new Float32Array(n*3),siz=new Float32Array(n),alp=new Float32Array(n);
+  idx.forEach((j,i)=>{for(let k=0;k<3;k++){pos[i*3+k]=P[j*3+k];col[i*3+k]=C[j*3+k]}siz[i]=Z[j];alp[i]=A[j]});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('aC',new THREE.BufferAttribute(col,3));g.setAttribute('aS',new THREE.BufferAttribute(siz,1));g.setAttribute('aA',new THREE.BufferAttribute(alp,1));
+  const mat=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
+    uniforms:{uPx:{value:S/1024*PT}},
+    vertexShader:`attribute vec3 aC;attribute float aS;attribute float aA;uniform float uPx;varying vec3 vC;varying float vA;
+      void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=max(1.,aS*uPx*7.5/-mv.z);vC=aC;vA=aA;}`,
+    fragmentShader:`varying vec3 vC;varying float vA;void main(){float a=vA*smoothstep(.5,.15,length(gl_PointCoord-.5));if(a<.01)discard;gl_FragColor=vec4(vC*a,a);}`});
+  const scene=new THREE.Scene();scene.add(new THREE.Points(g,mat));
+  // The sky, its glow and the stars are drawn live by the app (crates/oxy-app/src/intro.rs).
+  const ren=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,alpha:true,premultipliedAlpha:true});ren.setClearColor(0x000000,0);ren.setPixelRatio(1);ren.setSize(W,S);document.body.appendChild(ren.domElement);
+  ren.render(scene,cam);window.DONE=n;
+})();
+</script></body></html>

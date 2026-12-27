@@ -47,6 +47,8 @@ pub struct AutoRun {
     pub open_keymap: Option<crate::keymap::Preset>,
     /// Capture desktop navigation timings for the local performance report.
     pub profile_navigation: bool,
+    /// Show the first-run intro held at this many seconds (`--intro-at`, for screenshots).
+    pub intro_at: Option<f32>,
 }
 
 type AppliedThemeKey = (
@@ -356,6 +358,12 @@ impl App {
                     e.show_welcome = false;
                     e.show_keymap = true;
                 }
+                // The night-meadow intro, once after install; it isn't replayed when Android
+                // brings the running app back, since the editor lives on across that.
+                e.startup_intro(settings_path.is_some() && auto.open_keymap.is_none());
+                if let Some(t) = auto.intro_at {
+                    e.intro = Some(crate::intro::Intro::frozen_at(t));
+                }
                 log::info!(
                     "layout {:?}, welcome window {}",
                     e.layout,
@@ -608,8 +616,10 @@ impl App {
 
     fn init_gfx(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
         // The window as it was last time (issue #95), except in automated
-        // runs, which keep the fixed default size.
-        let saved = self.editor.window_geometry.filter(|_| self.auto.screenshot.is_none());
+        // runs, which keep the fixed default size unless `--set window=W,H,false`
+        // asks for another (screenshots of a phone-shaped window).
+        let sized = self.auto.overrides.iter().any(|o| o.trim_start().starts_with("window"));
+        let saved = self.editor.window_geometry.filter(|_| self.auto.screenshot.is_none() || sized);
         let (w, h) = saved.map_or((1440.0, 900.0), |g| (g.width, g.height));
         let mut attrs = Window::default_attributes()
             .with_title("Meadow Sculpt")
@@ -883,6 +893,7 @@ impl App {
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
             (action, canvas) = ui::draw(ui, ed);
             crate::dialogs::ui(ui.ctx());
+            crate::intro::draw(ui.ctx(), ed);
         });
         if let Some(request) = ed.window_request.take() {
             use crate::title_bar::WindowRequest as W;
@@ -2834,6 +2845,18 @@ impl ApplicationHandler for App {
         };
         if new_input {
             self.editor.finish_released_stroke();
+        }
+        // Any key during the intro fades it into the app; the key does nothing else.
+        if let WindowEvent::KeyboardInput { event: key, is_synthetic: false, .. } = &event
+            && let Some(intro) = self.editor.intro.as_mut()
+        {
+            if key.state == ElementState::Pressed {
+                intro.skip();
+            }
+            if let Some(g) = &self.gfx {
+                g.window.request_redraw();
+            }
+            return;
         }
         // Held keys first: the Tab branch below returns early, and the
         // retopology tool's Tab+drag needs to know Tab is down.
