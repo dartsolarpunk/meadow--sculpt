@@ -600,6 +600,10 @@ pub struct Settings {
     /// The settings panel (inspector) is shown; Shift+Tab or the view
     /// strip's button hides it on its own (#260).
     pub settings_panel: bool,
+    /// The brush shelf is folded away to a thin tab at the window edge.
+    pub shelf_collapsed: bool,
+    /// The floating quick bar is folded to a small pill showing the brush.
+    pub quick_bar_collapsed: bool,
     /// Remembered settings-panel width in points (0 = use the layout default).
     pub inspector_width: f32,
     /// Show the movable Recipe Box window (View > Recipe Box).
@@ -795,11 +799,17 @@ pub enum ThemePreset {
     /// Meadow Sculpt's default: aerospace graphite and black panels, crisp
     /// bar sliders and the Meadow gold accent kept for what is active.
     DarkMeadow,
+    /// Dark Meadow in cooler blue-grey brushed steel.
+    DarkMeadowSteel,
+    /// Dark Meadow in warm smoked bronze.
+    DarkMeadowBronze,
 }
 
 impl ThemePreset {
-    pub const ALL: [ThemePreset; 12] = [
+    pub const ALL: [ThemePreset; 14] = [
         ThemePreset::DarkMeadow,
+        ThemePreset::DarkMeadowSteel,
+        ThemePreset::DarkMeadowBronze,
         ThemePreset::Sculptor,
         ThemePreset::Studio,
         ThemePreset::Graphite,
@@ -816,6 +826,8 @@ impl ThemePreset {
     pub fn label(self) -> &'static str {
         match self {
             ThemePreset::DarkMeadow => "Dark Meadow (Aerospace Graphite)",
+            ThemePreset::DarkMeadowSteel => "Meadow Steel (Brushed Blue-Grey)",
+            ThemePreset::DarkMeadowBronze => "Meadow Bronze (Smoked Bronze)",
             ThemePreset::Sculptor => "Sculptor (Clay & Charcoal)",
             ThemePreset::Atelier => "Atelier (Workspace tabs)",
             ThemePreset::Graphite => "Graphite (Neutral Dark)",
@@ -833,6 +845,8 @@ impl ThemePreset {
     pub fn key(self) -> &'static str {
         match self {
             ThemePreset::DarkMeadow => "dark_meadow",
+            ThemePreset::DarkMeadowSteel => "dark_meadow_steel",
+            ThemePreset::DarkMeadowBronze => "dark_meadow_bronze",
             ThemePreset::Sculptor => "sculptor",
             ThemePreset::Atelier => "atelier",
             ThemePreset::Graphite => "graphite",
@@ -855,6 +869,30 @@ impl ThemePreset {
     pub fn is_light(self) -> bool {
         matches!(self, ThemePreset::StudioLight)
     }
+
+    /// The Dark Meadow family: dark metal panels painted with a soft top-lit
+    /// gradient, a thin highlight along their top edge and brushed-metal buttons.
+    pub fn is_metal(self) -> bool {
+        matches!(self, ThemePreset::DarkMeadow | ThemePreset::DarkMeadowSteel | ThemePreset::DarkMeadowBronze)
+    }
+
+    /// The clay color the brush icons and other clay graphics take with this
+    /// theme (`BrushIconColor::Theme`), or `None` for the original terracotta.
+    pub fn icon_clay(self) -> Option<[u8; 3]> {
+        match self {
+            // A rich electric steel blue that reads on near-black panels.
+            ThemePreset::DarkMeadow => Some([70, 132, 224]),
+            // Cool ice blue-grey, like the steel it sits on.
+            ThemePreset::DarkMeadowSteel => Some([132, 168, 206]),
+            // Warm polished bronze.
+            ThemePreset::DarkMeadowBronze => Some([196, 138, 74]),
+            // Soft orchid against the navy glass.
+            ThemePreset::Midnight => Some([168, 128, 220]),
+            ThemePreset::Sculptor => Some(SILVER_CLAY_RGB),
+            ThemePreset::Slate => Some([118, 150, 190]),
+            _ => None,
+        }
+    }
 }
 
 /// How sliders, buttons and tiles are drawn, independent of the colors.
@@ -874,7 +912,10 @@ impl ControlStyle {
     /// The controls theme `t` comes with.
     pub fn of(t: ThemePreset) -> Self {
         match t {
-            ThemePreset::Studio | ThemePreset::DarkMeadow => ControlStyle::StudioBars,
+            ThemePreset::Studio
+            | ThemePreset::DarkMeadow
+            | ThemePreset::DarkMeadowSteel
+            | ThemePreset::DarkMeadowBronze => ControlStyle::StudioBars,
             ThemePreset::Sculptor => ControlStyle::SculptorClay,
             _ => ControlStyle::Standard,
         }
@@ -914,7 +955,10 @@ impl ShadowStyle {
     /// The shadows theme `t` comes with.
     pub fn of(t: ThemePreset) -> Self {
         match t {
-            ThemePreset::Studio | ThemePreset::DarkMeadow => ShadowStyle::Studio,
+            ThemePreset::Studio
+            | ThemePreset::DarkMeadow
+            | ThemePreset::DarkMeadowSteel
+            | ThemePreset::DarkMeadowBronze => ShadowStyle::Studio,
             ThemePreset::Midnight => ShadowStyle::Midnight,
             _ => ShadowStyle::Standard,
         }
@@ -1047,8 +1091,11 @@ impl AccentPreset {
 /// What color the brush icons' clay is (Theme window > Colors).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BrushIconColor {
-    /// The original terracotta clay.
+    /// The theme's own clay color (`ThemePreset::icon_clay`): steel blue with
+    /// Dark Meadow, silver with Sculptor, terracotta with Classic.
     #[default]
+    Theme,
+    /// The original terracotta clay, whatever the theme.
     Clay,
     /// Shaded silver-slate monochrome clay (from the Sculptor theme).
     Silver,
@@ -1059,12 +1106,18 @@ pub enum BrushIconColor {
 }
 
 impl BrushIconColor {
-    pub const ALL: [BrushIconColor; 4] =
-        [BrushIconColor::Clay, BrushIconColor::Silver, BrushIconColor::Accent, BrushIconColor::Custom];
+    pub const ALL: [BrushIconColor; 5] = [
+        BrushIconColor::Theme,
+        BrushIconColor::Clay,
+        BrushIconColor::Silver,
+        BrushIconColor::Accent,
+        BrushIconColor::Custom,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
-            BrushIconColor::Clay => "Clay",
+            BrushIconColor::Theme => "Theme",
+            BrushIconColor::Clay => "Terracotta clay",
             BrushIconColor::Silver => "Silver clay",
             BrushIconColor::Accent => "Match accent",
             BrushIconColor::Custom => "Custom",
@@ -1073,7 +1126,10 @@ impl BrushIconColor {
 
     pub fn key(self) -> &'static str {
         match self {
-            BrushIconColor::Clay => "clay",
+            BrushIconColor::Theme => "theme",
+            // Files before the Theme choice wrote "clay" for the default, so
+            // explicit terracotta has its own key and "clay" reads as Theme.
+            BrushIconColor::Clay => "terracotta",
             BrushIconColor::Silver => "silver",
             BrushIconColor::Accent => "accent",
             BrushIconColor::Custom => "custom",
@@ -1081,6 +1137,9 @@ impl BrushIconColor {
     }
 
     pub fn from_key(k: &str) -> Option<Self> {
+        if k == "clay" {
+            return Some(BrushIconColor::Theme);
+        }
         Self::ALL.into_iter().find(|c| c.key() == k)
     }
 }
@@ -1302,7 +1361,7 @@ impl Default for Settings {
             ui_tint_color: None,
             ui_tint_intensity: 0.0,
             ui_brightness: 0.0,
-            brush_icon_color: BrushIconColor::Clay,
+            brush_icon_color: BrushIconColor::Theme,
             brush_icon_custom: DEFAULT_BRUSH_ICON_RGB,
             max_triangles: default_max_triangles(),
             extract_thickness: 0.02,
@@ -1340,6 +1399,8 @@ impl Default for Settings {
             slim_touch_known: true,
             intro_seen: false,
             settings_panel: true,
+            shelf_collapsed: false,
+            quick_bar_collapsed: false,
             inspector_width: 0.0,
             recipe_box: false,
             alpha_capture_size: 1024,
@@ -1558,6 +1619,10 @@ impl Settings {
             + &format!("narrow_shelf = {}\n", self.narrow_shelf)
             + &format!("slim_touch = {}\n", self.slim_touch)
             + &format!("intro_seen = {}\n", self.intro_seen)
+            + &format!(
+                "shelf_collapsed = {}\nquick_bar_collapsed = {}\n",
+                self.shelf_collapsed, self.quick_bar_collapsed
+            )
             + &format!(
                 "settings_panel = {}\ncustom_menus = {}\ncustom_toolbar = {}\nbrush_docks = {}\nworkspace_profiles = {}\n",
                 self.settings_panel,
@@ -2000,6 +2065,8 @@ impl Settings {
                 }
                 "intro_seen" => s.intro_seen = v.parse().unwrap_or(s.intro_seen),
                 "settings_panel" => s.settings_panel = v.parse().unwrap_or(s.settings_panel),
+                "shelf_collapsed" => s.shelf_collapsed = v.parse().unwrap_or(s.shelf_collapsed),
+                "quick_bar_collapsed" => s.quick_bar_collapsed = v.parse().unwrap_or(s.quick_bar_collapsed),
                 "dock_left" | "dock_right" => {
                     let side = if k == "dock_left" { PanelSide::Left } else { PanelSide::Right };
                     for menu in crate::menu_dock::DockMenu::ALL {
@@ -2140,6 +2207,20 @@ mod tests {
         assert!(Settings::from_text(&narrow.to_text()).narrow_shelf);
         // The settings panel shows unless hidden, and stays hidden (#260).
         assert!(Settings::default().settings_panel);
+        // The folded shelf and quick bar are remembered.
+        assert!(!Settings::default().shelf_collapsed && !Settings::default().quick_bar_collapsed);
+        let folded = Settings { shelf_collapsed: true, quick_bar_collapsed: true, ..Settings::default() };
+        let back = Settings::from_text(&folded.to_text());
+        assert!(back.shelf_collapsed && back.quick_bar_collapsed);
+        // Icon colors: files from before the theme's own icon clay wrote "clay" for
+        // the default, which now follows the theme; terracotta on purpose has its own key.
+        assert_eq!(Settings::default().brush_icon_color, BrushIconColor::Theme);
+        assert_eq!(Settings::from_text("brush_icon_color = clay\n").brush_icon_color, BrushIconColor::Theme);
+        let terracotta = Settings { brush_icon_color: BrushIconColor::Clay, ..Settings::default() };
+        assert_eq!(Settings::from_text(&terracotta.to_text()).brush_icon_color, BrushIconColor::Clay);
+        for t in ThemePreset::ALL {
+            assert_eq!(ThemePreset::from_key(t.key()), Some(t), "{t:?} round-trips");
+        }
         let hidden = Settings { settings_panel: false, ..Settings::default() };
         assert!(!Settings::from_text(&hidden.to_text()).settings_panel);
         assert_eq!(Settings::default().alpha_capture_size, 1024);
@@ -2391,6 +2472,8 @@ mod tests {
             slim_touch_known: true,
             intro_seen: true,
             settings_panel: false,
+            shelf_collapsed: true,
+            quick_bar_collapsed: true,
             inspector_width: 312.0,
             recipe_box: false,
             alpha_capture_size: 2048,

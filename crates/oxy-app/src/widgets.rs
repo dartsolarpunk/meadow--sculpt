@@ -19,6 +19,22 @@ const GROUP_AMBER: Color32 = Color32::from_rgb(230, 160, 60);
 const CLAY_TOP: Color32 = Color32::from_rgb(0xD9, 0x9A, 0x78);
 const CLAY_BOTTOM: Color32 = Color32::from_rgb(0x7A, 0x45, 0x30);
 const CLAY_EDGE: Color32 = Color32::from_rgb(0xF2, 0xC2, 0xA4);
+
+/// The lit side of the clay in painted icons (the cube, sphere and figure
+/// tiles, brush cross-sections), in the brush icons' clay color.
+fn clay_top() -> Color32 {
+    brush_clay().map_or(CLAY_TOP, |[r, g, b]| lerp_color(Color32::from_rgb(r, g, b), Color32::WHITE, 0.22))
+}
+
+/// The shadowed side of the clay in painted icons.
+fn clay_bottom() -> Color32 {
+    brush_clay().map_or(CLAY_BOTTOM, |[r, g, b]| lerp_color(Color32::from_rgb(r, g, b), Color32::BLACK, 0.55))
+}
+
+/// The clay's lit edge in painted icons.
+fn clay_edge() -> Color32 {
+    brush_clay().map_or(CLAY_EDGE, |[r, g, b]| lerp_color(Color32::from_rgb(r, g, b), Color32::WHITE, 0.55))
+}
 #[allow(dead_code)]
 const GHOST: Color32 = Color32::from_gray(150);
 
@@ -204,8 +220,8 @@ pub fn paint_brush_icon(p: &Painter, rect: Rect, k: BrushKind) {
             _ => None,
         };
         let (top, bottom) = match tint.filter(|_| x.abs() < 0.45) {
-            Some(t) => (t, lerp_color(t, CLAY_BOTTOM, 0.6)),
-            None => (CLAY_TOP, CLAY_BOTTOM),
+            Some(t) => (t, lerp_color(t, clay_bottom(), 0.6)),
+            None => (clay_top(), clay_bottom()),
         };
         mesh.colored_vertex(pos2(to_x(x), y), top);
         mesh.colored_vertex(pos2(to_x(x), r.bottom()), bottom);
@@ -217,7 +233,7 @@ pub fn paint_brush_icon(p: &Painter, rect: Rect, k: BrushKind) {
     }
     p.add(Shape::mesh(mesh));
     let surface: Vec<Pos2> = xs.iter().map(|&x| pos2(to_x(x), base - brush_profile(k, x) * amp)).collect();
-    p.add(Shape::line(surface, Stroke::new(1.2, CLAY_EDGE)));
+    p.add(Shape::line(surface, Stroke::new(1.2, clay_edge())));
 
     if brush_ghost(k, 0.0).is_some() {
         let ghost: Vec<Pos2> =
@@ -335,6 +351,8 @@ pub enum Icon {
     Grip,
     ChevronDown,
     ChevronRight,
+    ChevronLeft,
+    ChevronUp,
     ExpandAll,
     CollapseAll,
 }
@@ -392,7 +410,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             let rb = ctr + vec2(h * 0.87, h * 0.5);
             let bot = ctr + vec2(0.0, h);
             if icon == Icon::Cube {
-                let f = |k: f32| lerp_color(CLAY_BOTTOM, CLAY_TOP, k);
+                let f = |k: f32| lerp_color(clay_bottom(), clay_top(), k);
                 p.add(Shape::convex_polygon(vec![top, rt, ctr, lt], f(1.0), Stroke::NONE));
                 p.add(Shape::convex_polygon(vec![lt, ctr, bot, lb], f(0.65), Stroke::NONE));
                 p.add(Shape::convex_polygon(vec![ctr, rt, rb, bot], f(0.3), Stroke::NONE));
@@ -455,6 +473,14 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
         Icon::ChevronRight => {
             let l = r * 0.55;
             p.add(Shape::line(vec![ctr + vec2(-l * 0.4, -l), ctr + vec2(l * 0.5, 0.0), ctr + vec2(-l * 0.4, l)], s));
+        }
+        Icon::ChevronLeft => {
+            let l = r * 0.55;
+            p.add(Shape::line(vec![ctr + vec2(l * 0.4, -l), ctr + vec2(-l * 0.5, 0.0), ctr + vec2(l * 0.4, l)], s));
+        }
+        Icon::ChevronUp => {
+            let l = r * 0.55;
+            p.add(Shape::line(vec![ctr + vec2(-l, l * 0.4), ctr + vec2(0.0, -l * 0.5), ctr + vec2(l, l * 0.4)], s));
         }
         Icon::ExpandAll => {
             let l = r * 0.48;
@@ -541,12 +567,12 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             for i in 0..12 {
                 let t = i as f32 / 11.0;
                 let off = vec2(-0.3, -0.3) * rad * t;
-                p.circle_filled(ctr + off, rad * (1.0 - 0.75 * t), lerp_color(CLAY_BOTTOM, CLAY_TOP, t));
+                p.circle_filled(ctr + off, rad * (1.0 - 0.75 * t), lerp_color(clay_bottom(), clay_top(), t));
             }
         }
         Icon::Human => {
             // A clay figure: head, body, arms and legs.
-            let fill = lerp_color(CLAY_BOTTOM, CLAY_TOP, 0.7);
+            let fill = lerp_color(clay_bottom(), clay_top(), 0.7);
             let limb = Stroke::new(r * 0.22, fill);
             p.circle_filled(ctr + vec2(0.0, -r * 0.68), r * 0.2, fill);
             p.line_segment([ctr + vec2(0.0, -r * 0.42), ctr + vec2(0.0, r * 0.12)], Stroke::new(r * 0.34, fill));
@@ -568,7 +594,11 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
                 ctr + vec2(w * 0.5, w * 0.35),
                 ctr + vec2(-w, w * 0.35),
             ];
-            p.add(Shape::convex_polygon(pts, lerp_color(CLAY_BOTTOM, CLAY_TOP, 0.7), Stroke::new(1.0, CLAY_EDGE)));
+            p.add(Shape::convex_polygon(
+                pts,
+                lerp_color(clay_bottom(), clay_top(), 0.7),
+                Stroke::new(1.0, clay_edge()),
+            ));
         }
         Icon::Open => {
             let b = Rect::from_center_size(ctr + vec2(0.0, r * 0.1), vec2(r * 1.6, r * 1.1));
@@ -805,7 +835,15 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, selected: bool, enabled: bool, toolt
             Color32::TRANSPARENT
         };
         let stroke = if selected && studio_style() { selected_stroke } else { Stroke::NONE };
-        ui.painter().rect(rect, 6.0, bg, stroke, egui::StrokeKind::Inside);
+        if metal_style() && enabled && (selected || response.hovered()) {
+            if selected {
+                accent_glow(ui.painter(), rect, 6.0, accent);
+            }
+            metal_surface(ui.painter(), rect, 6.0, if selected { selected_bg } else { bg });
+            ui.painter().rect_stroke(rect, 6.0, stroke, egui::StrokeKind::Inside);
+        } else {
+            ui.painter().rect(rect, 6.0, bg, stroke, egui::StrokeKind::Inside);
+        }
         let fg = if !enabled {
             v.weak_text_color().linear_multiply(0.5)
         } else if selected && studio_style() {
@@ -998,7 +1036,14 @@ pub fn drag_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
         } else {
             v.widgets.inactive.weak_bg_fill
         };
-        ui.painter().rect_filled(rect, rounding(6.0), bg);
+        if metal_style() {
+            if response.dragged() {
+                accent_glow(ui.painter(), rect, rounding(6.0), accent);
+            }
+            metal_surface(ui.painter(), rect, rounding(6.0), bg);
+        } else {
+            ui.painter().rect_filled(rect, rounding(6.0), bg);
+        }
         paint_icon(ui.painter(), rect.shrink(6.0), icon, v.text_color());
     }
     if response.hovered() || response.dragged() {
@@ -1013,7 +1058,15 @@ pub fn drag_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
 /// The clay is drawn in `clay` (linear light). Brushes whose icon shows
 /// something else in its own color (Mask's blue, a split line's green half)
 /// keep those parts.
+#[cfg(test)]
 pub fn brush_preview_image(k: BrushKind, size: usize, clay: [f32; 3]) -> egui::ColorImage {
+    brush_preview_image_lit(k, size, clay, false)
+}
+
+/// `brush_preview_image`, with `sheen` adding the dark metal themes' polish:
+/// a tighter, brighter highlight and a cool rim light that lifts the clay's
+/// silhouette off near-black panels.
+pub fn brush_preview_image_lit(k: BrushKind, size: usize, clay: [f32; 3], sheen: bool) -> egui::ColorImage {
     let scale = |f: f32| clay.map(|c| (c * f).min(1.0));
     let lighter = clay.map(|c| c + (1.0 - c) * 0.35);
     let asymmetric = matches!(
@@ -1055,8 +1108,14 @@ pub fn brush_preview_image(k: BrushKind, size: usize, clay: [f32; 3]) -> egui::C
                 let hl = (hx * hx + hy * hy + hz * hz).sqrt();
                 ((nx * hx + ny * hy + nz2 * hz) / hl).max(0.0)
             };
-            let spec = half.powf(28.0) * 0.35;
-            let rim = (1.0 - nz2).powi(3) * 0.2;
+            let (spec, rim) = if sheen {
+                // A glossier glaze: a sharp hot spot over a broad soft sheen,
+                // and a rim lit from behind and below.
+                let back = ((-nx * 0.3 - ny * 0.6).max(0.0) + 0.4).min(1.0);
+                (half.powf(60.0) * 0.55 + half.powf(10.0) * 0.08, (1.0 - nz2).powi(2) * 0.42 * back)
+            } else {
+                (half.powf(28.0) * 0.35, (1.0 - nz2).powi(3) * 0.2)
+            };
             let masked = k == BrushKind::Mask && height(sx, sy) > 0.12;
             // Planar Trim shares Flatten's profile; show its cut face as freshly trimmed (lighter).
             let trimmed = k == BrushKind::PlanarTrim && height(sx, sy) > 0.275;
@@ -1122,8 +1181,9 @@ pub fn cached_texture(
 /// Brush preview texture.
 pub fn brush_texture(ctx: &egui::Context, k: BrushKind) -> egui::TextureHandle {
     let clay = brush_clay();
-    cached_texture(ctx, ("brush", k.label(), clay), || {
-        brush_preview_image(k, 64, clay.map_or(CLAY_LINEAR, srgb_to_linear))
+    let sheen = metal_style();
+    cached_texture(ctx, ("brush", k.label(), clay, sheen), || {
+        brush_preview_image_lit(k, 64, clay.map_or(CLAY_LINEAR, srgb_to_linear), sheen)
     })
 }
 
@@ -1345,6 +1405,18 @@ fn srgb_to_linear(rgb: [u8; 3]) -> [f32; 3] {
 }
 
 static STUDIO_STYLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static METAL_STYLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turn the dark metal look on or off (the Dark Meadow themes, set by `apply_theme`).
+pub fn set_metal_style(on: bool) {
+    METAL_STYLE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the dark metal look is on: panels and floating bars painted with a
+/// soft top-lit gradient and a highlight line, brushed-metal buttons, glossier icons.
+pub fn metal_style() -> bool {
+    METAL_STYLE.load(std::sync::atomic::Ordering::Relaxed)
+}
 static SCULPTOR_STYLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_studio_style(on: bool) {
@@ -1361,6 +1433,112 @@ pub fn set_sculptor_style(on: bool) {
 
 pub fn sculptor_style() -> bool {
     SCULPTOR_STYLE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Fill `rect` (rounded by `corner`) with a vertical gradient from `top` to
+/// `bottom`.
+pub fn gradient_rect(p: &Painter, rect: Rect, corner: f32, top: Color32, bottom: Color32) {
+    if rect.is_positive() {
+        p.add(gradient_shape(rect, corner, top, bottom));
+    }
+}
+
+/// A rounded rect filled with a vertical gradient, as one mesh: a fan of
+/// triangles over the rounded outline, so it costs a few dozen vertices
+/// however big the rect is.
+pub fn gradient_shape(rect: Rect, corner: f32, top: Color32, bottom: Color32) -> Shape {
+    let mut outline = Vec::new();
+    egui::epaint::tessellator::path::rounded_rectangle(
+        &mut outline,
+        egui::epaint::RoundedRect::new(rect, egui::epaint::CornerRadiusF32::same(corner.max(0.0))),
+    );
+    let shade = |y: f32| {
+        let t = ((y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
+        lerp_color_alpha(top, bottom, t)
+    };
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.center(), shade(rect.center().y));
+    for q in &outline {
+        mesh.colored_vertex(*q, shade(q.y));
+    }
+    let n = outline.len() as u32;
+    for i in 0..n {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
+    }
+    Shape::mesh(mesh)
+}
+
+fn lerp_color_alpha(a: Color32, b: Color32, t: f32) -> Color32 {
+    let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgba_premultiplied(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()), l(a.a(), b.a()))
+}
+
+/// The two ends of a dark metal gradient around `base`: lighter where the
+/// light from above falls, darker below.
+pub fn metal_ends(base: Color32) -> (Color32, Color32) {
+    (lerp_color(base, Color32::from_rgb(150, 160, 176), 0.09), lerp_color(base, Color32::BLACK, 0.38))
+}
+
+/// A brushed dark-metal surface: a top-lit gradient over `base`, a thin
+/// bright line along the top edge and a dark one along the bottom.
+pub fn metal_surface(p: &Painter, rect: Rect, corner: f32, base: Color32) {
+    let (top, bottom) = metal_ends(base);
+    gradient_rect(p, rect, corner, top, bottom);
+    let inset = corner.min(rect.width() * 0.5) * 0.7;
+    let hi = Color32::from_white_alpha(20);
+    p.line_segment(
+        [pos2(rect.left() + inset, rect.top() + 0.5), pos2(rect.right() - inset, rect.top() + 0.5)],
+        Stroke::new(1.0, hi),
+    );
+    p.line_segment(
+        [pos2(rect.left() + inset, rect.bottom() - 0.5), pos2(rect.right() - inset, rect.bottom() - 0.5)],
+        Stroke::new(1.0, Color32::from_black_alpha(110)),
+    );
+}
+
+/// In the dark metal themes, paint the panel this `ui` fills (its clip rect)
+/// as brushed metal before anything else is drawn in it. Call first thing
+/// inside a panel's contents.
+pub fn metal_panel(ui: &Ui) {
+    if !metal_style() {
+        return;
+    }
+    let rect = ui.clip_rect();
+    let base = ui.visuals().panel_fill;
+    // Tall panels get a long, gentle fall-off; bars a crisper one.
+    let (top, bottom) = metal_ends(base);
+    let bottom = if rect.height() > 160.0 { lerp_color(base, bottom, 0.55) } else { bottom };
+    let p = ui.painter();
+    gradient_rect(p, rect, 0.0, top, bottom);
+    p.line_segment(
+        [rect.left_top() + vec2(0.0, 0.5), rect.right_top() + vec2(0.0, 0.5)],
+        Stroke::new(1.0, Color32::from_white_alpha(14)),
+    );
+    p.line_segment(
+        [rect.left_bottom() - vec2(0.0, 0.5), rect.right_bottom() - vec2(0.0, 0.5)],
+        Stroke::new(1.0, Color32::from_black_alpha(120)),
+    );
+}
+
+/// A floating bar or button over the viewport: brushed metal in the dark
+/// metal themes, the window fill elsewhere.
+pub fn floating_surface(ui: &Ui, rect: Rect, corner: f32, hovered: bool) {
+    let v = ui.visuals();
+    let base = if hovered { v.widgets.hovered.weak_bg_fill } else { v.window_fill };
+    let p = ui.painter();
+    if metal_style() {
+        metal_surface(p, rect, corner, base);
+        p.rect_stroke(rect, corner, v.window_stroke, egui::StrokeKind::Inside);
+    } else {
+        p.rect(rect, corner, base.gamma_multiply(0.92), v.window_stroke, egui::StrokeKind::Inside);
+    }
+}
+
+/// The accent glow behind a selected control in the dark metal themes.
+fn accent_glow(p: &Painter, rect: Rect, corner: f32, accent: Color32) {
+    for (grow, alpha) in [(3.0, 0.07), (1.5, 0.12)] {
+        p.rect_filled(rect.expand(grow), corner + grow, accent.gamma_multiply(alpha));
+    }
 }
 
 /// How much of the usual corner radius the Studio theme keeps: a little

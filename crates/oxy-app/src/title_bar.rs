@@ -131,13 +131,44 @@ pub fn title_and_buttons(ui: &mut Ui, ed: &mut Editor, title: &str) {
         let font = egui::TextStyle::Body.resolve(ui.style());
         let color = ui.visuals().weak_text_color();
         let galley = ui.painter().layout_no_wrap(title.to_owned(), font, color);
-        let width = galley.size().x;
+        // The app's icon as a small rounded square just left of the title.
+        let logo = (space.height() - 8.0).clamp(14.0, 20.0);
+        let lead = logo + 7.0;
+        let width = galley.size().x + lead;
         if width + MIN_DRAG < space.width() {
             let centre = ui.ctx().content_rect().center().x;
             let x = (centre - width / 2.0).clamp(space.left() + 12.0, space.right() - 12.0 - width);
+            let rect = Rect::from_min_size(Pos2::new(x, space.center().y - logo / 2.0), vec2(logo, logo));
+            paint_logo(ui, rect);
+            ui.painter().galley(Pos2::new(x + lead, space.center().y - galley.size().y / 2.0), galley, color);
+        } else if galley.size().x + MIN_DRAG < space.width() {
+            let x = space.right() - 12.0 - galley.size().x;
             ui.painter().galley(Pos2::new(x, space.center().y - galley.size().y / 2.0), galley, color);
         }
     });
+}
+
+/// The Meadow Sculpt icon (the night-meadow app icon at 64 px), embedded so
+/// the header never depends on files beside the program.
+const LOGO_PNG: &[u8] = include_bytes!("../assets/meadow-sculpt-64.png");
+
+/// The app icon as a texture, decoded once and kept in egui's memory.
+pub fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    crate::widgets::cached_texture(ctx, "meadow_sculpt_logo", || match crate::matcaps::decode_png(LOGO_PNG) {
+        Ok((w, h, rgba)) => egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba),
+        Err(e) => {
+            log::warn!("app icon could not be decoded: {e}");
+            egui::ColorImage::new([1, 1], vec![Color32::TRANSPARENT])
+        }
+    })
+}
+
+/// Paint the app icon into `rect` as a rounded square with a hairline rim.
+pub fn paint_logo(ui: &Ui, rect: Rect) {
+    let tex = logo_texture(ui.ctx());
+    let corner = (rect.width() * 0.24).round();
+    egui::Image::new(&tex).corner_radius(corner).paint_at(ui, rect);
+    ui.painter().rect_stroke(rect, corner, Stroke::new(1.0, Color32::from_white_alpha(28)), egui::StrokeKind::Inside);
 }
 
 #[derive(Clone, Copy, PartialEq)]

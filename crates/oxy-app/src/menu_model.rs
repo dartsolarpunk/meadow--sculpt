@@ -685,7 +685,7 @@ fn view_menu(ed: &Editor) -> Vec<Node> {
         sub("Material", with_docking(DockMenu::Materials, material)),
         Node::Separator,
         cmd(Cmd::ThemeWindow, "Theme…"),
-        cmd_check(Cmd::Panels, "Show panels", ed.show_panels),
+        cmd_check(Cmd::Panels, "Show UI", ed.show_panels),
         cmd_check(Cmd::SettingsPanel, "Show settings panel", ed.show_panels && ed.show_inspector),
         check(MenuId::RecipeBox, "Recipe Box", ed.show_parts_bin),
     ]

@@ -691,9 +691,12 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
     let mut cancel = false;
     egui::Window::new("Cloth Filter (Beta)")
         .open(&mut open)
-        .default_pos([ctx.content_rect().right() - 620.0, 120.0])
-        .default_width(275.0)
+        .default_pos(crate::ui::tool_window_pos(ctx, ed))
+        .default_width(320.0)
+        .min_width(270.0)
+        .resizable(true)
         .show(ctx, |ui| {
+            let slider_w = crate::ui::grid_slider_width(ui);
             ui.label("Mask a region before opening the filter to pin it in place.");
             ui.horizontal(|ui| {
                 ui.label("Mode");
@@ -706,15 +709,18 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
             if mode != session.mode {
                 settings = session.mode_settings(mode);
             }
-            let strength = if mode == FilterMode::Gravity {
-                egui::Slider::new(&mut settings.physics.gravity, -4.0..=4.0)
-                    .min_decimals(2)
-                    .max_decimals(3)
-                    .text("Gravity")
-            } else {
-                egui::Slider::new(&mut settings.amount, -1.0..=1.0).text("Amount")
-            };
-            ui.add(strength).on_hover_text(mode.hint());
+            egui::Grid::new("cloth_strength").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                ui.spacing_mut().slider_width = slider_w;
+                let strength = if mode == FilterMode::Gravity {
+                    ui.label("Gravity");
+                    egui::Slider::new(&mut settings.physics.gravity, -4.0..=4.0).min_decimals(2).max_decimals(3)
+                } else {
+                    ui.label("Amount");
+                    egui::Slider::new(&mut settings.amount, -1.0..=1.0)
+                };
+                ui.add(strength).on_hover_text(mode.hint());
+                ui.end_row();
+            });
             if mode == FilterMode::Pinch {
                 if session.picking_pinch || session.pinch_point.is_none() {
                     ui.label("Click the cloth to place the pinch point.");
@@ -735,9 +741,18 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                     }
                 }
             });
-            ui.add(egui::Slider::new(&mut settings.physics.stretch, 0.0..=1.0).text("Stretch resistance"));
-            ui.add(egui::Slider::new(&mut settings.physics.bend, 0.0..=1.0).text("Bend resistance"));
-            ui.add(egui::Slider::new(&mut settings.physics.steps, 1..=80).text("Steps"));
+            egui::Grid::new("cloth_physics").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                ui.spacing_mut().slider_width = slider_w;
+                ui.label("Stretch resistance");
+                ui.add(egui::Slider::new(&mut settings.physics.stretch, 0.0..=1.0));
+                ui.end_row();
+                ui.label("Bend resistance");
+                ui.add(egui::Slider::new(&mut settings.physics.bend, 0.0..=1.0));
+                ui.end_row();
+                ui.label("Steps");
+                ui.add(egui::Slider::new(&mut settings.physics.steps, 1..=80));
+                ui.end_row();
+            });
             ui.checkbox(&mut settings.physics.preserve_size, "Preserve size")
                 .on_hover_text("Resist changes in surface area and preserve enclosed volume on closed cloth.");
             ui.horizontal_wrapped(|ui| {

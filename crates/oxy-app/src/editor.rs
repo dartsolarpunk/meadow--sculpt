@@ -1598,6 +1598,10 @@ pub struct Editor {
     /// The settings panel on its own (Shift+Tab, the view strip's button,
     /// #260). Tab still hides every panel at once.
     pub show_inspector: bool,
+    /// The brush shelf folded to a thin tab at the window edge (saved).
+    pub shelf_collapsed: bool,
+    /// The floating quick bar folded to a small brush pill (saved).
+    pub quick_bar_collapsed: bool,
     /// Remembered settings-panel width (0 = use the layout default).
     pub inspector_width: f32,
     pub show_shortcuts: bool,
@@ -2038,6 +2042,8 @@ impl Default for Editor {
             ui_scale_from: None,
             save_error: None,
             show_panels: true,
+            shelf_collapsed: false,
+            quick_bar_collapsed: false,
             show_inspector: true,
             inspector_width: 0.0,
             show_shortcuts: false,
@@ -2197,7 +2203,7 @@ impl Default for Editor {
             ui_tint_intensity: 0.0,
             ui_brightness: 0.0,
             ui_tint_hue: 210.0,
-            brush_icon_color: crate::settings::BrushIconColor::Clay,
+            brush_icon_color: crate::settings::BrushIconColor::Theme,
             brush_icon_custom: crate::settings::DEFAULT_BRUSH_ICON_RGB,
             max_triangles: crate::settings::default_max_triangles(),
             extract_thickness: 0.02,
@@ -2667,6 +2673,8 @@ impl Editor {
             intro_seen: self.intro_seen,
             recipe_box: self.show_parts_bin,
             settings_panel: self.show_inspector,
+            shelf_collapsed: self.shelf_collapsed,
+            quick_bar_collapsed: self.quick_bar_collapsed,
             inspector_width: self.inspector_width,
             panel_drag_scroll: self.panel_drag_scroll,
             alpha_capture_size: self.capture_alpha_size,
@@ -2744,13 +2752,16 @@ impl Editor {
     /// The color brush icons are drawn in, or `None` for the original clay.
     pub fn brush_icon_rgb(&self) -> Option<[u8; 3]> {
         match self.brush_icon_color {
-            crate::settings::BrushIconColor::Clay => {
-                if self.theme_mix.controls(self.theme) == crate::settings::ControlStyle::SculptorClay {
+            crate::settings::BrushIconColor::Theme => {
+                if self.high_contrast {
+                    None
+                } else if self.theme_mix.controls(self.theme) == crate::settings::ControlStyle::SculptorClay {
                     Some(crate::settings::SILVER_CLAY_RGB)
                 } else {
-                    None
+                    self.theme_mix.colors(self.theme).icon_clay()
                 }
             }
+            crate::settings::BrushIconColor::Clay => None,
             crate::settings::BrushIconColor::Silver => Some(crate::settings::SILVER_CLAY_RGB),
             crate::settings::BrushIconColor::Accent => Some(self.accent.rgb(self.custom_accent)),
             crate::settings::BrushIconColor::Custom => Some(self.brush_icon_custom),
@@ -2783,7 +2794,10 @@ impl Editor {
         self.ui_tint_color = None;
         self.ui_tint_intensity = 0.0;
         self.ui_brightness = 0.0;
-        self.brush_icon_color = crate::settings::BrushIconColor::Clay;
+        if self.brush_icon_color != crate::settings::BrushIconColor::Custom {
+            // A color of the user's own stays; anything else follows the theme again.
+            self.brush_icon_color = crate::settings::BrushIconColor::Theme;
+        }
         if self.ui_scale != 1.0 {
             self.ui_scale_from = Some(self.ui_scale);
             self.ui_scale = 1.0;
@@ -3017,6 +3031,8 @@ impl Editor {
         self.intro_seen = s.intro_seen;
         self.show_parts_bin = s.recipe_box;
         self.show_inspector = s.settings_panel;
+        self.shelf_collapsed = s.shelf_collapsed;
+        self.quick_bar_collapsed = s.quick_bar_collapsed;
         self.inspector_width = s.inspector_width;
         self.panel_drag_scroll = s.panel_drag_scroll;
         self.capture_alpha_size = s.alpha_capture_size;
@@ -15906,6 +15922,57 @@ mod tests {
         assert!(!e.show_panels);
         e.perform_command(CommandId::ToggleSettingsPanel);
         assert!(e.show_panels && e.show_inspector);
+    }
+
+    #[test]
+    fn hide_ui_hides_everything_and_restores_exactly_what_was_showing() {
+        let mut e = Editor::for_tests();
+        e.show_inspector = false;
+        e.shelf_collapsed = true;
+        e.quick_bar_collapsed = false;
+        e.perform_command(CommandId::TogglePanels);
+        assert!(!e.show_panels, "Tab hides the interface");
+        e.perform_command(CommandId::TogglePanels);
+        assert!(e.show_panels);
+        assert_eq!(
+            (e.show_inspector, e.shelf_collapsed, e.quick_bar_collapsed),
+            (false, true, false),
+            "what was folded or hidden before stays so, and the rest comes back"
+        );
+        // The folds are remembered across a restart; hiding the whole UI is not.
+        let mut s = e.settings();
+        assert!(s.shelf_collapsed && !s.quick_bar_collapsed);
+        e.show_panels = false;
+        s.quick_bar_collapsed = true;
+        let mut fresh = Editor::for_tests();
+        fresh.apply_settings(&s);
+        assert!(fresh.shelf_collapsed && fresh.quick_bar_collapsed && fresh.show_panels);
+    }
+
+    #[test]
+    fn brush_icons_take_the_theme_color_unless_the_user_chose_one() {
+        use crate::settings::{BrushIconColor, ThemePreset};
+        let mut e = Editor::for_tests();
+        assert_eq!(e.brush_icon_color, BrushIconColor::Theme);
+        e.theme = ThemePreset::DarkMeadow;
+        let blue = e.brush_icon_rgb().expect("Dark Meadow has its own icon clay");
+        assert!(blue[2] > blue[0], "Dark Meadow's icons are blue: {blue:?}");
+        for t in [ThemePreset::DarkMeadowSteel, ThemePreset::DarkMeadowBronze, ThemePreset::Midnight] {
+            e.theme = t;
+            assert_ne!(e.brush_icon_rgb(), Some(blue), "{t:?} has a clay of its own");
+        }
+        e.theme = ThemePreset::Graphite;
+        assert_eq!(e.brush_icon_rgb(), None, "Classic keeps the terracotta");
+        e.brush_icon_color = BrushIconColor::Clay;
+        e.theme = ThemePreset::DarkMeadow;
+        assert_eq!(e.brush_icon_rgb(), None, "terracotta chosen on purpose stays");
+        e.brush_icon_color = BrushIconColor::Custom;
+        e.brush_icon_custom = [10, 200, 30];
+        e.reset_theme();
+        assert_eq!(e.brush_icon_rgb(), Some([10, 200, 30]), "reset keeps a color of the user's own");
+        e.brush_icon_color = BrushIconColor::Accent;
+        e.reset_theme();
+        assert_eq!(e.brush_icon_color, BrushIconColor::Theme, "anything else follows the theme again");
     }
 
     #[test]

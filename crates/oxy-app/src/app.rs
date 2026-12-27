@@ -2586,10 +2586,18 @@ impl App {
             self.editor.demo_drape(mode == "result");
             return;
         }
+        // MEADOW_DEMO_UI=plain|hidden|folded: screenshots of the interface itself, without
+        // the stroke settings window; with the whole UI hidden, or the shelf and quick bar folded.
+        let ui_demo = std::env::var("MEADOW_DEMO_UI").ok();
+        match ui_demo.as_deref() {
+            Some("hidden") => self.editor.show_panels = false,
+            Some("folded") => (self.editor.shelf_collapsed, self.editor.quick_bar_collapsed) = (true, true),
+            _ => {}
+        }
         // A few deterministic strokes so automated screenshots show sculpting.
         // A screenshot also opens Edit on the last stroke, so the image shows
         // the stroke settings panel.
-        if self.auto.screenshot.is_some() {
+        if self.auto.screenshot.is_some() && ui_demo.is_none() {
             self.editor.set_living_strokes(true);
             self.editor.living.show = true;
         }

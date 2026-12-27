@@ -641,8 +641,10 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
         .unwrap_or_default();
     egui::Window::new("Drape garment")
         .open(&mut open)
-        .default_pos([ctx.content_rect().right() - 640.0, 140.0])
-        .default_width(300.0)
+        .default_pos(crate::ui::tool_window_pos(ctx, ed))
+        .default_width(330.0)
+        .min_width(280.0)
+        .resizable(true)
         .show(ctx, |ui| {
             ui.add_enabled_ui(progress.is_none(), |ui| {
                 let name = garment.map_or("?", |p| p.name.as_str());
@@ -691,11 +693,19 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                         ui.weak("Custom");
                     }
                 });
+                // Labels in a column on the left, sliders sized to what is left of
+                // the window, so nothing runs past its edge.
+                let slider_w = crate::ui::grid_slider_width(ui);
                 let (stretch, bend) = (s.fabric.stretch, s.fabric.bend);
-                ui.add(
-                    egui::Slider::new(&mut s.fabric.stretch, 5.0e3..=3.0e5).logarithmic(true).text("Stretch stiffness"),
-                );
-                ui.add(egui::Slider::new(&mut s.fabric.bend, 2.0..=2.0e3).logarithmic(true).text("Bend stiffness"));
+                egui::Grid::new("drape_fabric").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                    ui.spacing_mut().slider_width = slider_w;
+                    ui.label("Stretch stiffness");
+                    ui.add(egui::Slider::new(&mut s.fabric.stretch, 5.0e3..=3.0e5).logarithmic(true));
+                    ui.end_row();
+                    ui.label("Bend stiffness");
+                    ui.add(egui::Slider::new(&mut s.fabric.bend, 2.0..=2.0e3).logarithmic(true));
+                    ui.end_row();
+                });
                 if stretch != s.fabric.stretch || bend != s.fabric.bend {
                     s.preset = None;
                 }
@@ -709,21 +719,34 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                     ui.checkbox(&mut s.gravity, "Gravity");
                     ui.add_enabled_ui(s.gravity, |ui| axis_combo(ui, "drape_gravity", &mut s.gravity_dir));
                 });
-                ui.add(egui::Slider::new(&mut s.thickness, 1e-4..=1.0).logarithmic(true).text("Thickness"))
-                    .on_hover_text("Gap kept between the garment and the bodies, in scene units.");
-                ui.add(egui::Slider::new(&mut s.friction, 0.0..=1.0).text("Friction"));
-                ui.horizontal(|ui| {
-                    ui.add_enabled(!s.until_settled, egui::Slider::new(&mut s.frames, 10..=1500).text("Frames"))
+                egui::Grid::new("drape_contact").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                    ui.spacing_mut().slider_width = slider_w;
+                    ui.label("Thickness");
+                    ui.add(egui::Slider::new(&mut s.thickness, 1e-4..=1.0).logarithmic(true))
+                        .on_hover_text("Gap kept between the garment and the bodies, in scene units.");
+                    ui.end_row();
+                    ui.label("Friction");
+                    ui.add(egui::Slider::new(&mut s.friction, 0.0..=1.0));
+                    ui.end_row();
+                    ui.label("Frames");
+                    ui.add_enabled(!s.until_settled, egui::Slider::new(&mut s.frames, 10..=1500))
                         .on_hover_text("Each frame is 1/60 of a second.");
+                    ui.end_row();
                 });
                 ui.checkbox(&mut s.until_settled, "Simulate until settled");
                 ui.separator();
                 ui.checkbox(&mut s.pin_mask, "Pin masked vertices");
                 let mut above = s.pin_above.is_some();
                 let mut height = s.pin_above.unwrap_or(0.9);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut above, "Pin above");
-                    ui.add_enabled(above, egui::Slider::new(&mut height, 0.0..=1.0).text("of height"));
+                    ui.spacing_mut().slider_width = (slider_w - 40.0).max(60.0);
+                    ui.add_enabled(
+                        above,
+                        egui::Slider::new(&mut height, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+                    )
+                    .on_hover_text("Pin every vertex above this fraction of the garment's height.");
+                    ui.label("of height");
                 });
                 s.pin_above = above.then_some(height);
                 if !groups.is_empty() {

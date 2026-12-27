@@ -228,7 +228,7 @@ commands! {
     OrbitAroundStroke => "Orbit around the last stroke", "", "Orbiting turns around where your last stroke ended, so the part you're working on stays in view. Framing the view (F) goes back to orbiting around the middle.";
     OrbitAroundCentre => "Orbit around the centre of the view", "", "Orbiting turns around the middle of the view, as framing (F) sets it.";
     StrokeFromEmpty => "Strokes from empty space on / off", "", "A drag that starts off the model sculpts once it reaches the surface. Orbit with the middle mouse button or the view strip.";
-    Panels => "Show / hide panels", "Tab", "Show or hide the side panels.";
+    Panels => "Hide / show UI", "Tab", "Hide every bar, panel and floating control for a full-screen viewport, and bring back exactly what was showing. The button in the viewport's bottom-left corner does the same.";
     SettingsPanel => "Show / hide settings panel", "Shift+Tab", "Show or hide just the settings panel, for more room around the model. The brush shelf and view strip stay. Width is remembered; Focus layout keeps only Pieces and Brush in the panel.";
     Palette => "Command palette", "Ctrl+K", "Type part of any command, brush, file or guide topic and run it.";
     FindBrush => "Find brush", "Space", "Type part of a brush name and pick it.";
@@ -746,8 +746,7 @@ pub mod plain {
     pub const CLEAR_RECENT: &str = "Forget the recent-file list. The files themselves stay where they are.";
     pub const VERTEX_COLOR: &str = "Paint, fill and Color Filter vertex color. Masked areas are left alone.";
     pub const BUTTON_COLOR: &str = "Give buttons and other controls a color of your own instead of the theme's. Hovered buttons get a little lighter.";
-    pub const BRUSH_ICON_COLOR: &str =
-        "The color of the clay in the brush icons: the original terracotta, your accent color, or one of your own.";
+    pub const BRUSH_ICON_COLOR: &str = "The color of the clay in the brush icons and other clay pictures: the theme's own (steel blue with Dark Meadow), the original terracotta, silver, your accent color, or one of your own.";
     pub const SYMMETRIZE: &str = "Make this piece symmetric: keep one half, replace the other with its mirror image, and weld them along the middle. The axis gizmo's colored ends are the + sides.";
     pub const SYMMETRIZE_AXIS: &str =
         "Keep the first half named and mirror it onto the second, across the piece's symmetry centre. One undo step.";

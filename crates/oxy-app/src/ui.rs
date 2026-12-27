@@ -418,6 +418,34 @@ pub fn theme_palette(theme: ThemePreset, is_high_contrast: bool) -> Palette {
                 stroke: Color32::from_rgb(40, 43, 50),
                 window_stroke: Color32::from_rgb(56, 60, 69),
             },
+            // Meadow Steel: the same dark metal, cooler, in blue-grey brushed steel.
+            ThemePreset::DarkMeadowSteel => Palette {
+                bg: Color32::from_rgb(9, 11, 15),
+                panel: Color32::from_rgb(20, 24, 31),
+                window: Color32::from_rgb(25, 30, 38),
+                faint: Color32::from_rgb(29, 35, 44),
+                text: Color32::from_rgb(214, 221, 230),
+                inactive_weak: Color32::from_rgb(33, 39, 49),
+                inactive_fill: Color32::from_rgb(41, 48, 60),
+                hovered_weak: Color32::from_rgb(49, 58, 72),
+                hovered_fill: Color32::from_rgb(60, 70, 86),
+                stroke: Color32::from_rgb(45, 53, 66),
+                window_stroke: Color32::from_rgb(62, 73, 90),
+            },
+            // Meadow Bronze: warm smoked bronze, still dark enough for the viewport to lead.
+            ThemePreset::DarkMeadowBronze => Palette {
+                bg: Color32::from_rgb(12, 10, 8),
+                panel: Color32::from_rgb(24, 20, 16),
+                window: Color32::from_rgb(30, 25, 20),
+                faint: Color32::from_rgb(35, 29, 23),
+                text: Color32::from_rgb(226, 216, 202),
+                inactive_weak: Color32::from_rgb(39, 33, 26),
+                inactive_fill: Color32::from_rgb(49, 41, 32),
+                hovered_weak: Color32::from_rgb(58, 48, 37),
+                hovered_fill: Color32::from_rgb(71, 58, 44),
+                stroke: Color32::from_rgb(54, 45, 35),
+                window_stroke: Color32::from_rgb(76, 63, 48),
+            },
             ThemePreset::Atelier => Palette {
                 bg: Color32::from_rgb(19, 20, 24),
                 panel: Color32::from_rgb(32, 33, 37),
@@ -629,6 +657,7 @@ pub fn apply_theme(
     install_fonts(ctx);
     ctx.set_visuals(v);
     crate::widgets::set_studio_style(controls == ControlStyle::StudioBars && !is_high_contrast);
+    crate::widgets::set_metal_style(theme.is_metal() && !is_high_contrast);
     crate::widgets::set_sculptor_style(controls == ControlStyle::SculptorClay && !is_high_contrast);
     ctx.all_styles_mut(|s| {
         s.interaction.show_tooltips_only_when_still = false;
@@ -702,10 +731,15 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
 
     let own_bar = ed.own_title_bar;
     let slim = slim_touch(ed);
+    // Hide UI (the viewport's corner button, or Tab): every bar and panel goes
+    // for a full-screen viewport; the button stays to bring them back. Only the
+    // own title bar stays, so the window can still be moved and closed.
+    let hidden = !ed.show_panels;
     // On macOS the menus are in the menu bar at the top of the screen; in the slim
     // touch layout they are in the toolbar's ☰ button.
-    if !ed.native_menu_bar && !slim {
+    if !ed.native_menu_bar && !slim && (!hidden || own_bar) {
         egui::Panel::top("menu").show(ui, |ui| {
+            widgets::metal_panel(ui);
             // With OxyBrush's own title bar (RFC 0028) the bar's empty part
             // moves the window: an area under the menus, which take their
             // clicks first.
@@ -734,23 +768,22 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
 
     apply_arrangement(ui.ctx(), ed);
     let atelier = ed.theme == ThemePreset::Atelier;
-    // Slim touch layout with the panels tucked away: nothing but the viewport.
-    let tucked = slim && !ed.show_panels;
-    if atelier {
+    if hidden {
+    } else if atelier {
         atelier::header(ui, ed);
-    } else if !tucked && !(slim && ed.documents.len() <= 1) {
+    } else if !(slim && ed.documents.len() <= 1) {
         tab_bar(ui, ed, &mut action);
     }
-    if !tucked {
+    if !hidden {
         crate::custom_menus::toolbar(ui, ed, &mut action);
-    }
-    if atelier {
-        atelier::tools(ui, ed, busy);
-    } else if !tucked {
-        toolbar(ui, ed, &mut action, busy);
-    }
-    if !slim {
-        status_bar(ui, ed);
+        if atelier {
+            atelier::tools(ui, ed, busy);
+        } else {
+            toolbar(ui, ed, &mut action, busy);
+        }
+        if !slim {
+            status_bar(ui, ed);
+        }
     }
 
     if ed.show_panels {
@@ -761,7 +794,9 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
         let key = format!("{:?}_{:?}_{:?}_{}", ed.layout, ed.shelf, ed.panels, ed.narrow_shelf);
         // Outer panels first: the shelf sits at the window edge, the settings
         // panel and view strip inside it when they share a side.
-        if !atelier || ed.atelier_shelf {
+        if ed.shelf_collapsed && (!atelier || ed.atelier_shelf) {
+            folded_shelf(ui, ed);
+        } else if !atelier || ed.atelier_shelf {
             let shelf_pickers = !atelier
                 || !matches!(
                     ed.atelier_workspace,
@@ -771,7 +806,9 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                 ShelfPosition::Bottom => {
                     let height = if ed.layout == UiLayout::Touch { 160.0 } else { 104.0 };
                     egui::Panel::bottom(format!("shelf_{key}")).resizable(false).exact_size(height).show(ui, |ui| {
+                        widgets::metal_panel(ui);
                         ui.horizontal_top(|ui| {
+                            ui.vertical(|ui| shelf_fold_button(ui, ed));
                             if shelf_pickers {
                                 current_pickers(ui, ed, false);
                             }
@@ -802,7 +839,8 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                         panel.default_size(m.shelf_width)
                     };
                     panel.resizable(false).show(ui, |ui| {
-                        ui.add_space(6.0);
+                        widgets::metal_panel(ui);
+                        shelf_fold_button(ui, ed);
                         if shelf_pickers {
                             current_pickers(ui, ed, false);
                         }
@@ -853,11 +891,19 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                 inspector_panel.resizable(true).min_size(180.0).max_size(max_w).default_size(default_w)
             };
             let panel_r = inspector_panel.show(ui, |ui| {
+                widgets::metal_panel(ui);
+                // Sliders give way on a narrow panel (a portrait tablet), so label,
+                // slider and value rows fit instead of pushing the panel wider than
+                // its place and under the view strip beside it.
+                let fit = (ui.available_width() - 210.0).max(70.0);
+                ui.spacing_mut().slider_width = ui.spacing().slider_width.min(fit);
                 // Fill the panel's width whatever is open: a scroll area that
                 // shrinks to its content made the panel grow and shrink as
                 // sections opened and closed (#80). Dragging its edge still
                 // resizes it; the width is remembered in settings.
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| inspector(ui, ed, busy));
+                // Both ways: anything still wider than the panel scrolls inside it
+                // rather than spilling out under the view strip.
+                egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| inspector(ui, ed, busy));
             });
             let w = panel_r.response.rect.width();
             let limited = opposite_tray && remembered > max_w && w >= max_w - 0.5;
@@ -961,14 +1007,14 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     let viewing_shot = ed.viewing_shot().is_some();
     // Overlays: keep them out of the way of the welcome window.
     if !ed.show_welcome && !viewing_shot {
-        if ed.show_panels {
+        if !hidden {
             orientation_gizmo(ui.ctx(), ed, canvas);
         }
-        if slim {
-            tuck_button(ui.ctx(), ed, canvas);
+        hide_ui_button(ui.ctx(), ed, canvas);
+        if slim || hidden {
             status_toast(ui.ctx(), ed, canvas);
         }
-        if ed.quick_bar != QuickBar::Toolbar && ed.layout != UiLayout::Workstation {
+        if !hidden && ed.quick_bar != QuickBar::Toolbar && ed.layout != UiLayout::Workstation {
             floating_quick_bar(ui.ctx(), ed, canvas);
         }
         crate::parts_ui::show_parts_bin_drawer(ui.ctx(), ed, canvas);
@@ -1211,43 +1257,171 @@ pub(crate) fn slim_touch(ed: &Editor) -> bool {
     ed.layout == UiLayout::Touch && ed.slim_touch
 }
 
-/// The slim layout's button in the viewport's top-left corner: tucks every
-/// panel and bar away for a full-screen viewport, and brings them back.
-fn tuck_button(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
-    // Bottom-left: clear of the brush bar along the top and the axis gizmo.
-    let pos = egui::pos2(canvas.min.x + 12.0, canvas.max.y - 56.0);
-    egui::Area::new(egui::Id::unique("slim_tuck")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
-        let size = egui::vec2(44.0, 44.0);
-        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-        let visuals = ui.visuals();
-        let fill = if response.hovered() { visuals.widgets.hovered.weak_bg_fill } else { visuals.window_fill };
-        let painter = ui.painter();
-        painter.rect(
-            rect,
-            egui::CornerRadius::same(12),
-            fill.gamma_multiply(0.92),
-            visuals.window_stroke,
-            egui::StrokeKind::Inside,
-        );
-        // Four corner brackets pointing out (panels shown: tuck them away) or in (bring them back).
-        let accent = visuals.selection.bg_fill;
-        let stroke = egui::Stroke::new(2.2, if ed.show_panels { visuals.text_color() } else { accent });
-        let c = rect.center();
-        let (r, l) = (11.0, 6.0);
-        // Shown: the expand mark (corners out, legs in). Tucked: the restore mark.
-        for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            let (corner, leg) = if ed.show_panels { (r, -l) } else { (r - l, l) };
-            let corner = c + egui::vec2(sx * corner, sy * corner);
-            painter.line_segment([corner, corner + egui::vec2(sx * leg, 0.0)], stroke);
-            painter.line_segment([corner, corner + egui::vec2(0.0, sy * leg)], stroke);
-        }
-        let response = response.on_hover_text(if ed.show_panels {
-            "Tuck the panels away (full-screen viewport)"
+/// Distance of floating viewport controls (the Hide UI button, the quick bar,
+/// the axis gizmo, toasts) from the viewport's edges, in points.
+pub(crate) const OVERLAY_MARGIN: f32 = 12.0;
+/// Gap kept between two floating viewport controls, in points.
+pub(crate) const OVERLAY_GAP: f32 = 10.0;
+/// Side of the Hide UI button.
+pub(crate) const HIDE_BUTTON: f32 = 44.0;
+/// Side of the axis gizmo in the viewport's top-right corner.
+const AXIS_GIZMO: f32 = 84.0;
+
+/// The master Hide UI button in the viewport's bottom-left corner, in every
+/// layout: hides every bar, panel and floating control for a full-screen
+/// viewport, and brings back exactly what was showing (Tab does the same).
+fn hide_ui_button(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
+    let pos = egui::pos2(canvas.min.x + OVERLAY_MARGIN, canvas.max.y - OVERLAY_MARGIN - HIDE_BUTTON);
+    egui::Area::new(egui::Id::unique("hide_ui")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+        let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(HIDE_BUTTON), egui::Sense::click());
+        let shown = ed.show_panels;
+        widgets::floating_surface(ui, rect, 12.0, response.hovered());
+        paint_hide_ui_icon(ui.painter(), rect, shown, ui.visuals());
+        let key = ed.keymap.primary(crate::keymap::CommandId::TogglePanels);
+        let tip = if shown {
+            format!("Hide UI: every bar and panel, for a full-screen viewport ({key})")
         } else {
-            "Bring the panels back"
+            format!("Show UI: bring the bars and panels back ({key})")
+        };
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, if shown { "Hide UI" } else { "Show UI" })
         });
+        if response.on_hover_text(tip).clicked() {
+            ed.show_panels = !shown;
+        }
+    });
+}
+
+/// The Hide UI mark: a frame of four corner brackets around an eye. With the
+/// interface shown the brackets point out (go full screen) and the eye is
+/// open; hidden, they point in and the eye glows in the accent.
+fn paint_hide_ui_icon(painter: &egui::Painter, rect: egui::Rect, shown: bool, visuals: &egui::Visuals) {
+    let accent = visuals.selection.stroke.color;
+    let ink = if shown { visuals.text_color() } else { accent };
+    let stroke = egui::Stroke::new(2.0, ink);
+    let c = rect.center();
+    let (r, l) = (13.0, 5.5);
+    for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        let (corner, leg) = if shown { (r, -l) } else { (r - l, l) };
+        let corner = c + egui::vec2(sx * corner, sy * corner);
+        painter.line_segment([corner, corner + egui::vec2(sx * leg, 0.0)], stroke);
+        painter.line_segment([corner, corner + egui::vec2(0.0, sy * leg)], stroke);
+    }
+    // A small almond eye in the middle.
+    let (w, h) = (6.5, 3.6);
+    let lid = |sign: f32| -> Vec<egui::Pos2> {
+        (0..=10)
+            .map(|i| {
+                let t = i as f32 / 10.0 * 2.0 - 1.0;
+                c + egui::vec2(t * w, sign * h * (1.0 - t * t))
+            })
+            .collect()
+    };
+    let thin = egui::Stroke::new(1.4, ink);
+    painter.add(egui::Shape::line(lid(-1.0), thin));
+    painter.add(egui::Shape::line(lid(1.0), thin));
+    painter.circle_filled(c, 1.9, ink);
+    if !shown {
+        painter.line_segment([c + egui::vec2(-w, h + 0.5), c + egui::vec2(w, -h - 0.5)], thin);
+    }
+}
+
+/// Where a tool window (Drape garment, Cloth…) first opens: the top-left of
+/// the viewport on the overlay grid, clear of the side panels and the axis gizmo.
+pub(crate) fn tool_window_pos(ctx: &egui::Context, ed: &Editor) -> egui::Pos2 {
+    let ppp = ed.pixels_per_point.max(0.1);
+    let [x, y, w, _] = ed.canvas;
+    if w > 1.0 {
+        egui::pos2(x / ppp + OVERLAY_MARGIN, y / ppp + OVERLAY_MARGIN)
+    } else {
+        ctx.content_rect().left_top() + egui::vec2(120.0, 120.0)
+    }
+}
+
+/// Slider width for a two-column grid of labels and sliders in a tool window:
+/// what is left of the window after the label column and the value field.
+pub(crate) fn grid_slider_width(ui: &Ui) -> f32 {
+    (ui.available_width() - 130.0 - 70.0).clamp(80.0, 240.0)
+}
+
+/// The fold button at the top of the brush shelf: folds it to a thin tab at
+/// the window edge for more viewport.
+fn shelf_fold_button(ui: &mut Ui, ed: &mut Editor) {
+    let icon = match ed.shelf {
+        ShelfPosition::Left => Icon::ChevronLeft,
+        ShelfPosition::Right => Icon::ChevronRight,
+        ShelfPosition::Bottom => Icon::ChevronDown,
+    };
+    let fold = |ui: &mut Ui, ed: &mut Editor| {
+        if widgets::small_icon_button(ui, icon, "Fold the brush shelf away (tap its tab to bring it back)").clicked() {
+            ed.shelf_collapsed = true;
+        }
+    };
+    if ed.shelf == ShelfPosition::Bottom {
+        ui.add_space(2.0);
+        fold(ui, ed);
+    } else {
+        ui.add_space(2.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| fold(ui, ed));
+        ui.add_space(2.0);
+    }
+}
+
+/// Width (or height) of the folded brush shelf's tab.
+fn folded_shelf_size(layout: UiLayout) -> f32 {
+    if layout == UiLayout::Touch { 34.0 } else { 24.0 }
+}
+
+/// The folded brush shelf: a thin tab along the window edge showing the
+/// current brush; a tap anywhere on it unfolds the shelf.
+fn folded_shelf(ui: &mut Ui, ed: &mut Editor) {
+    let size = folded_shelf_size(ed.layout);
+    let id = "folded_shelf";
+    let panel = match ed.shelf {
+        ShelfPosition::Left => egui::Panel::left(id),
+        ShelfPosition::Right => egui::Panel::right(id),
+        ShelfPosition::Bottom => egui::Panel::bottom(id),
+    };
+    let frame = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::ZERO);
+    panel.resizable(false).exact_size(size).frame(frame).show(ui, |ui| {
+        widgets::metal_panel(ui);
+        let rect = ui.max_rect();
+        let response = ui.interact(rect, egui::Id::unique("folded_shelf_unfold"), egui::Sense::click());
+        if response.hovered() {
+            ui.painter().rect_filled(rect, 0.0, ui.visuals().widgets.hovered.weak_bg_fill.gamma_multiply(0.5));
+        }
+        let icon = match ed.shelf {
+            ShelfPosition::Left => Icon::ChevronRight,
+            ShelfPosition::Right => Icon::ChevronLeft,
+            ShelfPosition::Bottom => Icon::ChevronUp,
+        };
+        let ink = if response.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+        let side = size - 8.0;
+        let (chevron, brush) = if ed.shelf == ShelfPosition::Bottom {
+            let c = egui::Rect::from_center_size(
+                egui::pos2(rect.left() + 8.0 + side / 2.0, rect.center().y),
+                egui::Vec2::splat(side * 0.8),
+            );
+            (c, c.translate(egui::vec2(side + 6.0, 0.0)))
+        } else {
+            let c = egui::Rect::from_center_size(
+                egui::pos2(rect.center().x, rect.top() + 8.0 + side / 2.0),
+                egui::Vec2::splat(side * 0.8),
+            );
+            (c, c.translate(egui::vec2(0.0, side + 6.0)))
+        };
+        widgets::paint_icon(ui.painter(), chevron, icon, ink);
+        let tex = widgets::brush_texture(ui.ctx(), ed.brush_kind);
+        ui.painter().image(
+            tex.id(),
+            brush.expand(2.0),
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        let response = response.on_hover_text(format!("Brush shelf ({}): tap to unfold it", ed.brush_kind.label()));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Unfold the brush shelf"));
         if response.clicked() {
-            ed.show_panels = !ed.show_panels;
+            ed.shelf_collapsed = false;
         }
     });
 }
@@ -1276,11 +1450,12 @@ fn status_toast(ctx: &egui::Context, ed: &Editor, canvas: egui::Rect) {
         .order(egui::Order::Foreground)
         .interactable(false)
         .pivot(egui::Align2::CENTER_BOTTOM)
-        .fixed_pos(egui::pos2(canvas.center().x, canvas.max.y - 18.0))
+        .fixed_pos(egui::pos2(canvas.center().x, canvas.max.y - OVERLAY_MARGIN - HIDE_BUTTON - OVERLAY_GAP))
         .show(ctx, |ui| {
             ui.set_opacity(alpha);
             egui::Frame::popup(ui.style()).corner_radius(egui::CornerRadius::same(14)).show(ui, |ui| {
-                ui.set_max_width((canvas.width() - 40.0).max(120.0));
+                // Clear of the Hide UI button in the corner on either side.
+                ui.set_max_width((canvas.width() - 2.0 * (OVERLAY_MARGIN + HIDE_BUTTON + OVERLAY_GAP)).max(120.0));
                 ui.label(&ed.status);
             });
         });
@@ -2298,14 +2473,30 @@ struct Look {
     background: (oxy_render::BackgroundStyle, [f64; 3], [f64; 3]),
 }
 
-const LOOKS: [Look; 6] = [
+const LOOKS: [Look; 8] = [
     Look {
         name: "Dark Meadow",
-        note: "Aerospace graphite and black panels, crisp bar sliders, the Meadow gold accent and a graphite viewport. Meadow Sculpt's default look.",
+        note: "Aerospace graphite and black panels in brushed dark metal, crisp bar sliders, the Meadow gold accent, steel-blue brush icons and a graphite viewport. Meadow Sculpt's default look.",
         theme: ThemePreset::DarkMeadow,
         accent: AccentPreset::Amber,
         corners: CornerStyle::Rounded,
         background: (oxy_render::BackgroundStyle::Gradient, [0.006, 0.007, 0.009], [0.040, 0.043, 0.050]),
+    },
+    Look {
+        name: "Meadow Steel",
+        note: "Dark Meadow in cooler blue-grey brushed steel, the gold accent and ice-blue brush icons.",
+        theme: ThemePreset::DarkMeadowSteel,
+        accent: AccentPreset::Amber,
+        corners: CornerStyle::Rounded,
+        background: (oxy_render::BackgroundStyle::Gradient, [0.006, 0.008, 0.012], [0.040, 0.048, 0.060]),
+    },
+    Look {
+        name: "Meadow Bronze",
+        note: "Dark Meadow in warm smoked bronze, the gold accent and bronze brush icons.",
+        theme: ThemePreset::DarkMeadowBronze,
+        accent: AccentPreset::Amber,
+        corners: CornerStyle::Rounded,
+        background: (oxy_render::BackgroundStyle::Gradient, [0.010, 0.008, 0.006], [0.052, 0.044, 0.036]),
     },
     Look {
         name: "Meadow Navy",
@@ -2356,6 +2547,10 @@ fn apply_look(ed: &mut Editor, look: &Look) {
     ed.high_contrast = false;
     ed.accent = look.accent;
     ed.corner_style = look.corners;
+    if ed.brush_icon_color != crate::settings::BrushIconColor::Custom {
+        // A look brings its own icon clay; a color the user chose stays.
+        ed.brush_icon_color = crate::settings::BrushIconColor::Theme;
+    }
     let (style, edge, center) = look.background;
     ed.view.background_style = style;
     ed.view.background = edge;
@@ -2452,7 +2647,7 @@ fn theme_tab_themes(ui: &mut Ui, ed: &mut Editor) {
             .weak()
             .small(),
     );
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for look in &LOOKS {
             if ui.button(look.name).on_hover_text(look.note).clicked() {
                 apply_look(ed, look);
@@ -2658,7 +2853,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     }
     ui.add_space(8.0);
     ui.label(RichText::new("Brush icons").strong());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for c in crate::settings::BrushIconColor::ALL {
             if tips::hover(ui.selectable_label(ed.brush_icon_color == c, c.label()), plain::BRUSH_ICON_COLOR).clicked()
             {
@@ -3012,6 +3207,7 @@ fn tab_bar(ui: &mut Ui, ed: &mut Editor, _action: &mut Option<UiAction>) {
     });
 
     egui::Panel::top("tab_bar").frame(frame).show(ui, |ui| {
+        widgets::metal_panel(ui);
         ui.horizontal(|ui| {
             let width = (ui.available_width() - 68.0).max(80.0);
             tab_strip(ui, ed, width);
@@ -3304,10 +3500,14 @@ fn scene_status(ui: &mut Ui, ed: &mut Editor) {
     } else {
         format!("{}\nSubdivision limit: Unlimited (Settings > Subdivision limit)", plain::TRIANGLES)
     };
-    tips::hover(
-        ui.label(RichText::new(format!("{} / {} tris", fmt_count(active), fmt_count(total))).monospace().small()),
-        &limit_tip,
-    );
+    // Left out when the bar is too full for it (a narrow touch screen), so it
+    // never runs over the controls beside it.
+    let text = format!("{} / {} tris", fmt_count(active), fmt_count(total));
+    let font = egui::FontId::monospace(egui::TextStyle::Small.resolve(ui.style()).size);
+    let width = ui.painter().layout_no_wrap(text.clone(), font, Color32::WHITE).size().x;
+    if ui.available_width() >= width + 8.0 {
+        tips::hover(ui.label(RichText::new(text).monospace().small()), &limit_tip);
+    }
 }
 
 #[path = "brush_docks.rs"]
@@ -3316,13 +3516,21 @@ mod brush_docks;
 /// Quick-access bar under the menus: undo, brush size, symmetry, levels, view.
 fn toolbar(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bool) {
     egui::Panel::top("toolbar").show(ui, |ui| {
+        widgets::metal_panel(ui);
         ui.add_space(3.0);
         ui.horizontal(|ui| {
             if slim_touch(ed) {
+                // The app's icon heads the bar, as the title bar has it on the desktop.
+                let (logo, _) = ui.allocate_exact_size(egui::vec2(24.0, 34.0), egui::Sense::hover());
+                crate::title_bar::paint_logo(ui, egui::Rect::from_center_size(logo.center(), egui::Vec2::splat(24.0)));
                 // Three painted bars (the interface font has no ☰).
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(40.0, 34.0), egui::Sense::click());
                 let w = ui.style().interact(&response);
-                ui.painter().rect_filled(rect, egui::CornerRadius::same(8), w.weak_bg_fill);
+                if widgets::metal_style() {
+                    widgets::metal_surface(ui.painter(), rect, 8.0, w.weak_bg_fill);
+                } else {
+                    ui.painter().rect_filled(rect, egui::CornerRadius::same(8), w.weak_bg_fill);
+                }
                 let stroke = egui::Stroke::new(2.2, w.fg_stroke.color);
                 for dy in [-7.0, 0.0, 7.0] {
                     let y = rect.center().y + dy;
@@ -3914,38 +4122,155 @@ fn pointer_slider(ctx: &egui::Context, ed: &mut Editor) {
 }
 
 /// The quick controls floating over the center of the viewport, close to
-/// where you sculpt.
+/// where you sculpt. Its fold button shrinks it to a small pill showing the
+/// brush and its size; a tap on the pill brings the bar back.
 fn floating_quick_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
-    // At the top, keep clear of the axis gizmo in the top-right corner
-    // (84 points and its margin, see `orientation_gizmo`); on a narrow
-    // viewport (the Touch layout's large controls) the bar wraps onto a
-    // second row instead of running under the gizmo and the view strip.
+    // Laid out on the overlay grid: `OVERLAY_MARGIN` from the viewport's edges
+    // and `OVERLAY_GAP` from its neighbours. At the top it keeps clear of the
+    // axis gizmo in the top-right corner, and at the bottom of the Hide UI
+    // button in the bottom-left one (the same room is left on the other side
+    // so the bar stays centred). On a narrow viewport (the Touch layout's large
+    // controls) the bar wraps onto a second row instead of running under them.
     let top = ed.quick_bar != QuickBar::ViewportBottom;
-    let room = if top { canvas.with_max_x(canvas.max.x - 104.0) } else { canvas };
+    let side = if top { AXIS_GIZMO } else { HIDE_BUTTON } + OVERLAY_MARGIN + OVERLAY_GAP;
+    let room = canvas.shrink2(egui::vec2(side, OVERLAY_MARGIN));
     let (pivot, pos) = if top {
-        (egui::Align2::CENTER_TOP, room.center_top() + egui::vec2(0.0, 10.0))
+        (egui::Align2::CENTER_TOP, room.center_top())
     } else {
-        (egui::Align2::CENTER_BOTTOM, room.center_bottom() - egui::vec2(0.0, 12.0))
+        (egui::Align2::CENTER_BOTTOM, room.center_bottom())
     };
-    let max_width = (room.width() - 40.0).max(140.0);
+    // Too narrow for the bar (a phone, or wide side panels): the pill instead,
+    // whose tap opens the controls in a popup.
+    let cramped = room.width() < if ed.layout == UiLayout::Touch { 300.0 } else { 240.0 };
+    if cramped {
+        let pill_room = canvas.shrink(OVERLAY_MARGIN);
+        let pos = if room.width() >= 170.0 {
+            Some((pivot, pos))
+        } else if pill_room.width() >= HIDE_BUTTON + OVERLAY_GAP + HIDE_BUTTON {
+            // Bottom-right, beside the Hide UI button in the other corner.
+            Some((egui::Align2::RIGHT_BOTTOM, pill_room.right_bottom()))
+        } else {
+            None
+        };
+        // Just the brush when even the pill's label doesn't fit.
+        let compact = room.width() < 170.0 && pill_room.width() < HIDE_BUTTON + OVERLAY_GAP + 150.0;
+        if let Some((pivot, pos)) = pos {
+            let touch = ed.layout == UiLayout::Touch;
+            egui::Area::new(egui::Id::unique("quick_bar")).pivot(pivot).fixed_pos(pos).constrain_to(pill_room).show(
+                ctx,
+                |ui| {
+                    let response = quick_bar_pill(ui, ed, top, touch, true, compact);
+                    egui::Popup::menu(&response)
+                        .id(egui::Id::unique("quick_bar_popup"))
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                        .show(|ui| {
+                            ui.set_max_width(280.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().slider_width = 120.0;
+                                quick_controls(ui, ed);
+                            });
+                        });
+                },
+            );
+        }
+        return;
+    }
+    let max_width = room.width() - 20.0;
     let slider_width = if ed.layout == UiLayout::Touch { 180.0f32 } else { 140.0 };
     // The numeric fields sit alongside each slider. Leave room for them
     // when the dock trays make the viewport narrow.
     let slider_width = slider_width.min((max_width * 0.24).max(38.0));
+    let touch = ed.layout == UiLayout::Touch;
     egui::Area::new(egui::Id::unique("quick_bar")).pivot(pivot).fixed_pos(pos).constrain_to(room).show(ctx, |ui| {
-        egui::Frame::popup(ui.style())
-            .corner_radius(widgets::rounding(10.0))
-            .inner_margin(egui::Margin::symmetric(10, 6))
+        if ed.quick_bar_collapsed {
+            quick_bar_pill(ui, ed, top, touch, false, false);
+            return;
+        }
+        let corner = widgets::rounding(10.0);
+        let frame = egui::Frame::popup(ui.style()).corner_radius(corner).inner_margin(egui::Margin::symmetric(10, 6));
+        // In the metal themes the face is painted under the frame (below), so the
+        // frame itself draws nothing but its outline.
+        let frame =
+            if widgets::metal_style() { frame.fill(Color32::TRANSPARENT).shadow(egui::Shadow::NONE) } else { frame };
+        let placeholder = ui.painter().add(egui::Shape::Noop);
+        let response = frame
             .show(ui, |ui| {
                 ui.set_max_width(max_width);
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().slider_width = slider_width;
+                    let fold = if top { Icon::ChevronUp } else { Icon::ChevronDown };
+                    if widgets::small_icon_button(ui, fold, "Fold the quick bar to a small brush button").clicked() {
+                        ed.quick_bar_collapsed = true;
+                    }
                     quick_controls(ui, ed);
                 });
             })
-            .response
-            .context_menu(|ui| arrange_menu(ui, ed_layout_snapshot(ed)));
+            .response;
+        if widgets::metal_style() {
+            // The brushed-metal face goes under the controls drawn above.
+            let (t, b) = widgets::metal_ends(ui.visuals().window_fill);
+            ui.painter().set(placeholder, metal_shape(response.rect, corner, t, b));
+        }
+        response.context_menu(|ui| arrange_menu(ui, ed_layout_snapshot(ed)));
     });
+}
+
+/// A brushed-metal rounded rect as one shape: the top-lit gradient, a thin
+/// highlight along the top edge and a faint outline.
+fn metal_shape(rect: egui::Rect, corner: f32, top: Color32, bottom: Color32) -> egui::Shape {
+    let inset = corner * 0.7;
+    egui::Shape::Vec(vec![
+        widgets::gradient_shape(rect, corner, top, bottom),
+        egui::Shape::line_segment(
+            [egui::pos2(rect.left() + inset, rect.top() + 0.5), egui::pos2(rect.right() - inset, rect.top() + 0.5)],
+            EStroke::new(1.0, Color32::from_white_alpha(22)),
+        ),
+        egui::Shape::rect_stroke(
+            rect,
+            corner,
+            EStroke::new(1.0, Color32::from_white_alpha(18)),
+            egui::StrokeKind::Inside,
+        ),
+    ])
+}
+
+/// The folded quick bar: the current brush and its size on a small pill.
+/// `popup`: there's no room for the bar, so a tap opens its controls in a
+/// popup (the caller's) rather than unfolding it.
+/// `compact`: only the brush, on a round button.
+fn quick_bar_pill(ui: &mut Ui, ed: &mut Editor, top: bool, touch: bool, popup: bool, compact: bool) -> egui::Response {
+    let h = if touch { HIDE_BUTTON } else { 34.0 };
+    let label = if compact { String::new() } else { format!("{}  {:.0}", ed.brush_kind.label(), ed.brush_radius_pt) };
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let galley = ui.painter().layout_no_wrap(label, font, ui.visuals().text_color());
+    let w = if compact { h } else { h + galley.size().x + 26.0 };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
+    widgets::floating_surface(ui, rect, h / 2.0, response.hovered());
+    let tex = widgets::brush_texture(ui.ctx(), ed.brush_kind);
+    let icon = if compact {
+        egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(h - 8.0))
+    } else {
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + h / 2.0 + 2.0, rect.center().y),
+            egui::Vec2::splat(h - 6.0),
+        )
+    };
+    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+    ui.painter().image(tex.id(), icon, uv, Color32::WHITE);
+    if !compact {
+        let text_pos = egui::pos2(icon.right() + 6.0, rect.center().y - galley.size().y / 2.0);
+        ui.painter().galley(text_pos, galley, ui.visuals().text_color());
+        let chevron =
+            egui::Rect::from_center_size(egui::pos2(rect.right() - 13.0, rect.center().y), egui::Vec2::splat(12.0));
+        let mark = if top { Icon::ChevronDown } else { Icon::ChevronUp };
+        widgets::paint_icon(ui.painter(), chevron, mark, ui.visuals().weak_text_color());
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Unfold the quick bar"));
+    let response = response.on_hover_text("Tap for the quick bar (Raise/Carve, size, strength…)");
+    if !popup && response.clicked() {
+        ed.quick_bar_collapsed = false;
+    }
+    response
 }
 
 /// On-screen stand-ins for the Shift / Ctrl / Alt keys: tap to turn on,
@@ -4360,10 +4685,26 @@ fn view_actions(ui: &mut Ui, ed: &mut Editor) {
     if tips::button(ui, "Theme…", Cmd::ThemeWindow).clicked() {
         ed.open_theme(crate::editor::ThemeTab::Themes);
     }
-    tips::check_km(ui, &ed.keymap, &mut ed.show_panels, "Show panels", Cmd::Panels);
+    tips::check_km(ui, &ed.keymap, &mut ed.show_panels, "Show UI", Cmd::Panels);
     let mut inspector = ed.show_panels && ed.show_inspector;
     if tips::check_km(ui, &ed.keymap, &mut inspector, "Show settings panel", Cmd::SettingsPanel).changed() {
         ed.toggle_settings_panel();
+    }
+    let mut shelf = !ed.shelf_collapsed;
+    if ui
+        .checkbox(&mut shelf, "Show brush shelf")
+        .on_hover_text("Off folds the shelf to a thin tab at the window edge; tap the tab to bring it back.")
+        .changed()
+    {
+        ed.shelf_collapsed = !shelf;
+    }
+    let mut bar = !ed.quick_bar_collapsed;
+    if ui
+        .checkbox(&mut bar, "Show quick bar")
+        .on_hover_text("Off folds the floating quick bar to a small brush button; tap it to bring the bar back.")
+        .changed()
+    {
+        ed.quick_bar_collapsed = !bar;
     }
     ui.checkbox(&mut ed.show_parts_bin, "Recipe Box")
         .on_hover_text("Show the Recipe Box window (movable; close with ×). Drag a recipe onto the model to place it.");
@@ -5041,6 +5382,7 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
         PanelSide::Left => egui::Panel::left("view_strip_left"),
     };
     panel.resizable(false).exact_size(m.strip_width).show(ui, |ui| {
+        widgets::metal_panel(ui);
         ui.add_space(6.0);
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
@@ -5052,19 +5394,9 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
                 ed.toggle_settings_panel();
             }
             ui.separator();
-            if ed.layout == UiLayout::Touch {
-                // Undo/redo within thumb reach (no keyboard on a tablet).
-                if widgets::icon_button(ui, Icon::Undo, false, ed.can_undo(), &Cmd::Undo.tip()).clicked() {
-                    ed.undo();
-                }
-                if widgets::icon_button(ui, Icon::Redo, false, ed.can_redo(), &Cmd::Redo.tip()).clicked() {
-                    ed.redo();
-                }
-                ui.separator();
-            }
-            if widgets::icon_button(ui, Icon::Frame, false, true, &Cmd::Frame.tip_in(&ed.keymap)).clicked() {
-                ed.frame();
-            }
+            // Camera moves first, so they stay in reach on a short screen: press
+            // and drag on one (a finger, a pen or the mouse) to orbit, truck
+            // (pan) or dolly (zoom), like dragging in the viewport.
             let ppp = ed.pixels_per_point;
             use keymap::NavAction::{Orbit, Pan, Zoom};
             for (icon, tip, action) in
@@ -5079,80 +5411,107 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
                     } else {
                         match action {
                             Orbit => ed.orbit_by(delta),
-                            Pan => {
-                                let h = ed.canvas[3];
-                                ed.camera.pan(delta, h);
-                            }
+                            Pan => ed.pan_by(delta),
                             Zoom => ed.zoom_camera(-r.drag_delta().y * 0.05),
                         }
                     }
                 }
-            }
-            ui.separator();
-            let ortho = ed.camera.orthographic;
-            if widgets::icon_button(ui, Icon::Ortho, ortho, true, &Cmd::Ortho.tip_in(&ed.keymap)).clicked() {
-                ed.camera.orthographic = !ortho;
-            }
-            if widgets::icon_button(ui, Icon::Lens, ed.show_focal_length, true, plain::LENS_STRIP).clicked() {
-                ed.show_focal_length = !ed.show_focal_length;
-            }
-            let mask = ed.view.show_mask;
-            if widgets::icon_button(ui, Icon::Mask, mask, true, &Cmd::ShowMask.tip_in(&ed.keymap)).clicked() {
-                ed.view.show_mask = !mask;
-            }
-            let groups = ed.view.show_groups;
-            if widgets::icon_button(ui, Icon::Groups, groups, true, &Cmd::GroupColors.tip_in(&ed.keymap)).clicked() {
-                ed.view.show_groups = !groups;
-            }
-            let shading = ed.shading_on();
-            if widgets::icon_button(ui, Icon::Shading, shading, true, &Cmd::Shading.tip()).clicked() {
-                ed.toggle_shading();
-            }
-            let xray = widgets::icon_button(
-                ui,
-                Icon::Xray,
-                ed.view.xray,
-                true,
-                "X-ray · Fade meshes to see geometry behind them
-Right-click for X-ray settings",
-            );
-            if xray.clicked() {
-                ed.view.xray = !ed.view.xray;
-            }
-            xray.context_menu(|ui| {
-                ui.set_min_width(320.0);
-                xray_controls(ui, ed);
-            });
-            let wireframe = ed.view.wireframe;
-            let tip = format!("{}\nRight-click for wireframe settings", Cmd::Wireframe.tip_in(&ed.keymap));
-            let btn = widgets::icon_button(ui, Icon::Wireframe, wireframe, true, &tip);
-            btn.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, wireframe, "Wireframe"));
-            if btn.clicked() {
-                ed.view.wireframe = !wireframe;
-            }
-            egui::Popup::context_menu(&btn).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                ui.set_width(270.0);
-                wireframe_controls(ui, ed);
-            });
-            let floor = ed.floor_grid;
-            if widgets::icon_button(ui, Icon::Floor, floor, true, &Cmd::FloorGrid.tip_in(&ed.keymap)).clicked() {
-                ed.floor_grid = !floor;
-            }
-            let on = ed.gizmo.is_some();
-            if widgets::icon_button(ui, Icon::Transform, on, true, &Cmd::GizmoMove.tip_in(&ed.keymap)).clicked() {
-                if on {
-                    ed.gizmo = None;
-                } else {
-                    ed.toggle_gizmo(GizmoMode::Move);
+                if r.drag_stopped() && action == Orbit {
+                    ed.snap_orbit = None;
                 }
             }
-            let solo = ed.scene.is_solo();
-            if widgets::icon_button(ui, Icon::Solo, solo, ed.scene.pieces.len() > 1, &Cmd::Solo.tip_in(&ed.keymap))
-                .clicked()
-            {
-                ed.solo_active();
+            if widgets::icon_button(ui, Icon::Frame, false, true, &Cmd::Frame.tip_in(&ed.keymap)).clicked() {
+                ed.frame();
             }
         });
+        // The rest scrolls when the window is too short for all of it (a phone
+        // held sideways); drag the strip to scroll.
+        egui::ScrollArea::vertical()
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .auto_shrink([false, false])
+            .show(ui, |ui| view_strip_toggles(ui, ed));
+    });
+}
+
+/// The view strip's undo/redo (Touch) and view toggles, under its camera moves.
+fn view_strip_toggles(ui: &mut Ui, ed: &mut Editor) {
+    ui.vertical_centered(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.separator();
+        if ed.layout == UiLayout::Touch {
+            // Undo/redo within thumb reach (no keyboard on a tablet).
+            if widgets::icon_button(ui, Icon::Undo, false, ed.can_undo(), &Cmd::Undo.tip()).clicked() {
+                ed.undo();
+            }
+            if widgets::icon_button(ui, Icon::Redo, false, ed.can_redo(), &Cmd::Redo.tip()).clicked() {
+                ed.redo();
+            }
+            ui.separator();
+        }
+        let ortho = ed.camera.orthographic;
+        if widgets::icon_button(ui, Icon::Ortho, ortho, true, &Cmd::Ortho.tip_in(&ed.keymap)).clicked() {
+            ed.camera.orthographic = !ortho;
+        }
+        if widgets::icon_button(ui, Icon::Lens, ed.show_focal_length, true, plain::LENS_STRIP).clicked() {
+            ed.show_focal_length = !ed.show_focal_length;
+        }
+        let mask = ed.view.show_mask;
+        if widgets::icon_button(ui, Icon::Mask, mask, true, &Cmd::ShowMask.tip_in(&ed.keymap)).clicked() {
+            ed.view.show_mask = !mask;
+        }
+        let groups = ed.view.show_groups;
+        if widgets::icon_button(ui, Icon::Groups, groups, true, &Cmd::GroupColors.tip_in(&ed.keymap)).clicked() {
+            ed.view.show_groups = !groups;
+        }
+        let shading = ed.shading_on();
+        if widgets::icon_button(ui, Icon::Shading, shading, true, &Cmd::Shading.tip()).clicked() {
+            ed.toggle_shading();
+        }
+        let xray = widgets::icon_button(
+            ui,
+            Icon::Xray,
+            ed.view.xray,
+            true,
+            "X-ray · Fade meshes to see geometry behind them
+Right-click for X-ray settings",
+        );
+        if xray.clicked() {
+            ed.view.xray = !ed.view.xray;
+        }
+        xray.context_menu(|ui| {
+            ui.set_min_width(320.0);
+            xray_controls(ui, ed);
+        });
+        let wireframe = ed.view.wireframe;
+        let tip = format!("{}\nRight-click for wireframe settings", Cmd::Wireframe.tip_in(&ed.keymap));
+        let btn = widgets::icon_button(ui, Icon::Wireframe, wireframe, true, &tip);
+        btn.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, wireframe, "Wireframe"));
+        if btn.clicked() {
+            ed.view.wireframe = !wireframe;
+        }
+        egui::Popup::context_menu(&btn).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            ui.set_width(270.0);
+            wireframe_controls(ui, ed);
+        });
+        let floor = ed.floor_grid;
+        if widgets::icon_button(ui, Icon::Floor, floor, true, &Cmd::FloorGrid.tip_in(&ed.keymap)).clicked() {
+            ed.floor_grid = !floor;
+        }
+        let on = ed.gizmo.is_some();
+        if widgets::icon_button(ui, Icon::Transform, on, true, &Cmd::GizmoMove.tip_in(&ed.keymap)).clicked() {
+            if on {
+                ed.gizmo = None;
+            } else {
+                ed.toggle_gizmo(GizmoMode::Move);
+            }
+        }
+        let solo = ed.scene.is_solo();
+        if widgets::icon_button(ui, Icon::Solo, solo, ed.scene.pieces.len() > 1, &Cmd::Solo.tip_in(&ed.keymap))
+            .clicked()
+        {
+            ed.solo_active();
+        }
+        ui.add_space(6.0);
     });
 }
 
@@ -5658,8 +6017,8 @@ fn gizmo_absolute_row(ui: &mut Ui, ed: &mut Editor) {
 /// end to view the model from that side, or drag anywhere on it to orbit
 /// freely (as dragging empty space does).
 fn orientation_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
-    let size = 84.0;
-    let pos = canvas.right_top() + egui::vec2(-size - 10.0, 10.0);
+    let size = AXIS_GIZMO;
+    let pos = canvas.right_top() + egui::vec2(-size - OVERLAY_MARGIN, OVERLAY_MARGIN);
     egui::Area::new(egui::Id::unique("orientation_gizmo")).fixed_pos(pos).show(ctx, |ui| {
         let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click_and_drag());
         if response.dragged() {
@@ -5817,6 +6176,7 @@ fn idle_hint(ed: &Editor, from_empty: bool) -> String {
 
 fn status_bar(ui: &mut Ui, ed: &mut Editor) {
     egui::Panel::bottom("status").show(ui, |ui| {
+        widgets::metal_panel(ui);
         ui.horizontal(|ui| {
             let Some(active) = ed.scene.try_active() else {
                 ui.label(RichText::new("Empty scene").strong());
@@ -9075,7 +9435,11 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
     let info = ed.system_info.clone();
     let mut copied = false;
     egui::Window::new("About Meadow Sculpt").open(&mut ed.show_about).resizable(false).show(&ctx, |ui| {
-        ui.heading(format!("Meadow Sculpt {}", env!("CARGO_PKG_VERSION")));
+        ui.horizontal(|ui| {
+            let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), egui::Sense::hover());
+            crate::title_bar::paint_logo(ui, logo);
+            ui.heading(format!("Meadow Sculpt {}", env!("CARGO_PKG_VERSION")));
+        });
         ui.label("Digital sculpting by DART Meadow (Radical Deepscale LLC), for desktop and Android.");
         ui.label("Built on OxyBrush by The OxyBrush Contributors, used under MIT OR Apache-2.0.");
         tips::hover(ui.hyperlink(crate::support::UPSTREAM_URL), plain::REPO);
@@ -10671,6 +11035,54 @@ mod tests {
         }
     }
 
+    /// The viewport rect `draw` leaves after a few frames at `size` points.
+    fn canvas_at(ed: &mut Editor, size: egui::Vec2) -> egui::Rect {
+        let ctx = egui::Context::default();
+        test_apply_theme(&ctx, false, 1.0, ed.layout);
+        let mut canvas = egui::Rect::NOTHING;
+        for _ in 0..3 {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| canvas = draw(ui, ed).1);
+            out.textures_delta.clear();
+        }
+        canvas
+    }
+
+    #[test]
+    fn hide_ui_gives_the_whole_window_to_the_viewport_in_every_layout() {
+        for (layout, slim) in [
+            (UiLayout::Standard, false),
+            (UiLayout::Touch, true),
+            (UiLayout::Touch, false),
+            (UiLayout::Workstation, false),
+        ] {
+            for size in [egui::vec2(1440.0, 900.0), egui::vec2(900.0, 420.0), egui::vec2(800.0, 1280.0)] {
+                let mut ed = Editor::default();
+                ed.show_welcome = false;
+                ed.own_title_bar = false;
+                ed.native_menu_bar = false;
+                ed.layout = layout;
+                ed.slim_touch = slim;
+                let shown = canvas_at(&mut ed, size);
+                ed.show_panels = false;
+                let hidden = canvas_at(&mut ed, size);
+                assert!(
+                    (hidden.width() - size.x).abs() < 1.0 && (hidden.height() - size.y).abs() < 1.0,
+                    "{layout:?} slim {slim} at {size:?}: hidden UI leaves {hidden:?}"
+                );
+                ed.show_panels = true;
+                assert_eq!(canvas_at(&mut ed, size), shown, "{layout:?} at {size:?}: everything comes back");
+                // Folding the shelf gives the viewport room too.
+                ed.shelf_collapsed = true;
+                let folded = canvas_at(&mut ed, size);
+                assert!(folded.area() > shown.area(), "{layout:?} at {size:?}: {folded:?} vs {shown:?}");
+            }
+        }
+    }
+
     #[test]
     fn srgb_bytes_round_trip_through_linear() {
         for b in 0..=255 {
@@ -10749,7 +11161,11 @@ mod tests {
         ed.brush_icon_color = crate::settings::BrushIconColor::Accent;
         assert_eq!(ed.brush_icon_rgb(), Some(ed.accent.rgb(ed.custom_accent)), "icons follow the accent");
         ed.reset_theme();
-        assert_eq!((ed.button_color, ed.brush_icon_rgb()), (None, None), "theme buttons, clay icons");
+        assert_eq!(
+            (ed.button_color, ed.brush_icon_color, ed.brush_icon_rgb()),
+            (None, crate::settings::BrushIconColor::Theme, ThemePreset::DarkMeadow.icon_clay()),
+            "theme buttons, the theme's own icon clay"
+        );
         let classic = &LOOKS[0];
         assert_eq!((ed.theme, ed.accent, ed.corner_style), (classic.theme, classic.accent, classic.corners));
         assert!(!ed.high_contrast);
@@ -11493,8 +11909,9 @@ mod tests {
         // Lay out once with the pointer away from everything.
         click_at(&mut ed, &ctx, egui::pos2(700.0, 450.0));
         assert!(!egui::Popup::is_any_open(&ctx));
-        // The brush tile is the first tile at the top of the left panel (under menu, tab bar and toolbar).
-        click_at(&mut ed, &ctx, egui::pos2(37.0, 131.0));
+        // The brush tile is the first tile at the top of the left panel (under menu, tab bar and
+        // toolbar, and the shelf's fold button).
+        click_at(&mut ed, &ctx, egui::pos2(37.0, 160.0));
         assert!(egui::Popup::is_any_open(&ctx), "clicking the brush tile opens the picker");
     }
 
