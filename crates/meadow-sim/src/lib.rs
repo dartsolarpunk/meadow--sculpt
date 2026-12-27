@@ -11,7 +11,9 @@
 pub mod cloth;
 pub mod collider;
 pub mod hair;
+pub mod proxy;
 
 pub use cloth::{Cloth, Fabric, Preset, Quality};
 pub use collider::{Collider, Contact};
 pub use hair::{Hair, HairParams};
+pub use proxy::{Embedding, nearest_points};

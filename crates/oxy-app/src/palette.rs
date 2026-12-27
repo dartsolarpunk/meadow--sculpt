@@ -241,6 +241,12 @@ fn commands_always(ed: &Editor) -> Vec<Entry> {
             crate::measure_ui::open,
         ),
         cmd(ed, Cmd::ClothFilter, "cloth simulation fabric drape gravity collision garment", Editor::cloth_open),
+        cmd(
+            ed,
+            Cmd::DrapeGarment,
+            "drape garment cloth simulation tessera clothing shirt skirt cape fabric body collision physics",
+            Editor::drape_open,
+        ),
         cmd(ed, Cmd::ClothBrush, "cloth fabric pull folds wrinkles", Editor::cloth_toggle_brush),
         cmd(ed, Cmd::DenseCloth, "cloth mesh limit dense 24000 250000 triangles", Editor::cloth_toggle_dense),
         cmd(

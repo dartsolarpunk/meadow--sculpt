@@ -915,6 +915,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::brush_shelves::window(ui.ctx(), ed);
     crate::live_boolean_ui::window(ui.ctx(), ed);
     crate::cloth_ui::window(ui.ctx(), ed);
+    crate::drape_ui::window(ui.ctx(), ed);
     if crate::surface_noise_ui::surface_noise_window(ui.ctx(), ed) {
         action = Some(UiAction::LoadSurfaceNoiseAlpha);
     }
@@ -6228,6 +6229,9 @@ fn tool_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     }
     if tips::button(ui, "Cloth Filter…", Cmd::ClothFilter).clicked() {
         ed.cloth_open();
+    }
+    if tips::button(ui, "Drape garment…", Cmd::DrapeGarment).clicked() {
+        ed.drape_open();
     }
     if tips::hover(ui.selectable_label(ed.cloth_brush, "Cloth Brush"), Cmd::ClothBrush.tip_in(&ed.keymap)).clicked() {
         ed.cloth_toggle_brush();

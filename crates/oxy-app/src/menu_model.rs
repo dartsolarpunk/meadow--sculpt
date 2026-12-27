@@ -559,6 +559,7 @@ fn tools_menu(ed: &Editor, busy: bool) -> Vec<Node> {
         cmd(Cmd::Measure, "Measure…"),
         cmd(Cmd::DeformWindow, "Deform…"),
         cmd(Cmd::ClothFilter, "Cloth Filter…"),
+        cmd(Cmd::DrapeGarment, "Drape garment…"),
         cmd_check(Cmd::ClothBrush, "Cloth Brush", ed.cloth_brush),
         cmd_check(Cmd::DenseCloth, "Allow dense cloth meshes", ed.cloth_dense),
         cmd(Cmd::SurfaceNoiseWindow, "Surface Noise…"),

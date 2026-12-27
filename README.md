@@ -38,8 +38,17 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   keeping the current groom (0) to letting long fur hang freely (1). One undo step.
 - **Cloth Filter → Fabric** sets stretch and bend resistance from the Tessera garment presets:
   Silk, Cotton, Denim, Leather and Cape.
-- The crate's cloth solver (stretch, fold bending, wind and air drag, pins, body and self
-  collision) is ready for a full drape tool and animated cloth.
+- **Tools → Drape garment…** runs the full cloth simulation on a real garment: the active piece
+  (any imported shirt, skirt, cape or plane) falls under gravity onto the other visible pieces,
+  or the ones you tick, as bodies. Choose a fabric preset or your own stretch and bend
+  stiffness, quality, gravity direction, contact thickness and friction, a number of frames or
+  "until settled", pins (masked vertices, everything above a height, or a face group), wind and
+  optional self-collision; **Single piece** simulates the garment alone with gravity and pins.
+  It runs in the background with progress, Stop and a live preview; **Apply** keeps the shape
+  as one undo step, Cancel leaves the piece as it was. Garments over 60,000 vertices are
+  simulated on a decimated proxy whose motion is carried back to every vertex. Only vertices
+  collide with the bodies, so keep the thickness at least a third of the garment's edge length
+  (the default does this).
 
 ## Build it yourself
 

@@ -2581,6 +2581,11 @@ impl App {
     }
 
     fn run_demo(&mut self) {
+        // MEADOW_DEMO_DRAPE=window|result: a Drape garment scene for screenshots instead.
+        if let Ok(mode) = std::env::var("MEADOW_DEMO_DRAPE") {
+            self.editor.demo_drape(mode == "result");
+            return;
+        }
         // A few deterministic strokes so automated screenshots show sculpting.
         // A screenshot also opens Edit on the last stroke, so the image shows
         // the stroke settings panel.

@@ -1251,6 +1251,8 @@ pub struct ImportRead {
 
 /// What a background job produces for its target piece.
 pub enum JobResult {
+    /// A finished Drape garment run (shown as a preview until Apply).
+    Drape(Box<crate::drape_ui::Outcome>),
     MorphBind(crate::oxymorph::BindResult),
     MorphExported(PathBuf),
     VdmBase(Arc<crate::vdm_bake::Base>),
@@ -1605,6 +1607,8 @@ pub struct Editor {
     /// dragged and the last one applied (for Repeat).
     pub show_deform: bool,
     pub(crate) cloth: Option<crate::cloth_ui::Session>,
+    /// The Drape garment window (Tessera cloth on a whole piece).
+    pub(crate) drape: Option<crate::drape_ui::Session>,
     pub(crate) cloth_brush: bool,
     pub(crate) cloth_dense: bool,
     pub deform: crate::deform_ui::DeformSettings,
@@ -2041,6 +2045,7 @@ impl Default for Editor {
             show_theme: false,
             show_deform: false,
             cloth: None,
+            drape: None,
             cloth_brush: false,
             cloth_dense: false,
             deform: Default::default(),
@@ -9048,6 +9053,9 @@ impl Editor {
         if self.cloth_piece().is_some() {
             return self.cloth_preview();
         }
+        if self.drape_piece().is_some() {
+            return self.drape_preview();
+        }
         if self.oxymorph_comparison().is_none() && self.oxymorph_preview_pair().is_some() {
             return self.oxymorph_preview_mesh_mut();
         }
@@ -9121,7 +9129,7 @@ impl Editor {
         if let Some(base) = crate::live_boolean_ui::viewport_setup(self).and_then(|setup| setup.base) {
             return Some(base);
         }
-        if let Some(piece) = self.cloth_piece() {
+        if let Some(piece) = self.cloth_piece().or_else(|| self.drape_piece()) {
             return Some(piece);
         }
         if self.oxymorph_comparison().is_none()
@@ -10674,6 +10682,7 @@ impl Editor {
     fn apply_job_result(&mut self, doc_idx: usize, job: Job, result: Result<JobResult, String>, secs: f32) -> String {
         let is_active = doc_idx == self.active_document;
         match result {
+            Ok(JobResult::Drape(outcome)) => crate::drape_ui::finish(self, *outcome),
             Ok(JobResult::LiveBooleanPreview(preview)) => {
                 crate::live_boolean_ui::finish(&mut self.documents[doc_idx], *preview)
             }
@@ -18837,6 +18846,54 @@ mod tests {
         assert_eq!(e.scene.active().mesh.positions, positions);
         e.undo_scene();
         assert_eq!(e.scene.active().fur.as_ref(), Some(&shaved));
+    }
+
+    #[test]
+    fn drape_garment_settles_a_plane_over_a_sphere_in_one_undo_step() {
+        let mut e = editor();
+        let radius = 0.6;
+        let mut scene = Scene::new(Piece::new("Body", primitives::icosphere(3, radius)));
+        let mut sheet = primitives::plane(30, 2.0);
+        let lifted: Vec<Vec3> = sheet.positions.iter().map(|p| *p + Vec3::Y * 0.8).collect();
+        sheet.replace_positions(lifted);
+        scene.pieces.push(Piece::new("Sheet", sheet));
+        e.replace_document(scene, None);
+        let sheet_id = e.scene.pieces[1].id;
+        e.scene.set_active(1);
+        let original = e.scene.active().mesh.positions.clone();
+        e.drape_open();
+        let session = e.drape.as_mut().expect("the window opens");
+        assert_eq!(session.colliders.len(), 1, "the other visible piece is the body");
+        session.settings.set_preset(meadow_sim::Preset::Cotton);
+        session.settings.frames = 150;
+        let thickness = session.settings.thickness;
+        assert!(thickness > 0.01 && thickness < 0.05, "default thickness {thickness}");
+        let revision = e.history.revision();
+        e.drape_run();
+        assert!(e.job.is_some(), "the drape runs as a background job");
+        wait_job(&mut e);
+        assert!(e.status.starts_with("Drape ready"), "{}", e.status);
+        assert_eq!(e.history.revision(), revision, "the preview leaves the scene alone");
+        assert_eq!(e.scene.active().mesh.positions, original);
+        assert_eq!(e.preview_in_place(), Some(sheet_id));
+        e.drape_apply();
+        assert!(e.status.starts_with("Drape applied"), "{}", e.status);
+        let draped = e.scene.active().mesh.positions.clone();
+        // Outside the sphere by about the thickness (the icosphere's flat faces sit a
+        // little inside its radius).
+        let nearest = draped.iter().map(|p| p.length()).fold(f32::MAX, f32::min);
+        assert!(nearest > radius + 0.4 * thickness, "cloth {nearest} inside the body");
+        assert!(nearest < radius + 2.0 * thickness, "cloth {nearest} should rest on the body");
+        // It sags around the sphere: the middle rests on top, the corners hang well below it.
+        let middle = draped.iter().min_by(|a, b| a.with_y(0.0).length().total_cmp(&b.with_y(0.0).length())).unwrap();
+        assert!((middle.y - radius).abs() < 2.0 * thickness, "middle at {}", middle.y);
+        let corner = draped.iter().zip(&original).filter(|(_, o)| o.x.abs() > 0.99 && o.z.abs() > 0.99);
+        for (p, _) in corner {
+            assert!(p.y < 0.3, "corner still at {}", p.y);
+        }
+        assert!(draped.iter().all(|p| p.is_finite()));
+        e.undo();
+        assert_eq!(e.scene.active().mesh.positions, original, "one undo restores the sheet");
     }
 
     #[test]

@@ -128,6 +128,9 @@ pub struct Cloth {
     near: FxHashSet<u64>,
     pinned: Vec<bool>,
     pin_target: Vec<Vec3>,
+    /// Soft pins: after each substep's solve a vertex is pulled this fraction of the way back
+    /// to its pin target (0 = free). Hard pins use `pinned` instead.
+    pin_weight: Vec<f32>,
     pub fabric: Fabric,
     pub quality: Quality,
     pub gravity: Vec3,
@@ -137,6 +140,10 @@ pub struct Cloth {
     pub ground: Option<f32>,
     pub up: Vec3,
     pub max_speed: f32,
+    /// How far beyond the contact margin bodies are searched for the nearest surface, so a
+    /// vertex that sank this deep into a closed body is still pushed back out. Callers working
+    /// at another scale should size it from the garment's edge length.
+    pub collision_reach: f32,
     colliders: Vec<Collider>,
 }
 
@@ -218,6 +225,7 @@ impl Cloth {
             hinge_rest,
             near,
             pinned: vec![false; n],
+            pin_weight: vec![0.0; n],
             fabric,
             quality,
             gravity: Vec3::new(0.0, -9.81, 0.0),
@@ -226,6 +234,7 @@ impl Cloth {
             ground: None,
             up: Vec3::Y,
             max_speed: 40.0,
+            collision_reach: 0.05,
             colliders: Vec::new(),
         }
     }
@@ -238,6 +247,30 @@ impl Cloth {
 
     pub fn pinned_count(&self) -> usize {
         self.pinned.iter().filter(|p| **p).count()
+    }
+
+    /// Pin from per-vertex weights such as a sculpting mask: 1 holds a vertex where it is, a
+    /// fraction holds it softly (pulled that fraction of the way back each substep), 0 frees it.
+    /// Returns how many vertices are held at all.
+    ///
+    /// PRECONDITION: `weights.len()` is the vertex count.
+    pub fn pin_weights(&mut self, weights: &[f32]) -> usize {
+        assert_eq!(weights.len(), self.x.len());
+        let mut held = 0;
+        for (i, &w) in weights.iter().enumerate() {
+            let w = if w.is_finite() { w.clamp(0.0, 1.0) } else { 0.0 };
+            self.pinned[i] = w >= 0.999;
+            self.pin_weight[i] = if self.pinned[i] { 0.0 } else { w };
+            self.pin_target[i] = self.x[i];
+            held += usize::from(w > 0.0);
+        }
+        held
+    }
+
+    /// The fastest free vertex's speed after the last step (units per second): a drape has
+    /// settled when this stays small.
+    pub fn max_speed_now(&self) -> f32 {
+        self.v.iter().zip(&self.pinned).filter(|(_, pinned)| !**pinned).map(|(v, _)| v.length()).fold(0.0, f32::max)
     }
 
     pub fn add_collider(&mut self, collider: Collider) {
@@ -280,6 +313,12 @@ impl Cloth {
                 distance(&mut self.x, &self.inv_mass, &self.pinned, &self.shear, &self.shear_rest, a_shear, &mut lam_s);
                 if self.quality.dihedral {
                     self.dihedral(a_bend, &mut lam_h);
+                }
+            }
+            for i in 0..self.x.len() {
+                let w = self.pin_weight[i];
+                if w > 0.0 {
+                    self.x[i] = self.x[i].lerp(self.pin_target[i], w);
                 }
             }
             self.collide();
@@ -410,7 +449,7 @@ impl Cloth {
             }
             let mut best: Option<crate::collider::Contact> = None;
             for c in &self.colliders {
-                if let Some(hit) = c.closest(self.x[i], margin * 4.0 + 0.05)
+                if let Some(hit) = c.closest(self.x[i], margin * 4.0 + self.collision_reach)
                     && best.is_none_or(|b| hit.distance < b.distance)
                 {
                     best = Some(hit);
@@ -666,5 +705,88 @@ mod tests {
         }
         let mean_x = |c: &Cloth| c.x.iter().map(|p| p.z).sum::<f32>() / c.x.len() as f32;
         assert!(mean_x(&windy) > mean_x(&calm) + 0.05, "{} vs {}", mean_x(&windy), mean_x(&calm));
+    }
+
+    /// A floor quad at height 0 tilted about Z by `angle`, wound to face up.
+    fn slope(angle: f32) -> Collider {
+        let rot = glam::Quat::from_rotation_z(angle);
+        let p = [
+            Vec3::new(-3.0, 0.0, -3.0),
+            Vec3::new(3.0, 0.0, -3.0),
+            Vec3::new(3.0, 0.0, 3.0),
+            Vec3::new(-3.0, 0.0, 3.0),
+        ]
+        .map(|p| rot * p);
+        Collider::new(&p, &[[0, 2, 1], [0, 3, 2]], 0.5)
+    }
+
+    #[test]
+    fn friction_holds_cloth_on_a_slope_that_a_slick_cloth_slides_down() {
+        let slide = |friction: f32| {
+            let rot = glam::Quat::from_rotation_z(0.35);
+            let (p, t) = grid(8, 8, 0.4, 0.4, Vec3::new(0.0, 0.012, 0.0));
+            let p = p.into_iter().map(|p| rot * p).collect();
+            let mut fabric = Preset::Cotton.fabric();
+            fabric.friction = friction;
+            fabric.margin = 0.01;
+            let mut cloth = Cloth::new(p, t, fabric, Quality::REALTIME);
+            cloth.add_collider(slope(0.35));
+            let start: Vec3 = cloth.x.iter().copied().sum::<Vec3>() / cloth.x.len() as f32;
+            for _ in 0..60 {
+                cloth.step(1.0 / 60.0);
+            }
+            let end: Vec3 = cloth.x.iter().copied().sum::<Vec3>() / cloth.x.len() as f32;
+            start.distance(end)
+        };
+        let (slick, grippy) = (slide(0.0), slide(1.0));
+        assert!(slick > 0.2, "frictionless cloth slides, moved {slick}");
+        assert!(grippy < 0.02, "full friction holds it, moved {grippy}");
+    }
+
+    #[test]
+    fn contact_thickness_sets_the_resting_gap() {
+        for margin in [0.01f32, 0.04] {
+            let (p, t) = grid(6, 6, 0.5, 0.5, Vec3::new(0.0, 0.2, 0.0));
+            let mut fabric = Preset::Cotton.fabric();
+            fabric.margin = margin;
+            let mut cloth = Cloth::new(p, t, fabric, Quality::BALANCED);
+            cloth.add_collider(slope(0.0));
+            for _ in 0..120 {
+                cloth.step(1.0 / 60.0);
+            }
+            for p in &cloth.x {
+                assert!((p.y - margin).abs() < margin * 0.25 + 1e-3, "rests {} above, margin {margin}", p.y);
+            }
+        }
+    }
+
+    #[test]
+    fn mask_weights_pin_hard_and_soft() {
+        let run = |weights: &dyn Fn(usize) -> f32| {
+            let (p, t) = grid(10, 10, 1.0, 1.0, Vec3::new(0.0, 1.0, 0.0));
+            let mut cloth = Cloth::new(p, t, Preset::Silk.fabric(), Quality::REALTIME);
+            let w: Vec<f32> = (0..100).map(weights).collect();
+            let held = cloth.pin_weights(&w);
+            for _ in 0..60 {
+                cloth.step(1.0 / 60.0);
+            }
+            (cloth, held)
+        };
+        // The back row fully masked, the next row half masked, the rest free.
+        let (pinned, held) = run(&|i| match i / 10 {
+            0 => 1.0,
+            1 => 0.5,
+            _ => 0.0,
+        });
+        assert_eq!(held, 20);
+        assert_eq!(pinned.pinned_count(), 10);
+        for i in 0..10 {
+            assert_eq!(pinned.x[i], Vec3::new(i as f32 / 9.0 - 0.5, 1.0, -0.5), "hard pins stay exactly");
+        }
+        let (free, _) = run(&|_| 0.0);
+        let drop = |c: &Cloth, i: usize| 1.0 - c.x[i].y;
+        assert!(drop(&pinned, 15) < drop(&free, 15) * 0.5, "a half-masked vertex sags less");
+        assert!(drop(&pinned, 95) > 0.3, "free vertices still fall, dropped {}", drop(&pinned, 95));
+        assert!(pinned.max_speed_now().is_finite());
     }
 }

@@ -16,6 +16,7 @@ mod decimate_ui;
 mod deform_ui;
 mod dialogs;
 mod document;
+mod drape_ui;
 mod editor;
 mod fur;
 mod gizmo_ops;
