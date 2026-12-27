@@ -466,13 +466,19 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
     };
     let groups: Vec<(u64, Vec<u32>)> = pieces.iter().map(|(id, ..)| (*id, groups_of(*id))).collect();
     let mut bake = false;
+    // Down to the play bar when it shows (two rows over the Hide UI button's row).
+    let bar = if ed.timeline.show_bar && !ed.timeline.collapsed { 70.0 } else { 0.0 };
+    let height = (crate::ui::tool_window_max_height(ctx, ed) - bar).max(200.0);
     egui::Window::new("Physics & animation")
         .open(&mut open)
-        .default_pos([viewport(ed).right() - 400.0, viewport(ed).top() + 70.0])
+        .default_pos(crate::ui::tool_window_pos(ctx, ed))
+        .max_height(height)
+        .default_height(height)
         .default_width(330.0)
-        .resizable(false)
+        .min_width(280.0)
+        .resizable(true)
         .show(ctx, |ui| {
-            egui::ScrollArea::vertical().max_height(viewport(ed).height() - 140.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
                 ui.weak("Tessera's cloth and hair solvers, run over a frame range. Bake, then play.");
                 egui::CollapsingHeader::new("Frames").default_open(true).show(ui, |ui| {
                     egui::Grid::new("phys_frames").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
