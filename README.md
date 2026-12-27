@@ -1,4 +1,4 @@
-<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: an orchid mantis on a glowing bloom, the studio hummingbird and butterflies over a night meadow"></p>
+<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: an orchid mantis on a glowing bloom under the studio tree, with the hummingbird and butterflies over a night meadow"></p>
 <h1 align="center">Meadow Sculpt</h1>
 <p align="center">Digital sculpting for Android, Windows, macOS and Linux, by DART Meadow.<br>Built on <a href="https://github.com/crisprintsstuff/OxyBrush">OxyBrush</a>.</p>
 
