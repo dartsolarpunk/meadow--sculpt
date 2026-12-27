@@ -10,10 +10,12 @@
 
 pub mod cloth;
 pub mod collider;
+pub mod env;
 pub mod hair;
 pub mod proxy;
 
 pub use cloth::{Cloth, Fabric, Preset, Quality};
 pub use collider::{Collider, Contact};
+pub use env::{Environment, Wind, WindZone};
 pub use hair::{Hair, HairParams};
 pub use proxy::{Embedding, nearest_points};

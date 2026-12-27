@@ -135,6 +135,11 @@ pub struct Cloth {
     pub quality: Quality,
     pub gravity: Vec3,
     pub wind: Vec3,
+    /// Per-vertex air velocity, used instead of `wind` when it has one entry per vertex
+    /// (gusty, turbulent wind from [`crate::Environment`]).
+    pub wind_field: Vec<Vec3>,
+    /// Linear air drag: fraction of velocity lost per second.
+    pub air_drag: f32,
     pub air_density: f32,
     /// Height of a ground plane along `up`, if any.
     pub ground: Option<f32>,
@@ -230,6 +235,8 @@ impl Cloth {
             quality,
             gravity: Vec3::new(0.0, -9.81, 0.0),
             wind: Vec3::ZERO,
+            wind_field: Vec::new(),
+            air_drag: 0.0,
             air_density: 1.225,
             ground: None,
             up: Vec3::Y,
@@ -325,7 +332,7 @@ impl Cloth {
             if self.quality.self_collision {
                 self.self_collide();
             }
-            let damp = (1.0 - self.fabric.damping * h).max(0.0);
+            let damp = (1.0 - (self.fabric.damping + self.air_drag.max(0.0)) * h).max(0.0);
             for i in 0..self.x.len() {
                 if self.pinned[i] {
                     self.x[i] = self.pin_target[i];
@@ -363,6 +370,7 @@ impl Cloth {
             return f;
         }
         let rho = self.air_density;
+        let field = self.wind_field.len() == self.x.len();
         for t in &self.tris {
             let [i, j, k] = t.map(|i| i as usize);
             let cr = (self.x[j] - self.x[i]).cross(self.x[k] - self.x[i]);
@@ -372,7 +380,9 @@ impl Cloth {
             }
             let n = cr / twice;
             let area = 0.5 * twice;
-            let rel = (self.v[i] + self.v[j] + self.v[k]) / 3.0 - self.wind;
+            let wind =
+                if field { (self.wind_field[i] + self.wind_field[j] + self.wind_field[k]) / 3.0 } else { self.wind };
+            let rel = (self.v[i] + self.v[j] + self.v[k]) / 3.0 - wind;
             let vn = rel.dot(n);
             let tangent = rel - vn * n;
             let force = n * (-0.5 * rho * self.fabric.drag * area * vn.abs() * vn)
@@ -705,6 +715,54 @@ mod tests {
         }
         let mean_x = |c: &Cloth| c.x.iter().map(|p| p.z).sum::<f32>() / c.x.len() as f32;
         assert!(mean_x(&windy) > mean_x(&calm) + 0.05, "{} vs {}", mean_x(&windy), mean_x(&calm));
+    }
+
+    #[test]
+    fn gusty_wind_field_is_repeatable_and_moves_a_pinned_towel() {
+        use crate::env::{Environment, Wind};
+        let env = Environment {
+            wind: Wind { direction: Vec3::Z, speed: 6.0, gust: 0.5, turbulence: 0.4, seed: 9, ..Default::default() },
+            ..Default::default()
+        };
+        let run = |env: Environment| {
+            let (p, t) = grid(8, 8, 0.6, 0.6, Vec3::new(0.0, 1.0, 0.0));
+            let mut c = Cloth::new(p, t, Preset::Cotton.fabric(), Quality::REALTIME);
+            for i in 0..8 {
+                c.pin(i, true);
+            }
+            let mut field = Vec::new();
+            for f in 0..60 {
+                env.wind_field(&c.x, f as f32 / 60.0, &mut field);
+                c.wind_field = std::mem::take(&mut field);
+                c.step(1.0 / 60.0);
+                field = std::mem::take(&mut c.wind_field);
+            }
+            c.x
+        };
+        let (a, b) = (run(env), run(env));
+        assert_eq!(a, b, "the same seed bakes the same motion");
+        let calm = run(Environment::default());
+        let mean_z = |x: &[Vec3]| x.iter().map(|p| p.z).sum::<f32>() / x.len() as f32;
+        assert!(mean_z(&a) > mean_z(&calm) + 0.05, "the wind blows the towel along +z");
+    }
+
+    #[test]
+    fn air_drag_slows_a_falling_sheet() {
+        let fall = |drag: f32| {
+            let (p, t) = grid(6, 6, 0.5, 0.5, Vec3::new(0.0, 2.0, 0.0));
+            let mut c = Cloth::new(p, t, Preset::Denim.fabric(), Quality::REALTIME);
+            c.fabric.drag = 0.0;
+            c.fabric.lift = 0.0;
+            c.air_drag = drag;
+            for _ in 0..30 {
+                c.step(1.0 / 60.0);
+            }
+            c.x.iter().map(|p| p.y).sum::<f32>() / c.x.len() as f32
+        };
+        let (free, dragged) = (fall(0.0), fall(5.0));
+        // Free fall for half a second drops about 1.2 m.
+        assert!((2.0 - free - 1.2).abs() < 0.15, "free fall to {free}");
+        assert!(dragged > free + 0.2, "drag {dragged} vs free {free}");
     }
 
     /// A floor quad at height 0 tilted about Z by `angle`, wound to face up.

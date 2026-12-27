@@ -28,6 +28,8 @@ pub struct HairParams {
     pub wind: Vec3,
     pub wind_drag: f32,
     pub wind_tangent: f32,
+    /// Linear air drag: fraction of velocity lost per second.
+    pub air_drag: f32,
 }
 
 impl Default for HairParams {
@@ -48,6 +50,7 @@ impl Default for HairParams {
             wind: Vec3::ZERO,
             wind_drag: 0.8,
             wind_tangent: 0.15,
+            air_drag: 0.0,
         }
     }
 }
@@ -62,6 +65,8 @@ pub struct Hair {
     bend_rest: Vec<f32>,
     shape_w: Vec<f32>,
     pub params: HairParams,
+    /// Per-point air velocity, used instead of `params.wind` when it has one entry per point.
+    pub wind_field: Vec<Vec3>,
     colliders: Vec<Collider>,
 }
 
@@ -99,8 +104,32 @@ impl Hair {
             bend_rest,
             shape_w,
             params,
+            wind_field: Vec::new(),
             colliders: Vec::new(),
         }
+    }
+
+    /// Number of points over all strands.
+    pub fn point_count(&self) -> usize {
+        self.x.len()
+    }
+
+    /// Move strand `s` with its surface: the root jumps to `rest[0]` and the groomed shape the
+    /// strand is pulled back to becomes `rest`. The free points keep their momentum, so a
+    /// strand trails behind a moving surface and swings back.
+    ///
+    /// PRECONDITION: `rest.len()` is the strand's point count.
+    pub fn follow_root(&mut self, s: usize, rest: &[Vec3]) {
+        let (a, b) = (self.offsets[s], self.offsets[s + 1]);
+        assert_eq!(rest.len(), b - a);
+        self.rest[a..b].copy_from_slice(rest);
+        self.x[a] = rest[0];
+        self.prev[a] = rest[0];
+    }
+
+    /// Remove all colliders (before adding the ones for this frame).
+    pub fn clear_colliders(&mut self) {
+        self.colliders.clear();
     }
 
     pub fn strand_count(&self) -> usize {
@@ -127,6 +156,7 @@ impl Hair {
         let h = dt / nsub as f32;
         let n = self.x.len();
         let roots: Vec<bool> = (0..n).map(|i| self.is_root(i)).collect();
+        let keep = p.damping.clamp(0.0, 1.0) * (1.0 - p.air_drag.max(0.0) * h).max(0.0);
         for _ in 0..nsub {
             let old = self.x.clone();
             for i in 0..n {
@@ -135,7 +165,7 @@ impl Hair {
                 }
                 let v = (self.x[i] - self.prev[i]) / h;
                 let a = p.gravity + self.aero(i, v);
-                self.x[i] += v * h * p.damping.clamp(0.0, 1.0) + a * h * h;
+                self.x[i] += v * h * keep + a * h * h;
             }
             if p.rest_shape > 0.0 {
                 for i in 0..n {
@@ -175,7 +205,8 @@ impl Hair {
         if p.wind_drag <= 0.0 {
             return Vec3::ZERO;
         }
-        let rel = p.wind - v;
+        let wind = if self.wind_field.len() == self.x.len() { self.wind_field[i] } else { p.wind };
+        let rel = wind - v;
         let next = if self.offsets.contains(&(i + 1)) || i + 1 >= self.x.len() { i.saturating_sub(1) } else { i + 1 };
         let tangent = (self.x[next] - self.x[i]).normalize_or(Vec3::Y);
         let along = rel.dot(tangent) * tangent;
@@ -288,6 +319,54 @@ mod tests {
             hair.step(1.0 / 60.0);
         }
         assert!(hair.strand(0)[5].y > 0.06, "short groomed fur stays up, tip y {}", hair.strand(0)[5].y);
+    }
+
+    #[test]
+    fn roots_follow_a_moving_surface_and_tips_trail_behind() {
+        let mut hair = Hair::new(&[upright(Vec3::ZERO, 0.1, 6)], HairParams { rest_shape: 0.05, ..Default::default() });
+        let start = upright(Vec3::ZERO, 0.1, 6);
+        let dt = 1.0 / 60.0;
+        // The surface slides along +x at 1 m/s for half a second.
+        for f in 1..=30 {
+            let shift = Vec3::X * f as f32 * dt;
+            let rest: Vec<Vec3> = start.iter().map(|p| *p + shift).collect();
+            hair.follow_root(0, &rest);
+            hair.step(dt);
+        }
+        let s = hair.strand(0);
+        assert!((s[0] - Vec3::X * 0.5).length() < 1e-6, "the root is on the surface: {:?}", s[0]);
+        assert!(s[5].x < s[0].x, "the tip trails the moving root: {:?}", s);
+        // Then the surface stops and the strand swings back over its root.
+        let rest: Vec<Vec3> = start.iter().map(|p| *p + Vec3::X * 0.5).collect();
+        for _ in 0..240 {
+            hair.follow_root(0, &rest);
+            hair.step(dt);
+        }
+        let s = hair.strand(0);
+        assert!((s[5].x - 0.5).abs() < 0.02, "the strand recovers its groom: {:?}", s[5]);
+        assert!(hair.max_length_error() < 0.02);
+    }
+
+    #[test]
+    fn air_drag_and_wind_field_act_on_strands() {
+        let params = HairParams { rest_shape: 0.0, bend_compliance: 1e-1, ..Default::default() };
+        // A strand held out sideways falls under gravity; drag slows the fall.
+        let strand: Vec<Vec3> = (0..6).map(|i| Vec3::new(0.05 * i as f32, 0.0, 0.0)).collect();
+        let run = |drag: f32, field: Option<Vec3>| {
+            let mut hair = Hair::new(std::slice::from_ref(&strand), HairParams { air_drag: drag, ..params });
+            if let Some(w) = field {
+                hair.wind_field = vec![w; hair.point_count()];
+            }
+            for _ in 0..12 {
+                hair.step(1.0 / 60.0);
+            }
+            hair.strand(0)[5]
+        };
+        let free = run(0.0, None);
+        let dragged = run(20.0, None);
+        assert!(dragged.y > free.y + 0.005, "drag slows the fall: {} vs {}", dragged.y, free.y);
+        let blown = run(0.0, Some(Vec3::Z * 6.0));
+        assert!(blown.z > 0.01, "a wind field blows the strand: {blown:?}");
     }
 
     #[test]
