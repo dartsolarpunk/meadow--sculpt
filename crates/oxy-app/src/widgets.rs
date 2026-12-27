@@ -1476,7 +1476,7 @@ fn lerp_color_alpha(a: Color32, b: Color32, t: f32) -> Color32 {
 /// The two ends of a dark metal gradient around `base`: lighter where the
 /// light from above falls, darker below.
 pub fn metal_ends(base: Color32) -> (Color32, Color32) {
-    (lerp_color(base, Color32::from_rgb(150, 160, 176), 0.09), lerp_color(base, Color32::BLACK, 0.38))
+    (lerp_color(base, Color32::from_rgb(150, 160, 176), 0.13), lerp_color(base, Color32::BLACK, 0.4))
 }
 
 /// A brushed dark-metal surface: a top-lit gradient over `base`, a thin
@@ -1485,7 +1485,7 @@ pub fn metal_surface(p: &Painter, rect: Rect, corner: f32, base: Color32) {
     let (top, bottom) = metal_ends(base);
     gradient_rect(p, rect, corner, top, bottom);
     let inset = corner.min(rect.width() * 0.5) * 0.7;
-    let hi = Color32::from_white_alpha(20);
+    let hi = Color32::from_white_alpha(26);
     p.line_segment(
         [pos2(rect.left() + inset, rect.top() + 0.5), pos2(rect.right() - inset, rect.top() + 0.5)],
         Stroke::new(1.0, hi),

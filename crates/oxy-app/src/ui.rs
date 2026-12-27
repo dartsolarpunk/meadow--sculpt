@@ -1272,7 +1272,8 @@ const AXIS_GIZMO: f32 = 84.0;
 /// viewport, and brings back exactly what was showing (Tab does the same).
 fn hide_ui_button(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
     let pos = egui::pos2(canvas.min.x + OVERLAY_MARGIN, canvas.max.y - OVERLAY_MARGIN - HIDE_BUTTON);
-    egui::Area::new(egui::Id::unique("hide_ui")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+    // In the middle layer with the windows, so a window over the corner stays on top of it.
+    egui::Area::new(egui::Id::unique("hide_ui")).fixed_pos(pos).show(ctx, |ui| {
         let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(HIDE_BUTTON), egui::Sense::click());
         let shown = ed.show_panels;
         widgets::floating_surface(ui, rect, 12.0, response.hovered());
@@ -1332,10 +1333,31 @@ pub(crate) fn tool_window_pos(ctx: &egui::Context, ed: &Editor) -> egui::Pos2 {
     let ppp = ed.pixels_per_point.max(0.1);
     let [x, y, w, _] = ed.canvas;
     if w > 1.0 {
-        egui::pos2(x / ppp + OVERLAY_MARGIN, y / ppp + OVERLAY_MARGIN)
+        // Under a quick bar along the top, so the window starts clear of it too.
+        let bar = ed.show_panels
+            && !ed.quick_bar_collapsed
+            && matches!(ed.quick_bar, QuickBar::ViewportTop)
+            && ed.layout != UiLayout::Workstation;
+        let top = y / ppp + OVERLAY_MARGIN;
+        // The bar's bottom edge as last drawn (one row, or more where it wraps).
+        let bar_bottom = ctx.data(|d| d.get_temp::<f32>(quick_bar_bottom_id())).unwrap_or(top + 52.0);
+        let top = if bar { top.max(bar_bottom + OVERLAY_GAP) } else { top };
+        egui::pos2(x / ppp + OVERLAY_MARGIN, top)
     } else {
         ctx.content_rect().left_top() + egui::vec2(120.0, 120.0)
     }
+}
+
+/// The most a tool window may be tall when it opens at `tool_window_pos`:
+/// down to the row of the Hide UI button (its contents scroll past that).
+pub(crate) fn tool_window_max_height(ctx: &egui::Context, ed: &Editor) -> f32 {
+    let top = tool_window_pos(ctx, ed).y;
+    let ppp = ed.pixels_per_point.max(0.1);
+    let canvas_bottom =
+        if ed.canvas[3] > 1.0 { (ed.canvas[1] + ed.canvas[3]) / ppp } else { ctx.content_rect().bottom() };
+    // Clear of the Hide UI button's row along the viewport's bottom.
+    let bottom = canvas_bottom - OVERLAY_MARGIN - HIDE_BUTTON - OVERLAY_GAP;
+    (bottom - top - 40.0).max(200.0)
 }
 
 /// Slider width for a two-column grid of labels and sliders in a tool window:
@@ -4211,8 +4233,14 @@ fn floating_quick_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) 
             let (t, b) = widgets::metal_ends(ui.visuals().window_fill);
             ui.painter().set(placeholder, metal_shape(response.rect, corner, t, b));
         }
+        ctx.data_mut(|d| d.insert_temp(quick_bar_bottom_id(), response.rect.bottom()));
         response.context_menu(|ui| arrange_menu(ui, ed_layout_snapshot(ed)));
     });
+}
+
+/// Where the floating quick bar's bottom edge was last drawn (for tool windows).
+fn quick_bar_bottom_id() -> egui::Id {
+    egui::Id::unique("quick_bar_bottom")
 }
 
 /// A brushed-metal rounded rect as one shape: the top-lit gradient, a thin

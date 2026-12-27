@@ -642,161 +642,173 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
     egui::Window::new("Drape garment")
         .open(&mut open)
         .default_pos(crate::ui::tool_window_pos(ctx, ed))
+        .max_height(crate::ui::tool_window_max_height(ctx, ed))
+        .default_height(crate::ui::tool_window_max_height(ctx, ed))
         .default_width(330.0)
         .min_width(280.0)
         .resizable(true)
         .show(ctx, |ui| {
-            ui.add_enabled_ui(progress.is_none(), |ui| {
-                let name = garment.map_or("?", |p| p.name.as_str());
-                ui.label(format!("Garment: {name} ({vertices} vertices)"));
-                if vertices > PROXY_ABOVE {
-                    ui.weak("Dense garment: simulated on a lighter proxy, then carried back to every vertex.");
+            // Progress and the Simulate / Apply / Close row stay in view at the
+            // bottom; the settings above them scroll when the window is short.
+            egui::Panel::bottom("drape_actions").frame(egui::Frame::NONE).resizable(false).show(ui, |ui| {
+                ui.add_space(4.0);
+                if let Some((frame, total, phase)) = progress {
+                    let fraction = if total > 0 { frame as f32 / total as f32 } else { 0.0 };
+                    let text = if s.until_settled {
+                        format!("{phase}: frame {frame}")
+                    } else {
+                        format!("{phase}: {frame} / {total}")
+                    };
+                    ui.add(egui::ProgressBar::new(fraction).text(text));
+                } else if !session.note.is_empty() {
+                    ui.label(&session.note);
                 }
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut s.single, false, "Drape on pieces");
-                    ui.radio_value(&mut s.single, true, "Single piece");
+                    if progress.is_some() {
+                        cancel = ui.button("Stop").clicked();
+                        ui.spinner();
+                    } else {
+                        let label = if session.has_result() { "Simulate again" } else { "Simulate" };
+                        run = ui.button(label).clicked();
+                        apply = ui
+                            .add_enabled(session.has_result(), egui::Button::new("Apply"))
+                            .on_hover_text("Keep the draped shape as one undo step.")
+                            .clicked();
+                        cancel = ui.button(if session.has_result() { "Cancel" } else { "Close" }).clicked();
+                    }
                 });
-                if !s.single {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Bodies");
-                        let summary = format!("{} ticked", colliders.len());
-                        egui::ComboBox::from_id_salt("drape_bodies")
-                            .selected_text(summary)
-                            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                            .show_ui(ui, |ui| {
-                                let mut any = false;
-                                for piece in ed.scene.pieces.iter().filter(|p| collider_candidate(p, session.piece)) {
-                                    any = true;
-                                    let mut on = colliders.contains(&piece.id);
-                                    if ui.push_id(piece.id, |ui| ui.checkbox(&mut on, &piece.name)).inner.changed() {
-                                        if on {
-                                            colliders.insert(piece.id);
-                                        } else {
-                                            colliders.remove(&piece.id);
+            });
+            egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+                ui.add_enabled_ui(progress.is_none(), |ui| {
+                    let name = garment.map_or("?", |p| p.name.as_str());
+                    ui.label(format!("Garment: {name} ({vertices} vertices)"));
+                    if vertices > PROXY_ABOVE {
+                        ui.weak("Dense garment: simulated on a lighter proxy, then carried back to every vertex.");
+                    }
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut s.single, false, "Drape on pieces");
+                        ui.radio_value(&mut s.single, true, "Single piece");
+                    });
+                    if !s.single {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Bodies");
+                            let summary = format!("{} ticked", colliders.len());
+                            egui::ComboBox::from_id_salt("drape_bodies")
+                                .selected_text(summary)
+                                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                                .show_ui(ui, |ui| {
+                                    let mut any = false;
+                                    for piece in ed.scene.pieces.iter().filter(|p| collider_candidate(p, session.piece))
+                                    {
+                                        any = true;
+                                        let mut on = colliders.contains(&piece.id);
+                                        if ui.push_id(piece.id, |ui| ui.checkbox(&mut on, &piece.name)).inner.changed()
+                                        {
+                                            if on {
+                                                colliders.insert(piece.id);
+                                            } else {
+                                                colliders.remove(&piece.id);
+                                            }
                                         }
                                     }
-                                }
-                                if !any {
-                                    ui.label("No other visible pieces");
+                                    if !any {
+                                        ui.label("No other visible pieces");
+                                    }
+                                });
+                        });
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Fabric");
+                        for preset in Preset::ALL {
+                            if ui.selectable_label(s.preset == Some(preset), preset.label()).clicked() {
+                                s.set_preset(preset);
+                            }
+                        }
+                        if s.preset.is_none() {
+                            ui.weak("Custom");
+                        }
+                    });
+                    // Labels in a column on the left, sliders sized to what is left of
+                    // the window, so nothing runs past its edge.
+                    let slider_w = crate::ui::grid_slider_width(ui);
+                    let (stretch, bend) = (s.fabric.stretch, s.fabric.bend);
+                    egui::Grid::new("drape_fabric").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.spacing_mut().slider_width = slider_w;
+                        ui.label("Stretch stiffness");
+                        ui.add(egui::Slider::new(&mut s.fabric.stretch, 5.0e3..=3.0e5).logarithmic(true));
+                        ui.end_row();
+                        ui.label("Bend stiffness");
+                        ui.add(egui::Slider::new(&mut s.fabric.bend, 2.0..=2.0e3).logarithmic(true));
+                        ui.end_row();
+                    });
+                    if stretch != s.fabric.stretch || bend != s.fabric.bend {
+                        s.preset = None;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label("Quality");
+                        for (i, (label, _)) in QUALITY.iter().enumerate() {
+                            ui.selectable_value(&mut s.quality, i, *label);
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut s.gravity, "Gravity");
+                        ui.add_enabled_ui(s.gravity, |ui| axis_combo(ui, "drape_gravity", &mut s.gravity_dir));
+                    });
+                    egui::Grid::new("drape_contact").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.spacing_mut().slider_width = slider_w;
+                        ui.label("Thickness");
+                        ui.add(egui::Slider::new(&mut s.thickness, 1e-4..=1.0).logarithmic(true))
+                            .on_hover_text("Gap kept between the garment and the bodies, in scene units.");
+                        ui.end_row();
+                        ui.label("Friction");
+                        ui.add(egui::Slider::new(&mut s.friction, 0.0..=1.0));
+                        ui.end_row();
+                        ui.label("Frames");
+                        ui.add_enabled(!s.until_settled, egui::Slider::new(&mut s.frames, 10..=1500))
+                            .on_hover_text("Each frame is 1/60 of a second.");
+                        ui.end_row();
+                    });
+                    ui.checkbox(&mut s.until_settled, "Simulate until settled");
+                    ui.separator();
+                    ui.checkbox(&mut s.pin_mask, "Pin masked vertices");
+                    let mut above = s.pin_above.is_some();
+                    let mut height = s.pin_above.unwrap_or(0.9);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.checkbox(&mut above, "Pin above");
+                        ui.spacing_mut().slider_width = (slider_w - 40.0).max(60.0);
+                        ui.add_enabled(
+                            above,
+                            egui::Slider::new(&mut height, 0.0..=1.0)
+                                .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+                        )
+                        .on_hover_text("Pin every vertex above this fraction of the garment's height.");
+                        ui.label("of height");
+                    });
+                    s.pin_above = above.then_some(height);
+                    if !groups.is_empty() {
+                        ui.horizontal(|ui| {
+                            ui.label("Pin face group");
+                            let text = s.pin_group.map_or_else(|| "None".into(), |g| format!("Group {g}"));
+                            egui::ComboBox::from_id_salt("drape_group").selected_text(text).show_ui(ui, |ui| {
+                                ui.selectable_value(&mut s.pin_group, None, "None");
+                                for &g in &groups {
+                                    ui.selectable_value(&mut s.pin_group, Some(g), format!("Group {g}"));
                                 }
                             });
-                    });
-                }
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Fabric");
-                    for preset in Preset::ALL {
-                        if ui.selectable_label(s.preset == Some(preset), preset.label()).clicked() {
-                            s.set_preset(preset);
-                        }
+                        });
                     }
-                    if s.preset.is_none() {
-                        ui.weak("Custom");
-                    }
-                });
-                // Labels in a column on the left, sliders sized to what is left of
-                // the window, so nothing runs past its edge.
-                let slider_w = crate::ui::grid_slider_width(ui);
-                let (stretch, bend) = (s.fabric.stretch, s.fabric.bend);
-                egui::Grid::new("drape_fabric").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.spacing_mut().slider_width = slider_w;
-                    ui.label("Stretch stiffness");
-                    ui.add(egui::Slider::new(&mut s.fabric.stretch, 5.0e3..=3.0e5).logarithmic(true));
-                    ui.end_row();
-                    ui.label("Bend stiffness");
-                    ui.add(egui::Slider::new(&mut s.fabric.bend, 2.0..=2.0e3).logarithmic(true));
-                    ui.end_row();
-                });
-                if stretch != s.fabric.stretch || bend != s.fabric.bend {
-                    s.preset = None;
-                }
-                ui.horizontal(|ui| {
-                    ui.label("Quality");
-                    for (i, (label, _)) in QUALITY.iter().enumerate() {
-                        ui.selectable_value(&mut s.quality, i, *label);
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut s.gravity, "Gravity");
-                    ui.add_enabled_ui(s.gravity, |ui| axis_combo(ui, "drape_gravity", &mut s.gravity_dir));
-                });
-                egui::Grid::new("drape_contact").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.spacing_mut().slider_width = slider_w;
-                    ui.label("Thickness");
-                    ui.add(egui::Slider::new(&mut s.thickness, 1e-4..=1.0).logarithmic(true))
-                        .on_hover_text("Gap kept between the garment and the bodies, in scene units.");
-                    ui.end_row();
-                    ui.label("Friction");
-                    ui.add(egui::Slider::new(&mut s.friction, 0.0..=1.0));
-                    ui.end_row();
-                    ui.label("Frames");
-                    ui.add_enabled(!s.until_settled, egui::Slider::new(&mut s.frames, 10..=1500))
-                        .on_hover_text("Each frame is 1/60 of a second.");
-                    ui.end_row();
-                });
-                ui.checkbox(&mut s.until_settled, "Simulate until settled");
-                ui.separator();
-                ui.checkbox(&mut s.pin_mask, "Pin masked vertices");
-                let mut above = s.pin_above.is_some();
-                let mut height = s.pin_above.unwrap_or(0.9);
-                ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut above, "Pin above");
-                    ui.spacing_mut().slider_width = (slider_w - 40.0).max(60.0);
-                    ui.add_enabled(
-                        above,
-                        egui::Slider::new(&mut height, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
-                    )
-                    .on_hover_text("Pin every vertex above this fraction of the garment's height.");
-                    ui.label("of height");
-                });
-                s.pin_above = above.then_some(height);
-                if !groups.is_empty() {
+                    ui.separator();
                     ui.horizontal(|ui| {
-                        ui.label("Pin face group");
-                        let text = s.pin_group.map_or_else(|| "None".into(), |g| format!("Group {g}"));
-                        egui::ComboBox::from_id_salt("drape_group").selected_text(text).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut s.pin_group, None, "None");
-                            for &g in &groups {
-                                ui.selectable_value(&mut s.pin_group, Some(g), format!("Group {g}"));
-                            }
+                        ui.checkbox(&mut s.wind, "Wind");
+                        ui.add_enabled_ui(s.wind, |ui| {
+                            axis_combo(ui, "drape_wind", &mut s.wind_dir);
+                            ui.add(egui::DragValue::new(&mut s.wind_speed).range(0.0..=30.0).speed(0.1).suffix(" m/s"));
                         });
                     });
-                }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut s.wind, "Wind");
-                    ui.add_enabled_ui(s.wind, |ui| {
-                        axis_combo(ui, "drape_wind", &mut s.wind_dir);
-                        ui.add(egui::DragValue::new(&mut s.wind_speed).range(0.0..=30.0).speed(0.1).suffix(" m/s"));
-                    });
+                    ui.checkbox(&mut s.self_collision, "Self-collision")
+                        .on_hover_text("Keep folds from passing through each other (slower).");
+                    ui.checkbox(&mut s.floor, "Floor under everything");
                 });
-                ui.checkbox(&mut s.self_collision, "Self-collision")
-                    .on_hover_text("Keep folds from passing through each other (slower).");
-                ui.checkbox(&mut s.floor, "Floor under everything");
-            });
-            if let Some((frame, total, phase)) = progress {
-                let fraction = if total > 0 { frame as f32 / total as f32 } else { 0.0 };
-                let text = if s.until_settled {
-                    format!("{phase}: frame {frame}")
-                } else {
-                    format!("{phase}: {frame} / {total}")
-                };
-                ui.add(egui::ProgressBar::new(fraction).text(text));
-            } else if !session.note.is_empty() {
-                ui.label(&session.note);
-            }
-            ui.horizontal(|ui| {
-                if progress.is_some() {
-                    cancel = ui.button("Stop").clicked();
-                    ui.spinner();
-                } else {
-                    let label = if session.has_result() { "Simulate again" } else { "Simulate" };
-                    run = ui.button(label).clicked();
-                    apply = ui
-                        .add_enabled(session.has_result(), egui::Button::new("Apply"))
-                        .on_hover_text("Keep the draped shape as one undo step.")
-                        .clicked();
-                    cancel = ui.button(if session.has_result() { "Cancel" } else { "Close" }).clicked();
-                }
             });
         });
     if cancel || !open {
