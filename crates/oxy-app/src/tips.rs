@@ -242,7 +242,7 @@ commands! {
     PrintTools => "3D print…", "", "Size, volume and weight for printing, a wall thickness check, hollowing with drain holes, and splitting into parts with alignment pins.";
     Diagnostics => "Topology diagnostics…", "", "Count open edges, non-manifold edges and degenerate triangles on the active piece, and remove the degenerate ones.";
     CloseProject => "Close project", "", "Close this project and go back to the start screen. You are asked to save unsaved work first.";
-    Quit => "Quit", "", "Close OxyBrush. You are asked before unsaved work is discarded.";
+    Quit => "Quit", "", "Close Meadow Sculpt. You are asked before unsaved work is discarded.";
     Radius => "Brush radius", "[ and ]", "Brush size: on screen in points, or on the model in scene units (Brush settings > Size).";
     SizeOnModel => "Brush size on the model", "", "Switch the brush size between on screen (the same size at any zoom) and on the model (it grows on screen as you zoom in, like the model). For all brushes.";
     Strength => "Brush strength", "- and =", "How strong each dab is.";
@@ -735,7 +735,7 @@ pub mod plain {
     pub const VIEW: &str = "Camera, shading and materials.";
     pub const PLUGINS: &str = "Run Python scripts and custom plugins against the active document.";
     pub const RUN_SCRIPT: &str = "Pick and run a Python (.py) script using the OxyBrush API.";
-    pub const OPEN_PLUGINS_DIR: &str = "Open the folder where OxyBrush looks for Python plugins.";
+    pub const OPEN_PLUGINS_DIR: &str = "Open the folder where Meadow Sculpt looks for Python plugins.";
     pub const RELOAD_PLUGINS: &str = "Scan the plugins folder again for new or changed scripts.";
     pub const SETTINGS: &str = "Layout, where panels sit, scale, and update checks.";
     pub const HELP: &str = "The guide, shortcuts, and reporting a problem.";
@@ -752,7 +752,7 @@ pub mod plain {
         "Keep the first half named and mirror it onto the second, across the piece's symmetry centre. One undo step.";
     pub const TRANSFORM_MENU: &str = "Move, rotate or scale the active piece.";
     pub const ARRANGE: &str = "Where the brush shelf, the settings and the size bar sit.";
-    pub const UPDATES: &str = "Whether OxyBrush looks for new versions. Off unless you turn it on.";
+    pub const UPDATES: &str = "Whether Meadow Sculpt looks for new versions. Off unless you turn it on.";
     pub const RESET_ORDER: &str = "Put the brushes back in the default order. Number keys follow that order.";
     pub const BRUSH_HOTKEY: &str = "Press the key (with Ctrl, Shift or Alt if you like) that should pick this brush. It wins over a command on the same key, and the number keys still pick by shelf order. Esc cancels.";
     pub const SELECT_HIERARCHY: &str =
@@ -768,7 +768,7 @@ pub mod plain {
     pub const SPLIT_LOOSE_MENU: &str =
         "Make a separate piece of each part of this piece that isn't connected to the rest.";
     pub const SPLIT_GROUPS_MENU: &str = "Make a separate piece of each face group of this piece.";
-    pub const WELCOME_STARTUP: &str = "Show the welcome window the next time OxyBrush starts.";
+    pub const WELCOME_STARTUP: &str = "Show the welcome window the next time Meadow Sculpt starts.";
     #[allow(dead_code)]
     pub const HIGH_CONTRAST: &str = "Stronger borders and brighter text.";
     pub const UI_SCALE: &str = "Make the whole interface larger or smaller.";
@@ -794,7 +794,7 @@ pub mod plain {
     pub const BRUSH_TILE: &str = "The current brush. Click to pick another.";
     pub const ALPHA_TILE: &str = "An image that shapes each dab. Click to pick one, or none.";
     pub const MATERIAL_TILE: &str = "How the clay is shaded. Click to pick a material.";
-    pub const PANEL_DRAG_SCROLL: &str = "A pen reaches OxyBrush as a mouse without a wheel. With a pen (recognised by its pressure), dragging empty space in a panel scrolls it, as a finger does on a touch screen. Always also does it with a mouse, for pens whose drivers send no pressure. Never turns it off (touch screens still scroll).";
+    pub const PANEL_DRAG_SCROLL: &str = "A pen reaches Meadow Sculpt as a mouse without a wheel. With a pen (recognised by its pressure), dragging empty space in a panel scrolls it, as a finger does on a touch screen. Always also does it with a mouse, for pens whose drivers send no pressure. Never turns it off (touch screens still scroll).";
     pub const LOAD_IMAGE: &str = "Import PNG, JPEG, TIFF, WebP or a PSD composite into your alpha library. White is full strength, black is none.";
     pub const CAPTURE_SIZE: &str = "Size of the next captured alpha, in pixels. Larger sizes give smoother edges; 4096 takes a few seconds on a dense model.";
     pub const REMOVE_MATCAP: &str = "Remove this material from your library. The file is deleted.";
@@ -1018,7 +1018,7 @@ pub mod plain {
     pub const OPEN_LOG: &str = "Show the folder that contains the log file.";
     pub const TESTING_GUIDE: &str = "Open the testing guide on the web.";
     pub const CHANGELOG: &str = "Open the changelog on the web.";
-    pub const ABOUT: &str = "Version, license, and the computer OxyBrush is running on.";
+    pub const ABOUT: &str = "Version, license, and the computer Meadow Sculpt is running on.";
     pub const CHECK_NOW: &str = "Look for a new version now.";
     pub const SKIP_VERSION: &str = "Do not offer this version again.";
     pub const INSTALL: &str = "Install the downloaded version and restart.";
@@ -1031,7 +1031,7 @@ pub mod plain {
     pub const RECOVER: &str = "Open the autosaved work.";
     pub const RECOVER_ALL: &str = "Open every recovered autosave as its own tab.";
     pub const DISCARD_ONE_RECOVERY: &str = "Delete this recovered autosave permanently.";
-    pub const RESTORE_SESSION: &str = "Reopen the saved projects that were open when OxyBrush last closed.";
+    pub const RESTORE_SESSION: &str = "Reopen the saved projects that were open when Meadow Sculpt last closed.";
     pub const KEYMAP_SETTINGS: &str = "Change keyboard shortcuts, mouse navigation and sculpt modifiers.";
     pub const SURFACE_CURSOR: &str = "Draw the brush ring flat on the surface under the pointer, at the brush size. Off the model it stays flat to the screen.";
     pub const FOCAL_LENGTH_MENU: &str = "Perspective lens in millimeters (35mm equivalent).";
@@ -1043,7 +1043,7 @@ pub mod plain {
     pub const DISCARD_RECOVERY: &str = "Delete the autosave and start without it.";
     pub const LATER: &str = "Keep the autosave and ask again next time.";
     pub const START: &str = "Close this window and sculpt the current scene.";
-    pub const SHOW_AT_STARTUP: &str = "Show this window every time OxyBrush starts.";
+    pub const SHOW_AT_STARTUP: &str = "Show this window every time Meadow Sculpt starts.";
     pub const GUIDE_SEARCH: &str = "Find a topic. Words can be in the title or the text.";
     pub const GUIDE_TOPIC: &str = "Show this topic.";
     pub const PALETTE_SEARCH: &str =

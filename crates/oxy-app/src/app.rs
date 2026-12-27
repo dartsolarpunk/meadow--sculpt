@@ -315,8 +315,30 @@ impl App {
                     let text = format!("{}\n{}", e.settings().to_text(), auto.overrides.join("\n"));
                     e.apply_settings(&crate::settings::Settings::from_text(&text));
                 }
+                // A settings file from before Dark Meadow that still has the old Meadow default
+                // (navy Midnight with gold) moves to Dark Meadow once; a theme the user picked stays.
+                if settings_path.is_some()
+                    && !settings.slim_touch_known
+                    && e.theme == crate::settings::ThemePreset::Midnight
+                    && e.accent == crate::settings::AccentPreset::Amber
+                {
+                    let fresh = crate::settings::Settings::default();
+                    e.theme = fresh.theme;
+                    e.view.background_style = fresh.background_style;
+                    e.view.background = fresh.background;
+                    e.view.background_center = fresh.background_center;
+                }
                 if let Some(l) = auto.layout {
                     e.layout = l;
+                    // The first start with the slim touch layout (or a settings file from before
+                    // it): one narrow brush column and the settings panel tucked away.
+                    if l == crate::settings::UiLayout::Touch
+                        && e.slim_touch
+                        && (first_start || !settings.slim_touch_known)
+                    {
+                        e.narrow_shelf = true;
+                        e.show_inspector = false;
+                    }
                 }
                 // Automated runs (CI screenshots) never connect anywhere.
                 if auto.screenshot.is_some() {
@@ -1791,7 +1813,7 @@ impl App {
                     return;
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
-                    .add_filter("OxyBrush project (*.oxb)", &[oxy_doc::format::EXTENSION])
+                    .add_filter("Meadow Sculpt project (*.oxb)", &[oxy_doc::format::EXTENSION])
                     .set_file_name("sculpt.oxb");
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
@@ -1804,7 +1826,7 @@ impl App {
                     return;
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
-                    .add_filter("OxyBrush project (*.oxb)", &[oxy_doc::format::EXTENSION])
+                    .add_filter("Meadow Sculpt project (*.oxb)", &[oxy_doc::format::EXTENSION])
                     .set_file_name("sculpt.oxb");
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
@@ -1817,13 +1839,13 @@ impl App {
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter(
-                        "OxyBrush project or mesh",
+                        "Meadow Sculpt project or mesh",
                         &[
                             "oxb", "obj", "glb", "gltf", "stl", "ply", "ztl", "zpr", "fbx", "OXB", "OBJ", "GLB",
                             "GLTF", "STL", "PLY", "ZTL", "ZPR", "FBX",
                         ],
                     )
-                    .add_filter("OxyBrush project (*.oxb)", &["oxb", "OXB"])
+                    .add_filter("Meadow Sculpt project (*.oxb)", &["oxb", "OXB"])
                     .add_filter("glTF (*.glb, *.gltf)", &["glb", "gltf", "GLB", "GLTF"])
                     .add_filter("Wavefront OBJ (*.obj)", &["obj", "OBJ"])
                     .add_filter("Autodesk FBX (*.fbx)", &["fbx", "FBX"])
@@ -1999,7 +2021,8 @@ impl App {
                     return;
                 }
                 let ext = oxy_sculpt::preset::EXTENSION;
-                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush brush preset", &[ext]);
+                let mut dialog =
+                    crate::dialogs::AsyncFileDialog::new().add_filter("Meadow Sculpt brush preset", &[ext]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2016,7 +2039,7 @@ impl App {
                 if let Some(preset) = ed.request_export_preset.take() {
                     let ext = oxy_sculpt::preset::EXTENSION;
                     let mut dialog = crate::dialogs::AsyncFileDialog::new()
-                        .add_filter("OxyBrush brush preset", &[ext])
+                        .add_filter("Meadow Sculpt brush preset", &[ext])
                         .set_file_name(crate::presets::file_name(&preset.name));
                     if let Some(g) = &self.gfx {
                         dialog = dialog.set_parent(&g.window);
@@ -2036,7 +2059,7 @@ impl App {
                     return;
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
-                    .add_filter("OxyBrush layout", &[crate::custom_layout::EXTENSION]);
+                    .add_filter("Meadow Sculpt layout", &[crate::custom_layout::EXTENSION]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2054,8 +2077,8 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog =
-                    crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush keymap", &[keymap::EXTENSION, "txt"]);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
+                    .add_filter("Meadow Sculpt keymap", &[keymap::EXTENSION, "txt"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2066,7 +2089,7 @@ impl App {
                     return;
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
-                    .add_filter("OxyBrush keymap", &[keymap::EXTENSION])
+                    .add_filter("Meadow Sculpt keymap", &[keymap::EXTENSION])
                     .set_file_name("oxybrush.oxkeys");
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
@@ -2195,7 +2218,8 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush add-on", &["oxyaddon"]);
+                let mut dialog =
+                    crate::dialogs::AsyncFileDialog::new().add_filter("Meadow Sculpt add-on", &["oxyaddon"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -3084,13 +3108,15 @@ impl ApplicationHandler for App {
                                 let d = pts[0].distance(pts[1]);
                                 let m = (pts[0] + pts[1]) * 0.5;
                                 if let (Some(prev_d), Some(prev_m)) = (self.touch_prev_dist, self.touch_prev_mid) {
+                                    // Two fingers: pinch dollies in and out, dragging
+                                    // trucks the view (one finger on empty space orbits).
                                     let zoom_delta = (d - prev_d) / 40.0;
                                     if zoom_delta.abs() > 0.01 {
-                                        self.editor.scroll(zoom_delta * 4.0);
+                                        self.editor.zoom_camera(zoom_delta * 4.0);
                                     }
                                     let pan_delta = m - prev_m;
                                     if pan_delta.length() > 0.5 {
-                                        self.editor.orbit_by(pan_delta * 0.5);
+                                        self.editor.pan_by(pan_delta);
                                     }
                                 }
                                 self.touch_prev_dist = Some(d);

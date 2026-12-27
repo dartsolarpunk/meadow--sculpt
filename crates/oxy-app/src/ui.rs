@@ -402,6 +402,22 @@ pub fn theme_palette(theme: ThemePreset, is_high_contrast: bool) -> Palette {
                 stroke: Color32::from_rgb(60, 63, 72),
                 window_stroke: Color32::from_rgb(60, 63, 72),
             },
+            // Dark Meadow: aerospace graphite. Near-black panels in small cool
+            // steps, so the viewport carries the colour and the gold accent marks
+            // only what is active.
+            ThemePreset::DarkMeadow => Palette {
+                bg: Color32::from_rgb(8, 9, 11),
+                panel: Color32::from_rgb(15, 16, 19),
+                window: Color32::from_rgb(20, 22, 26),
+                faint: Color32::from_rgb(24, 26, 31),
+                text: Color32::from_rgb(212, 216, 222),
+                inactive_weak: Color32::from_rgb(28, 30, 35),
+                inactive_fill: Color32::from_rgb(36, 39, 45),
+                hovered_weak: Color32::from_rgb(44, 47, 54),
+                hovered_fill: Color32::from_rgb(54, 58, 66),
+                stroke: Color32::from_rgb(40, 43, 50),
+                window_stroke: Color32::from_rgb(56, 60, 69),
+            },
             ThemePreset::Atelier => Palette {
                 bg: Color32::from_rgb(19, 20, 24),
                 panel: Color32::from_rgb(32, 33, 37),
@@ -685,8 +701,10 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     }
 
     let own_bar = ed.own_title_bar;
-    // On macOS the menus are in the menu bar at the top of the screen.
-    if !ed.native_menu_bar {
+    let slim = slim_touch(ed);
+    // On macOS the menus are in the menu bar at the top of the screen; in the slim
+    // touch layout they are in the toolbar's ☰ button.
+    if !ed.native_menu_bar && !slim {
         egui::Panel::top("menu").show(ui, |ui| {
             // With OxyBrush's own title bar (RFC 0028) the bar's empty part
             // moves the window: an area under the menus, which take their
@@ -695,230 +713,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
             let bar = ui
                 .scope_builder(egui::UiBuilder::new().sense(bar_sense), |ui| {
                     egui::MenuBar::new().ui(ui, |ui| {
-                        tips::menu(ui, "File", plain::FILE, |ui| {
-                            tips::menu(ui, "New", plain::NEW, |ui| {
-                                for (label, which, cmd) in [
-                                    ("Sphere", "sphere", Cmd::NewSphere),
-                                    ("Cube", "cube", Cmd::NewCube),
-                                    ("Plane", "plane", Cmd::NewPlane),
-                                    ("Human (female)", "human_female", Cmd::NewHumanFemale),
-                                    ("Human (male)", "human_male", Cmd::NewHumanMale),
-                                    ("Empty scene", "empty", Cmd::NewEmpty),
-                                ] {
-                                    if tips::button(ui, label, cmd).clicked() {
-                                        ed.request(Pending::New(which));
-                                    }
-                                }
-                            });
-                            if tips::button_km(ui, &ed.keymap, "New project", Cmd::NewTab).clicked() {
-                                ed.add_tab("sphere");
-                            }
-                            if tips::button_km(ui, &ed.keymap, "Open…", Cmd::Open).clicked() {
-                                action = Some(UiAction::Open);
-                            }
-                            ui.add_enabled_ui(!ed.recent_files.is_empty(), |ui| {
-                                tips::menu(ui, "Open recent", plain::OPEN_RECENT, |ui| recent_menu(ui, ed));
-                            });
-                            if tips::button_km(ui, &ed.keymap, "Import mesh as piece…", Cmd::Import).clicked() {
-                                action = Some(UiAction::Import);
-                            }
-                            ui.separator();
-                            if tips::button_km(ui, &ed.keymap, "Save", Cmd::Save).clicked() {
-                                action = Some(UiAction::Save);
-                            }
-                            if tips::button_km(ui, &ed.keymap, "Save as…", Cmd::SaveAs).clicked() {
-                                action = Some(UiAction::SaveAs);
-                            }
-                            if tips::button_on(ui, ed.can_revert(), "Revert", Cmd::Revert).clicked() {
-                                ed.revert();
-                            }
-                            if tips::button_km(ui, &ed.keymap, "Close this project", Cmd::CloseTab).clicked() {
-                                ed.request_close_tab(ed.active_document);
-                            }
-                            if ed.send_back_available()
-                                && tips::button(ui, "Send back to OxyCharacter", Cmd::SendBack).clicked()
-                            {
-                                ed.send_back();
-                            }
-                            if let Some(app) = ed.bridge.as_ref().map(|b| b.app().to_owned()) {
-                                if ui.button(format!("Send back to {app}")).on_hover_text(plain::LINK_SEND).clicked() {
-                                    ed.send_back_link(false);
-                                }
-                                if ui
-                                    .button(format!("Send back to {app} and close"))
-                                    .on_hover_text(plain::LINK_SEND_CLOSE)
-                                    .clicked()
-                                {
-                                    ed.send_back_link(true);
-                                }
-                            }
-                            if tips::button_on_km(
-                                ui,
-                                &ed.keymap,
-                                ed.scene.pieces.iter().any(|p| p.visible),
-                                "Export visible…",
-                                Cmd::Export,
-                            )
-                            .clicked()
-                            {
-                                action = Some(UiAction::Export);
-                            }
-                            ui.menu_button(format!("Export type: .{}", ed.export_format.extension()), |ui| {
-                                for f in crate::editor::ExportFormat::ALL {
-                                    ui.radio_value(&mut ed.export_format, f, f.label());
-                                }
-                                if ed.export_format == crate::editor::ExportFormat::Threemf {
-                                    ui.separator();
-                                    ui.label(format!(
-                                        "3MF uses {} mm per unit (Preferences > Units / 3D print).",
-                                        ed.print_scale_mm_per_unit
-                                    ));
-                                }
-                            })
-                            .response
-                            .on_hover_text(
-                                "The file type Export proposes. A different extension typed in the dialog wins.",
-                            );
-                            ui.menu_button(format!("glTF compression: {}", ed.gltf_compression.key()), |ui| {
-                                gltf_compression_choice(ui, ed);
-                            })
-                            .response
-                            .on_hover_text("How .glb and .gltf exports are compressed. Also in Preferences > General.");
-                            if ui.button("Export screenshot…").clicked() {
-                                ed.open_screenshot_export();
-                            }
-                            ui.separator();
-                            if tips::button(ui, "Run Python script…", Cmd::RunScript).clicked() {
-                                ed.request_run_script = true;
-                            }
-                            ui.separator();
-                            if tips::button(ui, "Quit", Cmd::Quit).clicked() {
-                                ed.request(Pending::Quit);
-                            }
-                        });
-                        tips::menu(ui, "Edit", plain::EDIT, |ui| {
-                            if tips::button_on_km(ui, &ed.keymap, ed.can_undo(), "Undo", Cmd::Undo).clicked() {
-                                ed.undo();
-                            }
-                            if tips::button_on_km(ui, &ed.keymap, ed.can_redo(), "Redo", Cmd::Redo).clicked() {
-                                ed.redo();
-                            }
-                            ui.separator();
-                            if tips::button_on_km(
-                                ui,
-                                &ed.keymap,
-                                !ed.scene.pieces.is_empty(),
-                                "Copy piece",
-                                Cmd::CopyPiece,
-                            )
-                            .clicked()
-                            {
-                                ed.copy_pieces();
-                            }
-                            if tips::button_on_km(
-                                ui,
-                                &ed.keymap,
-                                !ed.piece_clipboard.is_empty(),
-                                "Paste piece",
-                                Cmd::PastePiece,
-                            )
-                            .clicked()
-                            {
-                                ed.paste_pieces();
-                            }
-                            let reopen = ed.can_reopen_last_stroke();
-                            let replay = ed.can_replay_last_stroke();
-                            tips::menu(ui, "Last stroke", plain::LAST_STROKE, |ui| {
-                                use crate::editor::LastStrokeAs as As;
-                                if tips::button_on_km(ui, &ed.keymap, replay, "Replay", Cmd::ReplayLastStroke).clicked()
-                                {
-                                    ed.replay_last_stroke();
-                                }
-                                if tips::button_on_km(ui, &ed.keymap, reopen, "Edit as curve", Cmd::LastStrokeAsCurve)
-                                    .clicked()
-                                {
-                                    ed.reopen_last_stroke(As::Curve);
-                                }
-                                if tips::button_on(ui, reopen, "Use as Curve Move curve", Cmd::LastStrokeAsCurveMove)
-                                    .clicked()
-                                {
-                                    ed.reopen_last_stroke(As::CurveMove);
-                                }
-                                if tips::button_on(ui, reopen, "Use as tube path", Cmd::LastStrokeAsTube).clicked() {
-                                    ed.reopen_last_stroke(As::Tube);
-                                }
-                            });
-                            if ed.undo_per_piece {
-                                // Ctrl+Z works on the active piece; the whole-scene undo stays reachable here.
-                                if ui
-                                    .add_enabled(ed.history.can_undo(), egui::Button::new("Undo in whole scene"))
-                                    .clicked()
-                                {
-                                    ed.undo_scene();
-                                }
-                                if ui
-                                    .add_enabled(ed.history.can_redo(), egui::Button::new("Redo in whole scene"))
-                                    .clicked()
-                                {
-                                    ed.redo_scene();
-                                }
-                            } else {
-                                if tips::button_on_km(
-                                    ui,
-                                    &ed.keymap,
-                                    ed.history.can_undo(),
-                                    "Undo on this piece",
-                                    Cmd::UndoPiece,
-                                )
-                                .clicked()
-                                {
-                                    ed.undo_piece();
-                                }
-                                if tips::button_on_km(
-                                    ui,
-                                    &ed.keymap,
-                                    ed.history.can_redo(),
-                                    "Redo on this piece",
-                                    Cmd::RedoPiece,
-                                )
-                                .clicked()
-                                {
-                                    ed.redo_piece();
-                                }
-                            }
-                            ui.separator();
-                            if tips::button_km(ui, &ed.keymap, "Command palette…", Cmd::Palette).clicked() {
-                                ed.palette =
-                                    Some(crate::palette::Palette::new(crate::palette::PaletteMode::Everything));
-                            }
-                            if tips::button_km(ui, &ed.keymap, "Find brush…", Cmd::FindBrush).clicked() {
-                                ed.palette = Some(crate::palette::Palette::new(crate::palette::PaletteMode::Brushes));
-                            }
-                            ui.separator();
-                            if tips::button_km(ui, &ed.keymap, "Preferences…", Cmd::Preferences).clicked() {
-                                ed.open_settings(crate::editor::SettingsTab::General);
-                            }
-                        });
-                        for (menu, tip) in [
-                            (DockMenu::Pieces, plain::PIECES),
-                            (DockMenu::Mesh, plain::MESH),
-                            (DockMenu::Tools, plain::TOOLS),
-                            (DockMenu::Groups, plain::GROUPS),
-                            (DockMenu::Mask, plain::MASK),
-                            (DockMenu::View, plain::VIEW),
-                        ] {
-                            tips::menu(ui, menu.label(), tip, |ui| {
-                                dock_header(ui, ed, menu);
-                                dock_menu_contents(ui, ed, menu, busy);
-                            });
-                        }
-                        tips::menu(ui, "Plugins", plain::PLUGINS_MENU, |ui| crate::wasm_plugins::plugins_menu(ui, ed));
-                        ui.menu_button("Custom", |ui| {
-                            for node in crate::menu_model::custom_menu(ed) {
-                                draw_menu_node(ui, ed, node, &mut action);
-                            }
-                        });
-                        tips::menu(ui, "Help", plain::HELP, |ui| help_menu(ui, ed));
+                        main_menus(ui, ed, &mut action, busy);
                         if own_bar {
                             // The project name over empty bar that moves the window,
                             // then the window buttons (RFC 0028).
@@ -939,18 +734,24 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
 
     apply_arrangement(ui.ctx(), ed);
     let atelier = ed.theme == ThemePreset::Atelier;
+    // Slim touch layout with the panels tucked away: nothing but the viewport.
+    let tucked = slim && !ed.show_panels;
     if atelier {
         atelier::header(ui, ed);
-    } else {
+    } else if !tucked && !(slim && ed.documents.len() <= 1) {
         tab_bar(ui, ed, &mut action);
     }
-    crate::custom_menus::toolbar(ui, ed, &mut action);
+    if !tucked {
+        crate::custom_menus::toolbar(ui, ed, &mut action);
+    }
     if atelier {
         atelier::tools(ui, ed, busy);
-    } else {
-        toolbar(ui, ed);
+    } else if !tucked {
+        toolbar(ui, ed, &mut action, busy);
     }
-    status_bar(ui, ed);
+    if !slim {
+        status_bar(ui, ed);
+    }
 
     if ed.show_panels {
         brush_docks::rows(ui, ed);
@@ -1162,6 +963,10 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
         if ed.show_panels {
             orientation_gizmo(ui.ctx(), ed, canvas);
         }
+        if slim {
+            tuck_button(ui.ctx(), ed, canvas);
+            status_toast(ui.ctx(), ed, canvas);
+        }
         if ed.quick_bar != QuickBar::Toolbar && ed.layout != UiLayout::Workstation {
             floating_quick_bar(ui.ctx(), ed, canvas);
         }
@@ -1224,6 +1029,260 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
         action = Some(UiAction::LoadRenderTexture(request));
     }
     (action, canvas)
+}
+
+/// The main menus (File, Edit, Pieces … Help), laid out by the caller: in the
+/// menu bar, or in one ☰ button in the slim touch layout.
+fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bool) {
+    tips::menu(ui, "File", plain::FILE, |ui| {
+        tips::menu(ui, "New", plain::NEW, |ui| {
+            for (label, which, cmd) in [
+                ("Sphere", "sphere", Cmd::NewSphere),
+                ("Cube", "cube", Cmd::NewCube),
+                ("Plane", "plane", Cmd::NewPlane),
+                ("Human (female)", "human_female", Cmd::NewHumanFemale),
+                ("Human (male)", "human_male", Cmd::NewHumanMale),
+                ("Empty scene", "empty", Cmd::NewEmpty),
+            ] {
+                if tips::button(ui, label, cmd).clicked() {
+                    ed.request(Pending::New(which));
+                }
+            }
+        });
+        if tips::button_km(ui, &ed.keymap, "New project", Cmd::NewTab).clicked() {
+            ed.add_tab("sphere");
+        }
+        if tips::button_km(ui, &ed.keymap, "Open…", Cmd::Open).clicked() {
+            *action = Some(UiAction::Open);
+        }
+        ui.add_enabled_ui(!ed.recent_files.is_empty(), |ui| {
+            tips::menu(ui, "Open recent", plain::OPEN_RECENT, |ui| recent_menu(ui, ed));
+        });
+        if tips::button_km(ui, &ed.keymap, "Import mesh as piece…", Cmd::Import).clicked() {
+            *action = Some(UiAction::Import);
+        }
+        ui.separator();
+        if tips::button_km(ui, &ed.keymap, "Save", Cmd::Save).clicked() {
+            *action = Some(UiAction::Save);
+        }
+        if tips::button_km(ui, &ed.keymap, "Save as…", Cmd::SaveAs).clicked() {
+            *action = Some(UiAction::SaveAs);
+        }
+        if tips::button_on(ui, ed.can_revert(), "Revert", Cmd::Revert).clicked() {
+            ed.revert();
+        }
+        if tips::button_km(ui, &ed.keymap, "Close this project", Cmd::CloseTab).clicked() {
+            ed.request_close_tab(ed.active_document);
+        }
+        if ed.send_back_available() && tips::button(ui, "Send back to OxyCharacter", Cmd::SendBack).clicked() {
+            ed.send_back();
+        }
+        if let Some(app) = ed.bridge.as_ref().map(|b| b.app().to_owned()) {
+            if ui.button(format!("Send back to {app}")).on_hover_text(plain::LINK_SEND).clicked() {
+                ed.send_back_link(false);
+            }
+            if ui.button(format!("Send back to {app} and close")).on_hover_text(plain::LINK_SEND_CLOSE).clicked() {
+                ed.send_back_link(true);
+            }
+        }
+        if tips::button_on_km(ui, &ed.keymap, ed.scene.pieces.iter().any(|p| p.visible), "Export visible…", Cmd::Export)
+            .clicked()
+        {
+            *action = Some(UiAction::Export);
+        }
+        ui.menu_button(format!("Export type: .{}", ed.export_format.extension()), |ui| {
+            for f in crate::editor::ExportFormat::ALL {
+                ui.radio_value(&mut ed.export_format, f, f.label());
+            }
+            if ed.export_format == crate::editor::ExportFormat::Threemf {
+                ui.separator();
+                ui.label(format!(
+                    "3MF uses {} mm per unit (Preferences > Units / 3D print).",
+                    ed.print_scale_mm_per_unit
+                ));
+            }
+        })
+        .response
+        .on_hover_text("The file type Export proposes. A different extension typed in the dialog wins.");
+        ui.menu_button(format!("glTF compression: {}", ed.gltf_compression.key()), |ui| {
+            gltf_compression_choice(ui, ed);
+        })
+        .response
+        .on_hover_text("How .glb and .gltf exports are compressed. Also in Preferences > General.");
+        if ui.button("Export screenshot…").clicked() {
+            ed.open_screenshot_export();
+        }
+        ui.separator();
+        if tips::button(ui, "Run Python script…", Cmd::RunScript).clicked() {
+            ed.request_run_script = true;
+        }
+        ui.separator();
+        if tips::button(ui, "Quit", Cmd::Quit).clicked() {
+            ed.request(Pending::Quit);
+        }
+    });
+    tips::menu(ui, "Edit", plain::EDIT, |ui| {
+        if tips::button_on_km(ui, &ed.keymap, ed.can_undo(), "Undo", Cmd::Undo).clicked() {
+            ed.undo();
+        }
+        if tips::button_on_km(ui, &ed.keymap, ed.can_redo(), "Redo", Cmd::Redo).clicked() {
+            ed.redo();
+        }
+        ui.separator();
+        if tips::button_on_km(ui, &ed.keymap, !ed.scene.pieces.is_empty(), "Copy piece", Cmd::CopyPiece).clicked() {
+            ed.copy_pieces();
+        }
+        if tips::button_on_km(ui, &ed.keymap, !ed.piece_clipboard.is_empty(), "Paste piece", Cmd::PastePiece).clicked()
+        {
+            ed.paste_pieces();
+        }
+        let reopen = ed.can_reopen_last_stroke();
+        let replay = ed.can_replay_last_stroke();
+        tips::menu(ui, "Last stroke", plain::LAST_STROKE, |ui| {
+            use crate::editor::LastStrokeAs as As;
+            if tips::button_on_km(ui, &ed.keymap, replay, "Replay", Cmd::ReplayLastStroke).clicked() {
+                ed.replay_last_stroke();
+            }
+            if tips::button_on_km(ui, &ed.keymap, reopen, "Edit as curve", Cmd::LastStrokeAsCurve).clicked() {
+                ed.reopen_last_stroke(As::Curve);
+            }
+            if tips::button_on(ui, reopen, "Use as Curve Move curve", Cmd::LastStrokeAsCurveMove).clicked() {
+                ed.reopen_last_stroke(As::CurveMove);
+            }
+            if tips::button_on(ui, reopen, "Use as tube path", Cmd::LastStrokeAsTube).clicked() {
+                ed.reopen_last_stroke(As::Tube);
+            }
+        });
+        if ed.undo_per_piece {
+            // Ctrl+Z works on the active piece; the whole-scene undo stays reachable here.
+            if ui.add_enabled(ed.history.can_undo(), egui::Button::new("Undo in whole scene")).clicked() {
+                ed.undo_scene();
+            }
+            if ui.add_enabled(ed.history.can_redo(), egui::Button::new("Redo in whole scene")).clicked() {
+                ed.redo_scene();
+            }
+        } else {
+            if tips::button_on_km(ui, &ed.keymap, ed.history.can_undo(), "Undo on this piece", Cmd::UndoPiece).clicked()
+            {
+                ed.undo_piece();
+            }
+            if tips::button_on_km(ui, &ed.keymap, ed.history.can_redo(), "Redo on this piece", Cmd::RedoPiece).clicked()
+            {
+                ed.redo_piece();
+            }
+        }
+        ui.separator();
+        if tips::button_km(ui, &ed.keymap, "Command palette…", Cmd::Palette).clicked() {
+            ed.palette = Some(crate::palette::Palette::new(crate::palette::PaletteMode::Everything));
+        }
+        if tips::button_km(ui, &ed.keymap, "Find brush…", Cmd::FindBrush).clicked() {
+            ed.palette = Some(crate::palette::Palette::new(crate::palette::PaletteMode::Brushes));
+        }
+        ui.separator();
+        if tips::button_km(ui, &ed.keymap, "Preferences…", Cmd::Preferences).clicked() {
+            ed.open_settings(crate::editor::SettingsTab::General);
+        }
+    });
+    for (menu, tip) in [
+        (DockMenu::Pieces, plain::PIECES),
+        (DockMenu::Mesh, plain::MESH),
+        (DockMenu::Tools, plain::TOOLS),
+        (DockMenu::Groups, plain::GROUPS),
+        (DockMenu::Mask, plain::MASK),
+        (DockMenu::View, plain::VIEW),
+    ] {
+        tips::menu(ui, menu.label(), tip, |ui| {
+            dock_header(ui, ed, menu);
+            dock_menu_contents(ui, ed, menu, busy);
+        });
+    }
+    tips::menu(ui, "Plugins", plain::PLUGINS_MENU, |ui| crate::wasm_plugins::plugins_menu(ui, ed));
+    ui.menu_button("Custom", |ui| {
+        for node in crate::menu_model::custom_menu(ed) {
+            draw_menu_node(ui, ed, node, action);
+        }
+    });
+    tips::menu(ui, "Help", plain::HELP, |ui| help_menu(ui, ed));
+}
+
+/// The slim touch layout is on: the Touch layout with "Slim touch layout" checked.
+pub(crate) fn slim_touch(ed: &Editor) -> bool {
+    ed.layout == UiLayout::Touch && ed.slim_touch
+}
+
+/// The slim layout's button in the viewport's top-left corner: tucks every
+/// panel and bar away for a full-screen viewport, and brings them back.
+fn tuck_button(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
+    // Bottom-left: clear of the brush bar along the top and the axis gizmo.
+    let pos = egui::pos2(canvas.min.x + 12.0, canvas.max.y - 56.0);
+    egui::Area::new(egui::Id::unique("slim_tuck")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+        let size = egui::vec2(44.0, 44.0);
+        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+        let visuals = ui.visuals();
+        let fill = if response.hovered() { visuals.widgets.hovered.weak_bg_fill } else { visuals.window_fill };
+        let painter = ui.painter();
+        painter.rect(
+            rect,
+            egui::CornerRadius::same(12),
+            fill.gamma_multiply(0.92),
+            visuals.window_stroke,
+            egui::StrokeKind::Inside,
+        );
+        // Four corner brackets pointing out (panels shown: tuck them away) or in (bring them back).
+        let accent = visuals.selection.bg_fill;
+        let stroke = egui::Stroke::new(2.2, if ed.show_panels { visuals.text_color() } else { accent });
+        let c = rect.center();
+        let (r, l) = (11.0, 6.0);
+        // Shown: the expand mark (corners out, legs in). Tucked: the restore mark.
+        for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let (corner, leg) = if ed.show_panels { (r, -l) } else { (r - l, l) };
+            let corner = c + egui::vec2(sx * corner, sy * corner);
+            painter.line_segment([corner, corner + egui::vec2(sx * leg, 0.0)], stroke);
+            painter.line_segment([corner, corner + egui::vec2(0.0, sy * leg)], stroke);
+        }
+        let response = response.on_hover_text(if ed.show_panels {
+            "Tuck the panels away (full-screen viewport)"
+        } else {
+            "Bring the panels back"
+        });
+        if response.clicked() {
+            ed.show_panels = !ed.show_panels;
+        }
+    });
+}
+
+/// In the slim layout, which has no status bar: a new status message shows
+/// for a few seconds over the bottom of the viewport, then fades.
+fn status_toast(ctx: &egui::Context, ed: &Editor, canvas: egui::Rect) {
+    const SHOW: f64 = 2.6;
+    const FADE: f64 = 0.6;
+    let id = egui::Id::unique("slim_status_toast");
+    let now = ctx.input(|i| i.time);
+    let (last, since) = ctx.data(|d| d.get_temp::<(String, f64)>(id)).unwrap_or_default();
+    let since = if last != ed.status {
+        ctx.data_mut(|d| d.insert_temp(id, (ed.status.clone(), now)));
+        now
+    } else {
+        since
+    };
+    let age = now - since;
+    if ed.status.is_empty() || age > SHOW + FADE {
+        return;
+    }
+    let alpha = if age < SHOW { 1.0 } else { (1.0 - (age - SHOW) / FADE) as f32 };
+    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+    egui::Area::new(id)
+        .order(egui::Order::Foreground)
+        .interactable(false)
+        .pivot(egui::Align2::CENTER_BOTTOM)
+        .fixed_pos(egui::pos2(canvas.center().x, canvas.max.y - 18.0))
+        .show(ctx, |ui| {
+            ui.set_opacity(alpha);
+            egui::Frame::popup(ui.style()).corner_radius(egui::CornerRadius::same(14)).show(ui, |ui| {
+                ui.set_max_width((canvas.width() - 40.0).max(120.0));
+                ui.label(&ed.status);
+            });
+        });
 }
 
 pub(crate) fn draw_menu_node(
@@ -1825,14 +1884,14 @@ fn settings_general_tab(ui: &mut Ui, ed: &mut Editor) {
             ui,
             &mut ed.system_title_bar,
             "Use system title bar",
-            "On: the window uses your system's title bar, with the menus in a row under it. Off: the menus, the project name and the window buttons share one bar at the top. Takes effect the next time OxyBrush starts.",
+            "On: the window uses your system's title bar, with the menus in a row under it. Off: the menus, the project name and the window buttons share one bar at the top. Takes effect the next time Meadow Sculpt starts.",
         );
     }
     tips::check_plain(
         ui,
         &mut ed.remember_brushes,
         "Remember brush settings between sessions",
-        "On: the brush you were using, with its size, falloff, stroke and alpha, and every brush's strength (and, with Settings per brush, every brush's settings), come back the next time OxyBrush starts. Off: every session starts with the default brushes. Saved brush presets are kept either way.",
+        "On: the brush you were using, with its size, falloff, stroke and alpha, and every brush's strength (and, with Settings per brush, every brush's settings), come back the next time Meadow Sculpt starts. Off: every session starts with the default brushes. Saved brush presets are kept either way.",
     );
     tips::check_plain(
         ui,
@@ -2062,7 +2121,7 @@ fn settings_interface_tab(ui: &mut Ui, ed: &mut Editor) {
 fn settings_plugins_tab(ui: &mut Ui, ed: &mut Editor) {
     let mut remove = None;
     ui.heading("Plugins");
-    ui.label(RichText::new("Extend OxyBrush with custom Python scripts and add-ons.").weak().small());
+    ui.label(RichText::new("Extend Meadow Sculpt with custom Python scripts and add-ons.").weak().small());
     ui.add_space(6.0);
 
     if let Some(dir) = crate::plugins::plugins_dir() {
@@ -2220,7 +2279,7 @@ fn settings_agent_tab(ui: &mut Ui, ed: &mut Editor) {
 
 fn settings_updates_tab(ui: &mut Ui, ed: &mut Editor) {
     ui.heading("Updates");
-    ui.label(RichText::new(format!("Installed version: OxyBrush {}", env!("CARGO_PKG_VERSION"))).weak().small());
+    ui.label(RichText::new(format!("Installed version: Meadow Sculpt {}", env!("CARGO_PKG_VERSION"))).weak().small());
     ui.add_space(6.0);
 
     update_menu(ui, ed);
@@ -2238,10 +2297,18 @@ struct Look {
     background: (oxy_render::BackgroundStyle, [f64; 3], [f64; 3]),
 }
 
-const LOOKS: [Look; 5] = [
+const LOOKS: [Look; 6] = [
     Look {
-        name: "Meadow",
-        note: "DART Meadow: deep navy glass panels, a gold accent, rounded corners and a navy viewport. Meadow Sculpt's default look.",
+        name: "Dark Meadow",
+        note: "Aerospace graphite and black panels, crisp bar sliders, the Meadow gold accent and a graphite viewport. Meadow Sculpt's default look.",
+        theme: ThemePreset::DarkMeadow,
+        accent: AccentPreset::Amber,
+        corners: CornerStyle::Rounded,
+        background: (oxy_render::BackgroundStyle::Gradient, [0.006, 0.007, 0.009], [0.040, 0.043, 0.050]),
+    },
+    Look {
+        name: "Meadow Navy",
+        note: "DART Meadow's navy: deep navy glass panels, a gold accent, rounded corners and a navy viewport.",
         theme: ThemePreset::Midnight,
         accent: AccentPreset::Amber,
         corners: CornerStyle::Rounded,
@@ -2667,6 +2734,12 @@ fn theme_tab_layout_scale(ui: &mut Ui, ed: &mut Editor) {
         &mut ed.narrow_shelf,
         "Narrow brush shelf (one column)",
         "A side shelf as one narrow column, leaving more room for the model: the current brush, alpha and material stacked on top, then one brush per row with its name underneath (or icons only, with names off). Not used when the shelf is at the bottom.",
+    );
+    tips::check_plain(
+        ui,
+        &mut ed.slim_touch,
+        "Slim touch layout",
+        "With the Touch layout: the menus fold into one ☰ button in the toolbar, the tab bar shows only with more than one project, status messages appear briefly over the model instead of in a bar, and a button in the viewport's corner tucks every panel away and brings them back.",
     );
     ui.add_space(8.0);
 
@@ -3240,10 +3313,32 @@ fn scene_status(ui: &mut Ui, ed: &mut Editor) {
 mod brush_docks;
 
 /// Quick-access bar under the menus: undo, brush size, symmetry, levels, view.
-fn toolbar(ui: &mut Ui, ed: &mut Editor) {
+fn toolbar(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bool) {
     egui::Panel::top("toolbar").show(ui, |ui| {
         ui.add_space(3.0);
         ui.horizontal(|ui| {
+            if slim_touch(ed) {
+                // Three painted bars (the interface font has no ☰).
+                let (rect, response) = ui.allocate_exact_size(egui::vec2(40.0, 34.0), egui::Sense::click());
+                let w = ui.style().interact(&response);
+                ui.painter().rect_filled(rect, egui::CornerRadius::same(8), w.weak_bg_fill);
+                let stroke = egui::Stroke::new(2.2, w.fg_stroke.color);
+                for dy in [-7.0, 0.0, 7.0] {
+                    let y = rect.center().y + dy;
+                    ui.painter()
+                        .line_segment([egui::pos2(rect.min.x + 11.0, y), egui::pos2(rect.max.x - 11.0, y)], stroke);
+                }
+                let response = response
+                    .on_hover_text("Menus: File, Edit, Pieces, Mesh, Tools, Groups, Mask, View, Plugins and Help");
+                egui::Popup::menu(&response)
+                    .id(egui::Id::unique("slim_main_menu"))
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .show(|ui| {
+                        ui.set_min_width(200.0);
+                        main_menus(ui, ed, action, busy);
+                    });
+                ui.separator();
+            }
             history_controls(ui, ed);
             ui.separator();
 
@@ -3870,7 +3965,9 @@ fn touch_modifier_buttons(ui: &mut Ui, ed: &mut Editor, w: f32) {
             (&mut t.ctrl, "Mask", mask.as_str()),
             (&mut t.alt, "Invert", invert.as_str()),
         ] {
-            let b = egui::Button::selectable(*on, RichText::new(label).strong()).min_size(egui::vec2(w, 44.0));
+            let b = egui::Button::selectable(*on, RichText::new(label).strong())
+                .wrap_mode(egui::TextWrapMode::Extend)
+                .min_size(egui::vec2(w, 44.0));
             if tips::hover(ui.add(b), tip).clicked() {
                 *on = !*on;
             }
@@ -9220,7 +9317,9 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
                 .as_ref()
                 .and_then(|p| p.file_name())
                 .map_or_else(|| "Untitled project".to_string(), |n| n.to_string_lossy().into_owned());
-            ui.label(format!("OxyBrush found unsaved work for \"{label}\" from when it last closed ({ago} min ago)."));
+            ui.label(format!(
+                "Meadow Sculpt found unsaved work for \"{label}\" from when it last closed ({ago} min ago)."
+            ));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if tips::hover(ui.button("Recover"), plain::RECOVER).clicked() {
@@ -9239,7 +9338,7 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
         egui::Modal::new(egui::Id::unique("recover_multi")).show(&ctx, |ui| {
             ui.set_max_width(480.0);
             ui.heading("Recover unsaved projects?");
-            ui.label(format!("OxyBrush found {} unsaved projects from when it last closed:", items.len()));
+            ui.label(format!("Meadow Sculpt found {} unsaved projects from when it last closed:", items.len()));
             ui.add_space(6.0);
             let mut recover_one = None;
             let mut discard_one = None;
@@ -9447,7 +9546,7 @@ fn updates_window(ctx: &egui::Context, ed: &mut Editor) {
 fn welcome(ctx: &egui::Context, ed: &mut Editor, action: &mut Option<UiAction>) {
     let mut open = true;
     let mut close = false;
-    egui::Window::new("Welcome to OxyBrush")
+    egui::Window::new("Welcome to Meadow Sculpt")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

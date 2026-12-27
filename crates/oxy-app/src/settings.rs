@@ -589,6 +589,11 @@ pub struct Settings {
     /// A side shelf as one narrow column: the current brush, alpha and
     /// material stacked, then one brush per row with its name underneath.
     pub narrow_shelf: bool,
+    /// The slim touch layout (with the Touch layout): menus in one ☰ button, no tab or status bar.
+    pub slim_touch: bool,
+    /// True when the settings file named `slim_touch`; an older file gets the slim
+    /// layout's narrow shelf and closed settings panel once. Not saved.
+    pub slim_touch_known: bool,
     /// The settings panel (inspector) is shown; Shift+Tab or the view
     /// strip's button hides it on its own (#260).
     pub settings_panel: bool,
@@ -784,10 +789,14 @@ pub enum ThemePreset {
     Sculptor,
     /// Optional workspace bar and contextual tools.
     Atelier,
+    /// Meadow Sculpt's default: aerospace graphite and black panels, crisp
+    /// bar sliders and the Meadow gold accent kept for what is active.
+    DarkMeadow,
 }
 
 impl ThemePreset {
-    pub const ALL: [ThemePreset; 11] = [
+    pub const ALL: [ThemePreset; 12] = [
+        ThemePreset::DarkMeadow,
         ThemePreset::Sculptor,
         ThemePreset::Studio,
         ThemePreset::Graphite,
@@ -803,6 +812,7 @@ impl ThemePreset {
 
     pub fn label(self) -> &'static str {
         match self {
+            ThemePreset::DarkMeadow => "Dark Meadow (Aerospace Graphite)",
             ThemePreset::Sculptor => "Sculptor (Clay & Charcoal)",
             ThemePreset::Atelier => "Atelier (Workspace tabs)",
             ThemePreset::Graphite => "Graphite (Neutral Dark)",
@@ -819,6 +829,7 @@ impl ThemePreset {
 
     pub fn key(self) -> &'static str {
         match self {
+            ThemePreset::DarkMeadow => "dark_meadow",
             ThemePreset::Sculptor => "sculptor",
             ThemePreset::Atelier => "atelier",
             ThemePreset::Graphite => "graphite",
@@ -860,7 +871,7 @@ impl ControlStyle {
     /// The controls theme `t` comes with.
     pub fn of(t: ThemePreset) -> Self {
         match t {
-            ThemePreset::Studio => ControlStyle::StudioBars,
+            ThemePreset::Studio | ThemePreset::DarkMeadow => ControlStyle::StudioBars,
             ThemePreset::Sculptor => ControlStyle::SculptorClay,
             _ => ControlStyle::Standard,
         }
@@ -900,7 +911,7 @@ impl ShadowStyle {
     /// The shadows theme `t` comes with.
     pub fn of(t: ThemePreset) -> Self {
         match t {
-            ThemePreset::Studio => ShadowStyle::Studio,
+            ThemePreset::Studio | ThemePreset::DarkMeadow => ShadowStyle::Studio,
             ThemePreset::Midnight => ShadowStyle::Midnight,
             _ => ShadowStyle::Standard,
         }
@@ -1272,11 +1283,11 @@ impl Default for Settings {
             split_ratio: 0.5,
             custom_matcap: String::new(),
             background_style: oxy_render::BackgroundStyle::Gradient,
-            background: [0.012, 0.024, 0.062],
-            background_center: [0.003, 0.005, 0.014],
+            background: [0.006, 0.007, 0.009],
+            background_center: [0.040, 0.043, 0.050],
             focal_mm: oxy_render::default_focal_mm(),
             recent_files: Vec::new(),
-            theme: ThemePreset::Midnight,
+            theme: ThemePreset::DarkMeadow,
             atelier_workspace: Workspace::default(),
             atelier_shelf: true,
             theme_mix: ThemeMix::default(),
@@ -1322,6 +1333,8 @@ impl Default for Settings {
             window: None,
             show_brush_names: true,
             narrow_shelf: false,
+            slim_touch: true,
+            slim_touch_known: true,
             settings_panel: true,
             inspector_width: 0.0,
             recipe_box: false,
@@ -1539,6 +1552,7 @@ impl Settings {
             + &self.window.map_or(String::new(), WindowGeometry::to_line)
             + &format!("brush_names = {}\n", self.show_brush_names)
             + &format!("narrow_shelf = {}\n", self.narrow_shelf)
+            + &format!("slim_touch = {}\n", self.slim_touch)
             + &format!(
                 "settings_panel = {}\ncustom_menus = {}\ncustom_toolbar = {}\nbrush_docks = {}\nworkspace_profiles = {}\n",
                 self.settings_panel,
@@ -1627,7 +1641,8 @@ impl Settings {
 
     /// Parse; anything missing, unknown or invalid keeps its default.
     pub fn from_text(text: &str) -> Settings {
-        let mut s = Settings::default();
+        // `slim_touch_known` is set again below if the file names `slim_touch`.
+        let mut s = Settings { slim_touch_known: false, ..Settings::default() };
         for line in text.lines() {
             let line = line.trim();
             if line.starts_with('#') {
@@ -1974,6 +1989,10 @@ impl Settings {
                 "window" => s.window = WindowGeometry::parse(v).or(s.window),
                 "brush_names" => s.show_brush_names = v.parse().unwrap_or(s.show_brush_names),
                 "narrow_shelf" => s.narrow_shelf = v.parse().unwrap_or(s.narrow_shelf),
+                "slim_touch" => {
+                    s.slim_touch = v.parse().unwrap_or(s.slim_touch);
+                    s.slim_touch_known = true;
+                }
                 "settings_panel" => s.settings_panel = v.parse().unwrap_or(s.settings_panel),
                 "dock_left" | "dock_right" => {
                     let side = if k == "dock_left" { PanelSide::Left } else { PanelSide::Right };
@@ -2085,7 +2104,7 @@ mod tests {
 
     #[test]
     fn studio_theme_is_saved_and_graphite_stays_the_default() {
-        assert_eq!(Settings::default().theme, ThemePreset::Midnight);
+        assert_eq!(Settings::default().theme, ThemePreset::DarkMeadow);
         let s = Settings { theme: ThemePreset::Studio, ..Settings::default() };
         assert!(s.to_text().contains("theme = studio"));
         assert_eq!(Settings::from_text(&s.to_text()).theme, ThemePreset::Studio);
@@ -2351,6 +2370,8 @@ mod tests {
             window: Some(WindowGeometry { width: 1200.5, height: 800.0, position: Some((-1920, 40)), maximized: true }),
             show_brush_names: false,
             narrow_shelf: true,
+            slim_touch: false,
+            slim_touch_known: true,
             settings_panel: false,
             inspector_width: 312.0,
             recipe_box: false,
@@ -2386,7 +2407,8 @@ mod tests {
         assert_eq!(p.layout, UiLayout::Standard);
         assert_eq!(p.ui_scale, 1.0);
         assert!(p.high_contrast);
-        assert_eq!(Settings::from_text(""), Settings::default());
+        // An empty file differs only in not naming `slim_touch` (an older file).
+        assert_eq!(Settings::from_text(""), Settings { slim_touch_known: false, ..Settings::default() });
         // A bad color or style keeps the default backdrop (the one screenshots use).
         let bad = Settings::from_text(
             "background_style = stripes\nbackground = 2, 0, 0\nbackground_center = no\nbackground = 0.5, 0.5\n",

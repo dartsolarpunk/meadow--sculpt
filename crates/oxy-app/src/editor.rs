@@ -1572,6 +1572,9 @@ pub struct Editor {
     pub show_brush_names: bool,
     /// A side brush shelf as one narrow column (Preferences > Interface).
     pub narrow_shelf: bool,
+    /// The slim touch layout: menus in one ☰ button, no tab or status bar, a button that tucks
+    /// every panel away (Preferences > Interface; used with the Touch layout).
+    pub slim_touch: bool,
     /// When dragging empty panel space scrolls it (Preferences > Pen & tablet).
     pub panel_drag_scroll: crate::settings::PanelDragScroll,
     pub decimate_percent: f32,
@@ -2016,6 +2019,7 @@ impl Default for Editor {
             window_geometry: None,
             show_brush_names: true,
             narrow_shelf: false,
+            slim_touch: true,
             panel_drag_scroll: crate::settings::PanelDragScroll::Pen,
             decimate_percent: 25.0,
             project_detail_color: false,
@@ -2107,7 +2111,7 @@ impl Default for Editor {
             drag: Drag::None,
             vertex_paint_image: None,
             load_vertex_paint_image: false,
-            status: "Welcome to OxyBrush. Drag on the model to sculpt, drag on empty space to orbit. Press F1 for shortcuts.".into(),
+            status: "Welcome to Meadow Sculpt. Drag on the model to sculpt, drag on empty space to orbit. Press F1 for shortcuts.".into(),
             toast: None,
             autosaver: autosave::Autosaver::new(None, Duration::from_secs(120)),
             recoverable: Vec::new(),
@@ -2300,7 +2304,7 @@ impl Editor {
             .as_ref()
             .and_then(|p| p.file_name())
             .map_or("Untitled".into(), |n| n.to_string_lossy().into_owned());
-        format!("{}{name} — OxyBrush", if self.is_modified() { "• " } else { "" })
+        format!("{}{name} — Meadow Sculpt", if self.is_modified() { "• " } else { "" })
     }
 
     pub fn strength(&self, k: BrushKind) -> f32 {
@@ -2647,6 +2651,8 @@ impl Editor {
             window: self.window_geometry,
             show_brush_names: self.show_brush_names,
             narrow_shelf: self.narrow_shelf,
+            slim_touch: self.slim_touch,
+            slim_touch_known: true,
             recipe_box: self.show_parts_bin,
             settings_panel: self.show_inspector,
             inspector_width: self.inspector_width,
@@ -2995,6 +3001,7 @@ impl Editor {
         self.window_geometry = s.window;
         self.show_brush_names = s.show_brush_names;
         self.narrow_shelf = s.narrow_shelf;
+        self.slim_touch = s.slim_touch;
         self.show_parts_bin = s.recipe_box;
         self.show_inspector = s.settings_panel;
         self.inspector_width = s.inspector_width;
@@ -4586,6 +4593,17 @@ impl Editor {
             Some(p) => doc.camera.orbit_about(p, |c| turn(c, snap, snapping)),
             None => turn(&mut doc.camera, snap, snapping),
         }
+    }
+
+    /// Slide the view sideways and up/down (truck and pedestal) by a pointer
+    /// movement of `delta` physical pixels, as a two-finger drag does on a
+    /// touch screen.
+    pub fn pan_by(&mut self, delta: Vec2) {
+        if self.viewing_shot().is_some() {
+            return;
+        }
+        let size = self.canvas_size();
+        self.camera.pan(delta, size.y);
     }
 
     /// Returns true if anything changed that needs a redraw.
@@ -21542,7 +21560,7 @@ mod tests {
         use crate::settings::{Settings, ThemePreset, Workspace};
         let mut ed = Editor::default();
         let original = crate::custom_layout::export(&ed);
-        assert_eq!(Settings::from_text("").theme, ThemePreset::Midnight, "Meadow's navy look by default");
+        assert_eq!(Settings::from_text("").theme, ThemePreset::DarkMeadow, "Dark Meadow by default");
         ed.theme = ThemePreset::Atelier;
         ed.atelier_workspace = Workspace::Presentation;
         ed.atelier_shelf = false;
@@ -21554,7 +21572,7 @@ mod tests {
         assert!(!reopened.atelier_shelf);
         assert_eq!(crate::custom_layout::export(&reopened), original);
         reopened.reset_theme();
-        assert_eq!(reopened.theme, ThemePreset::Midnight);
+        assert_eq!(reopened.theme, ThemePreset::DarkMeadow);
         assert_eq!(reopened.atelier_workspace, Workspace::Sculpt);
         assert!(reopened.atelier_shelf);
     }

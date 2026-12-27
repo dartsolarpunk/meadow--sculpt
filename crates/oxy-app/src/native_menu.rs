@@ -193,11 +193,11 @@ impl NativeMenu {
             &PredefinedMenuItem::separator(),
             &PredefinedMenuItem::services(None),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::hide(Some("Hide OxyBrush")),
+            &PredefinedMenuItem::hide(Some("Hide Meadow Sculpt")),
             &PredefinedMenuItem::hide_others(None),
             &PredefinedMenuItem::show_all(None),
             &PredefinedMenuItem::separator(),
-            &MenuItem::with_id(QUIT, "Quit OxyBrush", true, quit),
+            &MenuItem::with_id(QUIT, "Quit Meadow Sculpt", true, quit),
         ]);
         app
     }
