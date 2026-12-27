@@ -350,6 +350,7 @@ fn save(pieces: &[Piece], out: &Path, input: &Path, opts: oxy_io::ExportOptions)
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         format::save(&scene, out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -396,6 +397,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         format::save(&scene, &dir.join("in.oxb")).unwrap();

@@ -34,6 +34,7 @@ enum Change {
     References(Vec<oxy_doc::ReferenceImage>),
     LiveBoolean(Option<oxy_doc::live_boolean::Setup<u64>>),
     Cameras(oxy_doc::cameras::ShotCameras),
+    Physics(Option<Box<oxy_doc::physics::Physics<u64>>>),
     /// Points edited in place. `topology` is the mesh's topology version
     /// when they were recorded: the snapshots only fit that mesh.
     Chunks {
@@ -139,6 +140,10 @@ pub enum Step {
     Cameras {
         previous: oxy_doc::cameras::ShotCameras,
     },
+    /// The scene physics (environment, frame range, roles) before the change.
+    Physics {
+        previous: Option<oxy_doc::physics::Physics<u64>>,
+    },
     /// The previous project reference list. Pixel buffers are shared.
     References {
         previous: Vec<oxy_doc::ReferenceImage>,
@@ -227,6 +232,7 @@ impl From<Step> for Change {
             Step::References { previous } => Change::References(previous),
             Step::LiveBoolean { previous } => Change::LiveBoolean(previous),
             Step::Cameras { previous } => Change::Cameras(previous),
+            Step::Physics { previous } => Change::Physics(previous.map(Box::new)),
             Step::Topology { piece, previous, previous_multires } => {
                 Change::Topology { piece, mesh: Box::new(previous), multires: previous_multires.map(Box::new) }
             }
@@ -328,6 +334,7 @@ impl Change {
             | Change::Reorder { .. }
             | Change::References(_)
             | Change::Cameras(_)
+            | Change::Physics(_)
             | Change::LiveBoolean(_) => None,
             Change::Compound(c) => {
                 let first = c.first()?.single_piece()?;
@@ -360,7 +367,7 @@ impl Change {
             Change::MatcapColor { piece, .. } => *piece == Some(id),
             Change::Piece { piece, .. } => piece.as_ref().is_some_and(|p| p.id == id),
             Change::Reorder { .. } => true,
-            Change::References(_) | Change::Cameras(_) | Change::LiveBoolean(_) => false,
+            Change::References(_) | Change::Cameras(_) | Change::Physics(_) | Change::LiveBoolean(_) => false,
             Change::Compound(c) => c.iter().any(|x| x.touches(id)),
         }
     }
@@ -421,6 +428,7 @@ impl Change {
             Change::References(refs) => refs.iter().map(|r| r.pixels.len() + 128).sum::<usize>() + 32,
             Change::LiveBoolean(setup) => setup.as_ref().map_or(0, |s| std::mem::size_of_val(s.tools.as_slice())),
             Change::Cameras(cameras) => cameras.shots.iter().map(|shot| shot.name.capacity() + 128).sum(),
+            Change::Physics(physics) => 160 + physics.as_ref().map_or(0, |p| p.roles.len() * 48),
             Change::Compound(c) => c.iter().map(Change::bytes).sum(),
         }
     }
@@ -435,6 +443,11 @@ impl Change {
             }
             Change::Cameras(previous) => {
                 std::mem::swap(previous, &mut scene.cameras);
+                None
+            }
+            Change::Physics(previous) => {
+                let current = scene.physics.take().map(Box::new);
+                scene.physics = std::mem::replace(previous, current).map(|p| *p);
                 None
             }
             Change::References(previous) => {
@@ -1146,6 +1159,22 @@ mod tests {
 
     fn scene() -> Scene {
         Scene::new(Piece::new("Sphere", primitives::icosphere(5, 1.0)))
+    }
+
+    #[test]
+    fn physics_settings_undo_and_redo() {
+        let mut s = scene();
+        let mut h = History::default();
+        let id = s.active().id;
+        let previous = s.physics.clone();
+        let mut physics = oxy_doc::physics::Physics::<u64>::default();
+        physics.set_role(id, oxy_doc::physics::Role::None);
+        s.physics = Some(physics.clone());
+        h.record("Physics settings", Step::Physics { previous });
+        assert_eq!(h.undo(&mut s).as_deref(), Some("Physics settings"));
+        assert!(s.physics.is_none());
+        h.redo(&mut s);
+        assert_eq!(s.physics, Some(physics));
     }
 
     /// Move vertex 0 of piece `id` by `d`, as one recorded stroke.

@@ -610,6 +610,9 @@ pub fn encode(scene: &SceneData) -> Vec<u8> {
     if let Some(raw) = scene.live_boolean.as_ref().and_then(|setup| setup.encode(scene.pieces.len())) {
         sections.push((*b"LBOL", raw));
     }
+    if let Some(physics) = &scene.physics {
+        sections.push((*b"PHYS", physics.encode(scene.pieces.len())));
+    }
     if let Some(base) = &scene.vdm_base
         && scene.pieces.get(base.piece as usize).is_some_and(|piece| base.matches(&piece.mesh))
     {
@@ -1429,7 +1432,9 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         let viewport = &tag == b"VIEW";
         let viewport_appearance = &tag == b"VAPP";
         let matcap_colors = &tag == b"MCOL";
-        let optional = morph
+        let physics = &tag == b"PHYS";
+        let optional = physics
+            || morph
             || render_material
             || render_texture
             || vdm_base
@@ -1458,6 +1463,10 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
                 log::warn!("ignoring oversized or orphaned render texture");
                 continue;
             }
+        }
+        if physics && (raw_len > crate::physics::MAX_BYTES as u64 || scene.physics.is_some()) {
+            log::warn!("ignoring oversized or repeated scene physics");
+            continue;
         }
         if boolean && (raw_len > crate::live_boolean::MAX_BYTES as u64 || live_boolean.is_some()) {
             log::warn!("ignoring oversized or repeated Live Boolean setup");
@@ -2090,6 +2099,10 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
             b"VIEW" => match decode_viewport(&raw) {
                 Ok(Some(saved)) => scene.viewport = Some(saved),
                 _ => log::warn!("ignoring unsupported or damaged viewport"),
+            },
+            b"PHYS" => match crate::physics::Physics::decode(&raw, scene.pieces.len()) {
+                Some(saved) => scene.physics = Some(saved),
+                None => log::warn!("ignoring unsupported or damaged scene physics"),
             },
             b"CAMR" => match decode_cameras(&raw) {
                 Some(saved) => scene.cameras = saved,
@@ -4326,6 +4339,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         }
     }
@@ -4392,6 +4406,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         let bytes = encode(&data);
@@ -4445,6 +4460,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PLYC").count(), 1);
@@ -4483,6 +4499,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PLYC").count(), 0);
@@ -4558,6 +4575,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"STRK").count(), 1);
@@ -4634,6 +4652,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"CRSE").count(), 1);
@@ -4686,6 +4705,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PINS").count(), 1);
@@ -4711,6 +4731,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PINS").count(), 0);
@@ -4837,6 +4858,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBE").count(), 1);
@@ -4892,6 +4914,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBX").count(), 1);
@@ -4954,6 +4977,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBC").count(), 1);
@@ -4988,6 +5012,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert!(!bytes.windows(4).any(|w| w == b"TUBC"));
@@ -5037,6 +5062,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBP").count(), 1);
@@ -5106,6 +5132,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TPRC").count(), 1);
@@ -5134,6 +5161,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert!(!bytes.windows(4).any(|w| w == b"TPRC"));
@@ -5269,6 +5297,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5311,6 +5340,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         let mut reopened = decode(&bytes).unwrap().pieces.remove(0).into_piece();
@@ -5354,6 +5384,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5401,6 +5432,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5469,6 +5501,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         let points_at_theirs = |p: &Piece| {
@@ -5492,6 +5525,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         let bytes = encode(&saved);
@@ -5553,6 +5587,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"MATL").count(), 1);
@@ -5713,6 +5748,7 @@ mod tests {
             matcap_color: Default::default(),
             oxymorph: None,
             vdm_base: None,
+            physics: None,
             live_boolean: None,
         };
         let bytes = encode(&scene);

@@ -9,6 +9,7 @@ pub mod autosave;
 pub mod cameras;
 pub mod format;
 pub mod live_boolean;
+pub mod physics;
 pub mod vdm;
 pub mod viewport;
 
@@ -891,6 +892,8 @@ pub struct SceneData {
     pub viewport: Option<viewport::SavedViewport>,
     pub viewport_appearance: Option<viewport::SavedAppearance>,
     pub matcap_color: viewport::MatcapColor,
+    /// Scene physics for animation, with roles by piece index (the `PHYS` section).
+    pub physics: Option<physics::Physics<u32>>,
 }
 
 /// An unfinished OxyMorph mix, indexed by the saved pieces and their
@@ -965,6 +968,8 @@ pub struct Scene {
     pub cameras: cameras::ShotCameras,
     active: usize,
     pub live_boolean: Option<live_boolean::Setup<u64>>,
+    /// Scene physics for animation (environment, frame range, piece roles).
+    pub physics: Option<physics::Physics<u64>>,
     solo_visibility: Option<std::collections::HashMap<u64, bool>>,
 }
 
@@ -976,6 +981,7 @@ impl Scene {
             references: Vec::new(),
             cameras: Default::default(),
             live_boolean: None,
+            physics: None,
             solo_visibility: None,
             matcap_color: Default::default(),
         }
@@ -990,6 +996,7 @@ impl Scene {
             references: Vec::new(),
             cameras: Default::default(),
             live_boolean: None,
+            physics: None,
             solo_visibility: None,
             matcap_color: Default::default(),
         }
@@ -1182,6 +1189,10 @@ impl Scene {
             viewport: None,
             viewport_appearance: None,
             matcap_color: self.matcap_color,
+            physics: self
+                .physics
+                .as_ref()
+                .map(|physics| physics.map_pieces(|id| u32::try_from(self.index_of(id)?).ok())),
         }
     }
 
@@ -1193,6 +1204,7 @@ impl Scene {
                 cameras: data.cameras,
                 matcap_color: data.matcap_color,
                 live_boolean: data.live_boolean.map(|setup| setup.map_pieces(|_| None)),
+                physics: data.physics.map(|physics| physics.map_pieces(|_| None)),
                 ..Self::empty()
             });
         }
@@ -1206,6 +1218,7 @@ impl Scene {
         let mut pieces: Vec<Piece> = data.pieces.into_iter().map(PieceData::into_piece).collect();
         let live_boolean =
             data.live_boolean.map(|setup| setup.map_pieces(|index| pieces.get(index as usize).map(|p| p.id)));
+        let physics = data.physics.map(|physics| physics.map_pieces(|index| pieces.get(index as usize).map(|p| p.id)));
         // A mesh saved with the spheres it was made from (4.0.0-beta.23.3)
         // gets them back as an OxySpheres piece, at the end so the saved
         // places of the other pieces still hold.
@@ -1271,6 +1284,7 @@ impl Scene {
             references: Vec::new(),
             cameras: Default::default(),
             live_boolean: None,
+            physics: None,
             solo_visibility: None,
             matcap_color: Default::default(),
         };
@@ -1296,6 +1310,7 @@ impl Scene {
             references: data.references,
             cameras: data.cameras,
             live_boolean,
+            physics,
             solo_visibility: None,
             matcap_color: data.matcap_color,
         })
