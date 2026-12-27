@@ -3,7 +3,6 @@
 // Release builds on Windows are GUI apps: no console window.
 
 mod agent;
-mod dialogs;
 mod alpha_library;
 mod app;
 mod bridge;
@@ -15,6 +14,7 @@ mod custom_layout;
 mod custom_menus;
 mod decimate_ui;
 mod deform_ui;
+mod dialogs;
 mod document;
 mod editor;
 mod fur;
@@ -306,7 +306,12 @@ pub fn desktop_main() {
 }
 
 /// Builds the event loop from `builder` and runs the app (shared by desktop and Android).
-fn run(mut builder: winit::event_loop::EventLoopBuilder<()>, mut files: Vec<PathBuf>, auto: app::AutoRun, link_launch: bool) {
+fn run(
+    mut builder: winit::event_loop::EventLoopBuilder<()>,
+    mut files: Vec<PathBuf>,
+    auto: app::AutoRun,
+    link_launch: bool,
+) {
     let _ = link_launch;
     // Read the listener preference before taking the receiver lock or
     // forwarding an explicit --link launch. Reuse the settings in App.

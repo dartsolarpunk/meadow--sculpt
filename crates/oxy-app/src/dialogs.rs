@@ -23,7 +23,8 @@ mod android {
     /// Picks the folder projects and exports go to.
     pub fn set_android_dirs(internal: Option<PathBuf>, external: Option<PathBuf>) {
         let shared = PathBuf::from("/storage/emulated/0/Documents/Meadow Sculpt");
-        let candidates = [Some(shared), external.map(|p| p.join("Meadow Sculpt")), internal.map(|p| p.join("projects"))];
+        let candidates =
+            [Some(shared), external.map(|p| p.join("Meadow Sculpt")), internal.map(|p| p.join("projects"))];
         for dir in candidates.into_iter().flatten() {
             if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(dir.join(".write-test"), b"").is_ok() {
                 let _ = std::fs::remove_file(dir.join(".write-test"));
@@ -90,7 +91,15 @@ mod android {
                 Kind::Save => "Save".into(),
                 _ => "Open".into(),
             });
-            let request = Request { kind, title, exts: self.exts, name: self.name.unwrap_or_default(), picked: Vec::new(), files: None, tx };
+            let request = Request {
+                kind,
+                title,
+                exts: self.exts,
+                name: self.name.unwrap_or_default(),
+                picked: Vec::new(),
+                files: None,
+                tx,
+            };
             if let Ok(mut slot) = REQUEST.lock() {
                 if let Some(old) = slot.take() {
                     let _ = old.tx.send(None);
@@ -187,7 +196,8 @@ mod android {
                     }
                     for (path, name) in &files {
                         let on = req.picked.contains(path);
-                        let row = ui.add_sized([ui.available_width(), 40.0], egui::Button::selectable(on, name.as_str()));
+                        let row =
+                            ui.add_sized([ui.available_width(), 40.0], egui::Button::selectable(on, name.as_str()));
                         if row.clicked() {
                             match req.kind {
                                 Kind::Save => req.name = name.clone(),
@@ -213,7 +223,8 @@ mod android {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let label = if req.kind == Kind::Save { "Save" } else { "Open" };
-                    let ready = if req.kind == Kind::Save { !req.name.trim().is_empty() } else { !req.picked.is_empty() };
+                    let ready =
+                        if req.kind == Kind::Save { !req.name.trim().is_empty() } else { !req.picked.is_empty() };
                     if ui.add_enabled(ready, egui::Button::new(label).min_size([96.0, 40.0].into())).clicked() {
                         if req.kind == Kind::Save {
                             let mut name = req.name.trim().replace(['/', '\\'], "_");

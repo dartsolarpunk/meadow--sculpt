@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+meadow-sim.workspace = true
 glam.workspace = true
 rayon.workspace = true
 spade = "2.15.1"

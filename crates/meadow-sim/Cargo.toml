@@ -1,0 +1,15 @@
+[package]
+name = "meadow-sim"
+description = "Meadow Sculpt physics: XPBD cloth and hair strands, ported from the Tessera Projection add-on (pure Rust)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam.workspace = true
+rustc-hash.workspace = true
+
+[lints]
+workspace = true

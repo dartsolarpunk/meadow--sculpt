@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 mod locks;
+mod settle;
 mod styles;
 pub use locks::{Lock, MAX_LOCK_POINTS, MAX_LOCKS, valid_lock_points, valid_locks};
 pub use styles::{BRAID_SPACING, LockStyle, StyleProfile, TWIST_TURNS, valid_styles};

@@ -1922,7 +1922,8 @@ impl App {
                     return;
                 }
                 let doc_id = ed.id;
-                let mut dialog = crate::dialogs::AsyncFileDialog::new().set_title("Extrude SVG").add_filter("SVG", &["svg"]);
+                let mut dialog =
+                    crate::dialogs::AsyncFileDialog::new().set_title("Extrude SVG").add_filter("SVG", &["svg"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -1955,7 +1956,8 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("Vector displacement EXR", &["exr", "EXR"]);
+                let mut dialog =
+                    crate::dialogs::AsyncFileDialog::new().add_filter("Vector displacement EXR", &["exr", "EXR"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2033,8 +2035,8 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog =
-                    crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush layout", &[crate::custom_layout::EXTENSION]);
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
+                    .add_filter("OxyBrush layout", &[crate::custom_layout::EXTENSION]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2052,7 +2054,8 @@ impl App {
                 if self.dialog_active {
                     return;
                 }
-                let mut dialog = crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush keymap", &[keymap::EXTENSION, "txt"]);
+                let mut dialog =
+                    crate::dialogs::AsyncFileDialog::new().add_filter("OxyBrush keymap", &[keymap::EXTENSION, "txt"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2102,8 +2105,9 @@ impl App {
                     return;
                 }
                 let doc_id = ed.documents[ed.active_document].id;
-                let mut dialog =
-                    crate::dialogs::AsyncFileDialog::new().add_filter("Animated GLB", &["glb"]).set_file_name("oxymorph.glb");
+                let mut dialog = crate::dialogs::AsyncFileDialog::new()
+                    .add_filter("Animated GLB", &["glb"])
+                    .set_file_name("oxymorph.glb");
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }

@@ -722,6 +722,19 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                     pick_point = ui.button("Move pinch point").clicked();
                 }
             }
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Fabric").on_hover_text(
+                    "Set stretch and bend resistance from the Tessera garment presets, light silk to stiff leather.",
+                );
+                for preset in meadow_sim::Preset::ALL {
+                    let (stretch, bend) = preset.resistances();
+                    let on = (settings.physics.stretch - stretch).abs() < 1e-3 && (settings.physics.bend - bend).abs() < 1e-3;
+                    if ui.selectable_label(on, preset.label()).clicked() {
+                        settings.physics.stretch = stretch;
+                        settings.physics.bend = bend;
+                    }
+                }
+            });
             ui.add(egui::Slider::new(&mut settings.physics.stretch, 0.0..=1.0).text("Stretch resistance"));
             ui.add(egui::Slider::new(&mut settings.physics.bend, 0.0..=1.0).text("Bend resistance"));
             ui.add(egui::Slider::new(&mut settings.physics.steps, 1..=80).text("Steps"));

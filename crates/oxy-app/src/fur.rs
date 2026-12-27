@@ -898,6 +898,39 @@ impl Editor {
         });
     }
 
+    /// Let gravity settle the active coat: every guide is simulated as a hanging strand that
+    /// collides with the surface (meadow-sim's XPBD strand solver), and the groom is set from
+    /// where the strands come to rest. `strength` 0 keeps the groom, 1 lets fur hang freely.
+    pub fn settle_fur(&mut self, strength: f32) {
+        if self.fur_comb_active() {
+            self.status = "Press Esc to finish grooming before settling the fur".into();
+            return;
+        }
+        self.pointer_up();
+        let Some(piece) = self.scene.try_active() else { return };
+        let Some(coat) = &piece.fur else { return };
+        if piece.is_spheres() || piece.link.is_some() {
+            self.status = "Settle fur on a sculpt piece".into();
+            return;
+        }
+        let source = versions(&piece.mesh);
+        let mesh = piece.mesh.clone();
+        let before = Arc::clone(coat);
+        self.start_job("Settle fur with gravity".into(), Vec::new(), move || {
+            let mut coat = (*before).clone();
+            if coat.groom.is_none() {
+                coat.groom = coat.bind_groom(&mesh.positions, &mesh.normals, &mesh.triangles);
+            }
+            let settled = coat
+                .settle_with_gravity(&mesh, Vec3::NEG_Y, strength)
+                .ok_or_else(|| "The coat has no surface guides".to_owned())?;
+            if settled == 0 {
+                return Err("No visible fur guides to settle".into());
+            }
+            Ok(JobResult::FurSettle { coat: Arc::new(coat), before, source, settled })
+        });
+    }
+
     pub fn bake_fur(&mut self, options: fur_bake::Options) {
         if self.fur_comb_active() && self.fur_comb.as_ref().is_some_and(|mode| mode.style.is_some()) {
             self.status = "Apply or cancel the fur effect before Print bake".into();
@@ -1237,6 +1270,27 @@ pub fn section(ui: &mut egui::Ui, ed: &mut Editor, busy: bool) {
             ui.small("Drag on the coat. Press Esc when done.");
         }
         lock_controls(ui, ed, can_groom, active);
+        ui.horizontal(|ui| {
+            let strength_key = key.with("settle_strength");
+            let mut strength = ui.data_mut(|data| *data.get_temp_mut_or(strength_key, 0.6f32));
+            if ui
+                .add_enabled(can_groom, egui::Button::new("Settle with gravity"))
+                .on_hover_text(
+                    "Simulate each guide as a hanging strand that collides with the surface, then groom the coat \
+                     to where it comes to rest. Gravity pulls down the screen's up axis (world Y). One undo step.",
+                )
+                .clicked()
+            {
+                ed.settle_fur(strength);
+            }
+            if ui
+                .add(crate::widgets::Bar(egui::Slider::new(&mut strength, 0.0..=1.0).text("Weight")))
+                .on_hover_text("0 keeps the current groom; 1 lets long fur hang freely.")
+                .changed()
+            {
+                ui.data_mut(|data| data.insert_temp(strength_key, strength));
+            }
+        });
     }
     ui.horizontal_wrapped(|ui| {
         if rebindable && ui.add_enabled(!busy, egui::Button::new("Rebind coat")).clicked() {

@@ -5,7 +5,9 @@ use winit::platform::android::activity::AndroidApp;
 
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
-    android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("MeadowSculpt"));
+    android_logger::init_once(
+        android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("MeadowSculpt"),
+    );
     // Settings, autosaves and caches go to the app's private storage (read through HOME / XDG by `dirs`).
     if let Some(home) = app.internal_data_path() {
         // SAFETY: runs first thing on the app's main thread, before any other thread exists.

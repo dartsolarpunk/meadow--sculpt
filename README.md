@@ -24,6 +24,19 @@ What Meadow Sculpt adds:
 Projects you save go to **Documents/Meadow Sculpt** (or the app's own files folder if the system doesn't allow that).
 To open a mesh or project, copy it into that folder first; the Open window lists what's there.
 
+## Physics from Tessera
+
+The `meadow-sim` crate is a pure-Rust port of the hair and cloth solvers from the Tessera
+Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
+
+- **Fur → Settle with gravity** simulates each fur guide as a hanging strand that collides with the
+  surface, then grooms the coat to where the strands come to rest. The Weight slider runs from
+  keeping the current groom (0) to letting long fur hang freely (1). One undo step.
+- **Cloth Filter → Fabric** sets stretch and bend resistance from the Tessera garment presets:
+  Silk, Cotton, Denim, Leather and Cape.
+- The crate's cloth solver (stretch, fold bending, wind and air drag, pins, body and self
+  collision) is ready for a full drape tool and animated cloth.
+
 ## Build it yourself
 
 ```sh

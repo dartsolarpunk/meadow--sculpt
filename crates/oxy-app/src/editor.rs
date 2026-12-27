@@ -1271,6 +1271,13 @@ pub enum JobResult {
         coat: Arc<oxy_mesh::fur::Coat>,
         source: [u64; 3],
     },
+    /// A coat whose guides were settled by the strand solver (meadow-sim), replacing `before`.
+    FurSettle {
+        coat: Arc<oxy_mesh::fur::Coat>,
+        before: Arc<oxy_mesh::fur::Coat>,
+        source: [u64; 3],
+        settled: usize,
+    },
     FurBake {
         bake: Box<oxy_topo::fur_bake::Bake>,
         coat: Arc<oxy_mesh::fur::Coat>,
@@ -10798,6 +10805,20 @@ impl Editor {
                     None => format!("Grew a fur coat with {strands} strands"),
                 }
             }
+            Ok(JobResult::FurSettle { coat, before, source, settled }) => {
+                let doc = &mut self.documents[doc_idx];
+                let Some(piece) = doc.scene.get_mut(job.target) else {
+                    return format!("{} cancelled because the piece was removed", job.label);
+                };
+                if crate::fur::versions(&piece.mesh) != source
+                    || !piece.fur.as_ref().is_some_and(|current| Arc::ptr_eq(current, &before))
+                {
+                    return format!("{} cancelled because the surface or coat changed", job.label);
+                }
+                let previous = piece.fur.replace(coat);
+                doc.history.record(&job.label, Step::Fur { piece: piece.id, previous });
+                format!("Settled {settled} fur guides with gravity")
+            }
             Ok(JobResult::FurBake { bake, coat, source }) => {
                 let doc = &mut self.documents[doc_idx];
                 let Some(index) = doc.scene.index_of(job.target) else {
@@ -18785,6 +18806,27 @@ mod tests {
         assert_eq!(e.scene.active().mesh.positions, positions);
         e.undo_scene();
         assert_eq!(e.scene.active().fur.as_ref(), Some(&shaved));
+    }
+
+    #[test]
+    fn settling_fur_with_gravity_grooms_the_coat_in_one_undo_step() {
+        let mut e = editor();
+        use oxy_mesh::fur::{Coat, Settings};
+        e.replace_document(Scene::new(Piece::new("Ball", primitives::icosphere(3, 1.0))), None);
+        let mesh = &e.scene.active().mesh;
+        let settings = Settings { spacing: 0.08, length: 0.3, ..Settings::for_span(2.0) };
+        let coat = Arc::new(Coat::generate(&mesh.to_data(), settings));
+        assert!(coat.groom.is_none());
+        e.scene.active_mut().fur = Some(Arc::clone(&coat));
+        e.settle_fur(1.0);
+        wait_job(&mut e);
+        let settled = e.scene.active().fur.clone().expect("the coat stays");
+        let groom = settled.groom.as_ref().expect("settling prepares guides");
+        // Long fur on the sides of a ball lies down once gravity wins.
+        assert!(groom.directions.iter().filter(|d| d.length() > 0.3).count() * 3 > groom.directions.len());
+        assert!(e.status.starts_with("Settled"), "{}", e.status);
+        e.undo();
+        assert!(Arc::ptr_eq(e.scene.active().fur.as_ref().unwrap(), &coat));
     }
 
     #[test]

@@ -28,6 +28,7 @@ oxy-doc.workspace = true
 oxy-topo.workspace = true
 oxy-mcp.workspace = true
 oxy-plugin.workspace = true
+meadow-sim.workspace = true
 glam.workspace = true
 wgpu.workspace = true
 winit.workspace = true
