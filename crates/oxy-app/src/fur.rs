@@ -49,8 +49,10 @@ pub fn keeps_strand_source(id: u64, coat: &Coat) -> bool {
         || coat.locks.get(slot - 1).is_some_and(|lock| !lock.points.is_empty() || coat.style_at(lock.anchor).is_some())
 }
 
-pub fn draw_coat<'a>(piece: &'a Piece, preview: Option<&'a (u64, Arc<Coat>)>) -> Option<&'a Arc<Coat>> {
-    preview.filter(|(id, _)| *id == piece.id).map(|(_, coat)| coat).or(piece.fur.as_ref())
+/// The coat drawn on `piece`: the first override for it (a style preview, then a posed
+/// physics frame), or its own.
+pub fn draw_coat<'a>(piece: &'a Piece, overrides: &'a [(u64, Arc<Coat>)]) -> Option<&'a Arc<Coat>> {
+    overrides.iter().find(|(id, _)| *id == piece.id).map(|(_, coat)| coat).or(piece.fur.as_ref())
 }
 
 fn strand_mesh(profile: &[Vec2]) -> Mesh {
@@ -128,11 +130,11 @@ impl Preview {
         self.cache.get_mut(&strand_host(source)?)?.groups.get_mut(slot)?.ribbon.as_mut()
     }
 
-    pub fn draws(&mut self, hosts: &[&Piece], style_preview: Option<&(u64, Arc<Coat>)>) -> Vec<InstanceDraw> {
+    pub fn draws(&mut self, hosts: &[&Piece], overrides: &[(u64, Arc<Coat>)]) -> Vec<InstanceDraw> {
         self.cache.retain(|id, _| hosts.iter().any(|p| p.id == *id));
         let mut draws = Vec::new();
         for host in hosts {
-            let Some(coat) = draw_coat(host, style_preview) else { continue };
+            let Some(coat) = draw_coat(host, overrides) else { continue };
             let versions = versions(&host.mesh);
             let old = self.cache.get(&host.id);
             if old.is_none_or(|cached| !Arc::ptr_eq(&cached.coat, coat) || cached.versions != versions) {
@@ -1384,7 +1386,7 @@ mod tests {
         let settings = Settings { spacing: 0.01, width: 0.001, length: 0.01, ..Settings::for_span(1.0) };
         host.fur = Some(Arc::new(Coat::generate(&host.mesh.to_data(), settings)));
         let mut preview = Preview::default();
-        let full = preview.draws(&[&host], None).pop().unwrap();
+        let full = preview.draws(&[&host], &[]).pop().unwrap();
         let count = full.transforms.len() as u32;
         assert!(count > MIN_PREVIEW_STRANDS);
         for orthographic in [false, true] {
@@ -1399,15 +1401,15 @@ mod tests {
                 assert_eq!(preview.draw_limits(Some(pane), camera, 600.0).next(), Some((full.key, expected)));
             }
         }
-        let next = preview.draws(&[&host], None).pop().unwrap();
+        let next = preview.draws(&[&host], &[]).pop().unwrap();
         assert_eq!(next.generation, full.generation);
         assert!(Arc::ptr_eq(&next.transforms, &full.transforms));
 
         host.mesh.set_hidden(vec![true]);
-        assert!(preview.draws(&[&host], None).is_empty());
+        assert!(preview.draws(&[&host], &[]).is_empty());
         assert!(preview.draw_limits(Some(0), &Camera::default(), 600.0).next().is_none());
         host.mesh.set_hidden(vec![false]);
-        assert_eq!(preview.draws(&[&host], None)[0].transforms.as_slice(), full.transforms.as_slice());
+        assert_eq!(preview.draws(&[&host], &[])[0].transforms.as_slice(), full.transforms.as_slice());
     }
 
     #[test]
@@ -1461,7 +1463,7 @@ mod tests {
         host.fur = Some(Arc::new(coat));
         let coat = host.fur.as_ref().unwrap();
         let mut preview = Preview::default();
-        let draws = preview.draws(&[&host], None);
+        let draws = preview.draws(&[&host], &[]);
         assert_eq!(draws.len(), 4);
         let paths = strand_pick::StrandPaths::new(coat, &host.mesh, strand_pick::Target::Lengths);
         let baked = fur_bake::bake(&host.mesh, coat, fur_bake::Options { diameter: 0.09, resolution: 96 }).unwrap();
@@ -1511,7 +1513,7 @@ mod tests {
         host.fur = Some(Arc::new(coat));
         let coat = host.fur.as_ref().unwrap();
         let mut preview = Preview::default();
-        let draw = preview.draws(&[&host], None).pop().unwrap();
+        let draw = preview.draws(&[&host], &[]).pop().unwrap();
         let ribbon = preview.strand_mut(draw.source).unwrap();
         let paths = strand_pick::StrandPaths::new(coat, &host.mesh, strand_pick::Target::Lengths);
         let baked = fur_bake::bake(&host.mesh, coat, fur_bake::Options { diameter: 0.08, resolution: 64 }).unwrap();
@@ -1541,7 +1543,7 @@ mod tests {
         let members = coat.locks[lock].roots.len();
         host.fur = Some(Arc::new(coat));
         let mut preview = Preview::default();
-        let draws = preview.draws(&[&host], None);
+        let draws = preview.draws(&[&host], &[]);
         assert_eq!(draws.len(), 2);
         assert_eq!(draws[0].transforms.len(), count - members);
         let curved = &draws[1];
@@ -1550,7 +1552,7 @@ mod tests {
         let ribbon = preview.strand_mut(curved.source).unwrap();
         assert!(ribbon.positions.iter().any(|point| point.z == -0.32));
         let topology = ribbon.topology_version();
-        let next = preview.draws(&[&host], None);
+        let next = preview.draws(&[&host], &[]);
         assert!(Arc::ptr_eq(&curved.transforms, &next[1].transforms));
         assert_eq!(preview.strand_mut(curved.source).unwrap().topology_version(), topology);
         let camera = Camera { distance: 40.0, ..Camera::default() };

@@ -1253,6 +1253,8 @@ pub struct ImportRead {
 pub enum JobResult {
     /// A finished Drape garment run (shown as a preview until Apply).
     Drape(Box<crate::drape_ui::Outcome>),
+    /// A finished (or stopped) physics bake for the timeline.
+    Physics(Box<crate::physics_anim::Outcome>),
     MorphBind(crate::oxymorph::BindResult),
     MorphExported(PathBuf),
     VdmBase(Arc<crate::vdm_bake::Base>),
@@ -1613,6 +1615,8 @@ pub struct Editor {
     pub(crate) cloth: Option<crate::cloth_ui::Session>,
     /// The Drape garment window (Tessera cloth on a whole piece).
     pub(crate) drape: Option<crate::drape_ui::Session>,
+    /// Physics animation: baked frames, the play bar and playback.
+    pub(crate) timeline: crate::physics_anim::Timeline,
     pub(crate) cloth_brush: bool,
     pub(crate) cloth_dense: bool,
     pub deform: crate::deform_ui::DeformSettings,
@@ -2052,6 +2056,7 @@ impl Default for Editor {
             show_deform: false,
             cloth: None,
             drape: None,
+            timeline: Default::default(),
             cloth_brush: false,
             cloth_dense: false,
             deform: Default::default(),
@@ -10699,6 +10704,7 @@ impl Editor {
         let is_active = doc_idx == self.active_document;
         match result {
             Ok(JobResult::Drape(outcome)) => crate::drape_ui::finish(self, *outcome),
+            Ok(JobResult::Physics(outcome)) => crate::physics_anim::finish(self, *outcome),
             Ok(JobResult::LiveBooleanPreview(preview)) => {
                 crate::live_boolean_ui::finish(&mut self.documents[doc_idx], *preview)
             }

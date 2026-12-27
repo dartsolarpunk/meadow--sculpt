@@ -974,6 +974,8 @@ impl App {
         // Lowest-level copies of pieces (Lighter inactive pieces) are drawn
         // under their piece's id with this bit set.
         const PROXY_FLAG: u64 = 1 << 62;
+        // Pieces posed by a physics frame on the timeline are drawn under this bit.
+        const ANIM_FLAG: u64 = 1 << 60;
         ed.update_extract_preview();
         ed.tick_hold(Instant::now());
         ed.update_curve();
@@ -1022,7 +1024,8 @@ impl App {
         let morph_pair = ed.oxymorph_preview_pair();
         let morph_map = morph_pair.is_some() && ed.oxymorph_show_map();
         let morph_material = morph_pair.and_then(|_| ed.oxymorph_material());
-        let fur_style_preview = ed.fur_style_preview();
+        let fur_overrides: Vec<_> = ed.fur_style_preview().into_iter().chain(ed.anim_fur().iter().cloned()).collect();
+        let anim_posed = ed.anim_posed_pieces();
         let single_mix = compare.is_none() && morph_pair.is_some();
         // While another piece is edited, pieces with levels are drawn at
         // their lowest level (Lighter inactive pieces), from a copy kept on
@@ -1044,8 +1047,9 @@ impl App {
                 || (compare.is_some() && ed.scene.get(id).is_some())
                 || (keep_navigation_preview && id == navigation_preview::DRAW_ID)
                 || kept_proxies.contains(&id)
+                || anim_posed.iter().any(|&piece| piece | ANIM_FLAG == id)
                 || crate::fur::strand_host(id)
-                    .and_then(|host| crate::fur::draw_coat(ed.scene.get(host)?, fur_style_preview.as_ref()))
+                    .and_then(|host| crate::fur::draw_coat(ed.scene.get(host)?, &fur_overrides))
                     .is_some_and(|coat| crate::fur::keeps_strand_source(id, coat))
         });
         let active = ed.scene.try_active().map(|p| p.id).unwrap_or(0);
@@ -1312,6 +1316,8 @@ impl App {
                 let material = slot_of(p.id);
                 let shown = if show_navigation_preview {
                     navigation_preview::DRAW_ID
+                } else if anim_posed.contains(&p.id) {
+                    p.id | ANIM_FLAG
                 } else if proxied.contains(&p.id) {
                     proxy_id(p.id)
                 } else {
@@ -1333,6 +1339,11 @@ impl App {
                     fur_colors: None,
                     glass: glass.get(&p.id).copied(),
                 });
+            }
+        }
+        for &id in &anim_posed {
+            if let Some(mesh) = ed.anim_mesh_mut(id) {
+                g.viewport.sync(&g.device, &g.queue, id | ANIM_FLAG, mesh, hard_edge_angle, false);
             }
         }
         for &id in &proxied {
@@ -1357,7 +1368,7 @@ impl App {
                     && !morph_pair.is_some_and(|pair| pair.contains(&p.id))
             })
             .collect();
-        let fur_draws = self.fur_preview.draws(&hosts, fur_style_preview.as_ref());
+        let fur_draws = self.fur_preview.draws(&hosts, &fur_overrides);
         for draw in &fur_draws {
             if let Some(strand) = self.fur_preview.strand_mut(draw.source) {
                 g.viewport.sync(&g.device, &g.queue, draw.source, strand, hard_edge_angle, false);
@@ -2581,6 +2592,12 @@ impl App {
     }
 
     fn run_demo(&mut self) {
+        // MEADOW_DEMO_PHYSICS=clothesline|hair[:frame]: a baked physics scene on the timeline.
+        if let Ok(spec) = std::env::var("MEADOW_DEMO_PHYSICS") {
+            let (kind, frame) = spec.split_once(':').map_or((spec.as_str(), None), |(k, f)| (k, f.parse().ok()));
+            self.editor.demo_physics(kind, frame);
+            return;
+        }
         // MEADOW_DEMO_DRAPE=window|result: a Drape garment scene for screenshots instead.
         if let Ok(mode) = std::env::var("MEADOW_DEMO_DRAPE") {
             self.editor.demo_drape(mode == "result");

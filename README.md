@@ -49,6 +49,20 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   simulated on a decimated proxy whose motion is carried back to every vertex. Only vertices
   collide with the bodies, so keep the thickness at least a third of the garment's edge length
   (the default does this).
+- **Tools → Physics & animation…** turns the solvers into animation. Set the scene's
+  environment (gravity on or off with strength and direction; wind direction, speed, gusts,
+  turbulence and a seed so the same settings always give the same motion, with an optional wind
+  zone; air drag; a floor), the frame rate (24, 30 or 60) and the frame range, and give each piece
+  a role: **Cloth** (a fabric preset and pins from the mask, a height or a face group, for a
+  towel pinned along a clothesline), **Hair / fur** (the piece's fur guides become strands whose
+  roots ride the surface; the rest of the coat follows its guides as it does when you comb),
+  **Collider** (the default) or **None**. **Bake** simulates the range in the background (Stop
+  keeps the frames done), then the play bar at the bottom of the viewport plays it at the scene's
+  frame rate: play/pause, step, first/last, stop (back to the rest pose), loop, the current frame,
+  the range, and a scrub track showing what is baked. Playback only changes what the viewport
+  draws, never the pieces, so it makes no undo steps and saves nothing posed; **Apply frame** keeps
+  the shown frame as the new shape in one undo step. Editing a simulated piece or a setting marks
+  the bake out of date until you bake again. The settings are saved in the project (`PHYS`).
 
 ## Build it yourself
 

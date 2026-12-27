@@ -95,15 +95,15 @@ impl GuideRig {
     }
 }
 
-/// A strand's lie in its root's tangent frame: heading along the surface scaled by how far
-/// it leans over (0 standing up, 1 lying flat or pointing into the surface).
+/// A strand's lean in its root's tangent frame: its direction's component along the surface
+/// (the sine of its angle from the normal), and fully flat once it points into the surface.
 fn lean(pose: Frame, points: &[Vec3]) -> Vec2 {
     let (Some(first), Some(last)) = (points.first(), points.last()) else { return Vec2::ZERO };
     let Some(dir) = (*last - *first).try_normalize() else { return Vec2::ZERO };
-    let up = dir.dot(pose.normal).clamp(-1.0, 1.0);
+    let up = dir.dot(pose.normal);
     let flat = dir - pose.normal * up;
-    let lie = (1.0 - up.max(0.0)).clamp(0.0, 1.0);
-    flat.try_normalize().map_or(Vec2::ZERO, |h| pose.local(h) * lie)
+    let flat = if up < 0.0 { flat.normalize_or_zero() } else { flat };
+    pose.local(flat)
 }
 
 impl Coat {

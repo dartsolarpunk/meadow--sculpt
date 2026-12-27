@@ -1,0 +1,774 @@
+//! The play bar over the viewport and the Physics & animation window (see `physics_anim`).
+
+use crate::editor::Editor;
+use egui::{Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use glam::Vec3;
+use meadow_sim::Preset;
+use oxy_doc::physics::{ClothRole, FRAME_RATES, HairRole, Physics, Role, WindZone};
+use std::time::{Duration, Instant};
+
+/// Everything physics draws each frame: keeps playback going, then the window and the bar.
+pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
+    let busy = ed.anim_poll(Instant::now());
+    if busy {
+        let fps = f32::from(ed.physics().fps.max(1));
+        ctx.request_repaint_after(Duration::from_secs_f32(if ed.timeline.playing { 0.5 / fps } else { 0.1 }));
+    }
+    if ed.timeline.show_panel {
+        window(ctx, ed);
+    }
+    if ed.timeline.show_bar {
+        play_bar(ctx, ed);
+    }
+    if !ctx.input(|i| i.pointer.any_down()) {
+        ed.physics_commit_edit();
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Icon {
+    First,
+    Back,
+    Play,
+    Pause,
+    Forward,
+    Last,
+    Loop,
+    Stop,
+    Gear,
+    Collapse,
+    Expand,
+}
+
+/// A square button with a painted icon (no font glyphs needed).
+fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    let v = ui.visuals();
+    let accent = v.selection.stroke.color;
+    let fill = if response.is_pointer_button_down_on() {
+        v.widgets.active.weak_bg_fill
+    } else if response.hovered() {
+        v.widgets.hovered.weak_bg_fill
+    } else if on {
+        v.selection.bg_fill.gamma_multiply(0.5)
+    } else {
+        Color32::TRANSPARENT
+    };
+    let painter = ui.painter();
+    painter.rect(rect, CornerRadius::same(6), fill, Stroke::NONE, StrokeKind::Inside);
+    let color = if on { accent } else { v.text_color() };
+    let c = rect.center();
+    let s = size * 0.22;
+    let tri = |dir: f32, x: f32| {
+        vec![
+            pos2(c.x + x - dir * s * 0.8, c.y - s),
+            pos2(c.x + x + dir * s * 0.8, c.y),
+            pos2(c.x + x - dir * s * 0.8, c.y + s),
+        ]
+    };
+    let fill_poly = |pts: Vec<Pos2>| painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+    let bar = |x: f32| {
+        painter.rect_filled(
+            Rect::from_center_size(pos2(c.x + x, c.y), vec2(s * 0.45, s * 2.0)),
+            CornerRadius::same(1),
+            color,
+        )
+    };
+    match icon {
+        Icon::Play => {
+            fill_poly(tri(1.0, s * 0.15));
+        }
+        Icon::Pause => {
+            bar(-s * 0.45);
+            bar(s * 0.45);
+        }
+        Icon::Back => {
+            bar(-s * 0.75);
+            fill_poly(tri(-1.0, s * 0.25));
+        }
+        Icon::Forward => {
+            fill_poly(tri(1.0, -s * 0.25));
+            bar(s * 0.75);
+        }
+        Icon::First => {
+            bar(-s * 1.0);
+            fill_poly(tri(-1.0, -s * 0.05));
+            fill_poly(tri(-1.0, s * 0.85));
+        }
+        Icon::Last => {
+            fill_poly(tri(1.0, -s * 0.85));
+            fill_poly(tri(1.0, s * 0.05));
+            bar(s * 1.0);
+        }
+        Icon::Stop => {
+            painter.rect_filled(Rect::from_center_size(c, vec2(s * 1.7, s * 1.7)), CornerRadius::same(2), color);
+        }
+        Icon::Loop => {
+            let stroke = Stroke::new(1.8, color);
+            let r = s * 1.05;
+            let pts: Vec<Pos2> = (0..=22)
+                .map(|i| {
+                    let a = 0.35 + i as f32 / 22.0 * (std::f32::consts::TAU - 0.9);
+                    c + vec2(a.cos(), a.sin()) * r
+                })
+                .collect();
+            let tip = *pts.last().unwrap();
+            painter.add(egui::Shape::line(pts, stroke));
+            fill_poly(vec![
+                tip + vec2(-s * 0.55, -s * 0.15),
+                tip + vec2(s * 0.45, -s * 0.35),
+                tip + vec2(0.0, s * 0.55),
+            ]);
+        }
+        Icon::Gear => {
+            let stroke = Stroke::new(1.8, color);
+            painter.circle_stroke(c, s * 0.7, stroke);
+            for i in 0..8 {
+                let a = i as f32 / 8.0 * std::f32::consts::TAU;
+                let d = vec2(a.cos(), a.sin());
+                painter.line_segment([c + d * s * 0.95, c + d * s * 1.35], Stroke::new(2.4, color));
+            }
+        }
+        Icon::Collapse | Icon::Expand => {
+            let dir = if matches!(icon, Icon::Collapse) { 1.0 } else { -1.0 };
+            let stroke = Stroke::new(2.0, color);
+            painter.line_segment([c + vec2(-s, -dir * s * 0.5), c + vec2(0.0, dir * s * 0.5)], stroke);
+            painter.line_segment([c + vec2(0.0, dir * s * 0.5), c + vec2(s, -dir * s * 0.5)], stroke);
+        }
+    }
+    response.on_hover_text(tip)
+}
+
+/// The viewport rectangle in points.
+fn viewport(ed: &Editor) -> Rect {
+    let [x, y, w, h] = ed.canvas_full;
+    let ppp = ed.pixels_per_point.max(0.1);
+    Rect::from_min_size(pos2(x / ppp, y / ppp), vec2(w / ppp, h / ppp))
+}
+
+/// The slim play bar docked at the bottom of the viewport: transport, frame, a scrub track
+/// showing the baked range, the range, Bake and Apply.
+fn play_bar(ctx: &egui::Context, ed: &mut Editor) {
+    let canvas = viewport(ed);
+    if canvas.width() < 120.0 || canvas.height() < 120.0 {
+        return;
+    }
+    let slim = crate::ui::slim_touch(ed);
+    let touch = slim || ed.layout == crate::settings::UiLayout::Touch;
+    let button = if touch { 34.0 } else { 26.0 };
+    // The slim layout keeps its tuck button in the bottom-left corner and shows status
+    // toasts along the bottom edge: sit above both there.
+    let left = canvas.min.x + 12.0;
+    let bottom = canvas.max.y - if slim { 60.0 } else { 10.0 };
+    // The right edge of the viewport has the view tools column.
+    let right = canvas.max.x - 56.0;
+    let width = (right - left).min(980.0);
+    let x = left + ((right - left) - width) * 0.5;
+    let id = egui::Id::unique("physics_play_bar");
+    if ed.timeline.collapsed {
+        egui::Area::new(id)
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::CENTER_BOTTOM)
+            .fixed_pos(pos2(x + width * 0.5, bottom))
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).corner_radius(CornerRadius::same(12)).inner_margin(4).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if icon_button(ui, Icon::Expand, false, button, "Show the timeline").clicked() {
+                            ed.timeline.collapsed = false;
+                        }
+                        let playing = ed.timeline.playing;
+                        if icon_button(
+                            ui,
+                            if playing { Icon::Pause } else { Icon::Play },
+                            false,
+                            button,
+                            "Play / pause",
+                        )
+                        .clicked()
+                        {
+                            if playing { ed.anim_pause() } else { ed.anim_play() }
+                        }
+                        ui.label(format!("{}", ed.timeline.frame));
+                    });
+                });
+            });
+        return;
+    }
+    let p = ed.physics();
+    // Rough widths of the transport and Bake groups, to pick one, two or three rows.
+    let transport_w = 7.0 * (button + 4.0) + 100.0;
+    let bake_w = 270.0 + 2.0 * (button + 4.0);
+    let rows = if width >= transport_w + bake_w + 260.0 {
+        1
+    } else if width >= transport_w + bake_w + 30.0 {
+        2
+    } else {
+        3
+    };
+    egui::Area::new(id)
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::LEFT_BOTTOM)
+        .fixed_pos(pos2(x, bottom))
+        .show(ctx, |ui| {
+            let frame = egui::Frame::popup(ui.style())
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(egui::Margin::symmetric(8, 5));
+            frame.show(ui, |ui| {
+                ui.set_width(width - 16.0);
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if rows == 3 {
+                    ui.horizontal(|ui| transport(ui, ed, &p, button));
+                    ui.horizontal(|ui| track(ui, ed, &p, button, 0.0));
+                    ui.horizontal(|ui| bake_controls(ui, ed, button));
+                } else if rows == 2 {
+                    ui.horizontal(|ui| {
+                        transport(ui, ed, &p, button);
+                        ui.separator();
+                        bake_controls(ui, ed, button);
+                    });
+                    ui.horizontal(|ui| track(ui, ed, &p, button, 0.0));
+                } else {
+                    ui.horizontal(|ui| {
+                        transport(ui, ed, &p, button);
+                        ui.separator();
+                        track(ui, ed, &p, button, 300.0);
+                        ui.separator();
+                        bake_controls(ui, ed, button);
+                    });
+                }
+            });
+        });
+}
+
+fn transport(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32) {
+    if icon_button(ui, Icon::First, false, size, "First frame (rest pose)").clicked() {
+        ed.anim_rest();
+    }
+    if icon_button(ui, Icon::Back, false, size, "Step back one frame").clicked() {
+        ed.anim_step(-1);
+    }
+    let playing = ed.timeline.playing;
+    let tip = if playing { "Pause" } else { "Play the baked frames" };
+    if icon_button(ui, if playing { Icon::Pause } else { Icon::Play }, playing, size, tip).clicked() {
+        if playing {
+            ed.anim_pause();
+        } else {
+            ed.anim_play();
+        }
+    }
+    if icon_button(ui, Icon::Forward, false, size, "Step forward one frame").clicked() {
+        ed.anim_step(1);
+    }
+    if icon_button(ui, Icon::Last, false, size, "Last frame").clicked() {
+        ed.anim_pause();
+        let end = ed.timeline.cache.as_ref().map_or(p.end, |c| c.end.min(p.end));
+        ed.anim_set_frame(end);
+    }
+    if icon_button(ui, Icon::Stop, false, size, "Stop and show the rest pose").clicked() {
+        ed.anim_rest();
+    }
+    let looping = ed.timeline.looping;
+    if icon_button(ui, Icon::Loop, looping, size, "Loop playback").clicked() {
+        ed.timeline.looping = !looping;
+    }
+    let mut frame = ed.timeline.frame;
+    let r = ui
+        .add(egui::DragValue::new(&mut frame).range(p.start..=p.end).speed(0.25).prefix("Frame "))
+        .on_hover_text("Current frame");
+    if r.changed() {
+        ed.anim_pause();
+        ed.anim_set_frame(frame);
+    }
+}
+
+/// The scrub track with the range fields.
+fn track(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32, after: f32) {
+    let mut start = p.start;
+    let mut end = p.end;
+    let s = ui.add(egui::DragValue::new(&mut start).range(0..=end).speed(0.25)).on_hover_text("Range start");
+    // Leave room for the end field and whatever follows the track in this row.
+    let w = (ui.available_width() - 56.0 - after).max(120.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(w, size), Sense::click_and_drag());
+    let e = ui
+        .add(egui::DragValue::new(&mut end).range(start..=start + oxy_doc::physics::MAX_FRAMES - 1).speed(0.25))
+        .on_hover_text("Range end");
+    if (s.changed() || e.changed()) && (start, end) != (p.start, p.end) {
+        let mut next = p.clone();
+        next.start = start;
+        next.end = end;
+        ed.physics_set(next, s.dragged() || e.dragged());
+    }
+    let v = ui.visuals();
+    let painter = ui.painter_at(rect.expand(2.0));
+    let span = (p.end - p.start).max(1) as f32;
+    let x_of = |f: u32| rect.left() + 6.0 + (f.saturating_sub(p.start) as f32 / span) * (rect.width() - 12.0);
+    let bar = Rect::from_center_size(rect.center(), vec2(rect.width(), 8.0));
+    painter.rect_filled(bar, CornerRadius::same(4), v.extreme_bg_color);
+    let accent = v.selection.stroke.color;
+    if let Some(cache) = &ed.timeline.cache {
+        let a = x_of(cache.start.max(p.start));
+        let b = x_of(cache.end.min(p.end));
+        if b >= a {
+            let color = if ed.timeline.stale { Color32::from_rgb(170, 120, 60) } else { accent };
+            painter.rect_filled(
+                Rect::from_min_max(pos2(a - 2.0, bar.top()), pos2(b + 2.0, bar.bottom())),
+                CornerRadius::same(4),
+                color.gamma_multiply(0.85),
+            );
+        }
+    }
+    if let Some(progress) = ed.physics_baking() {
+        let b = x_of(p.start + progress.frame.saturating_sub(1));
+        painter.rect_filled(
+            Rect::from_min_max(pos2(x_of(p.start), bar.bottom() + 1.0), pos2(b, bar.bottom() + 3.0)),
+            CornerRadius::same(1),
+            v.warn_fg_color,
+        );
+    }
+    // Ticks every 10 frames (or a nicer step for long ranges).
+    let step = [1u32, 5, 10, 25, 50, 100, 250, 500].into_iter().find(|s| span / *s as f32 <= 24.0).unwrap_or(1000);
+    let mut f = p.start.div_ceil(step) * step;
+    while f <= p.end {
+        let x = x_of(f);
+        painter.line_segment([pos2(x, bar.top() - 3.0), pos2(x, bar.top())], Stroke::new(1.0, v.weak_text_color()));
+        f += step;
+    }
+    let head = x_of(ed.timeline.frame);
+    painter.line_segment(
+        [pos2(head, rect.top() + 1.0), pos2(head, rect.bottom() - 1.0)],
+        Stroke::new(2.0, v.strong_text_color()),
+    );
+    painter.circle_filled(pos2(head, bar.center().y), 5.0, v.strong_text_color());
+    if (response.dragged() || response.clicked())
+        && let Some(pos) = response.interact_pointer_pos()
+    {
+        let t = ((pos.x - rect.left() - 6.0) / (rect.width() - 12.0)).clamp(0.0, 1.0);
+        ed.anim_pause();
+        ed.anim_set_frame(p.start + (t * span).round() as u32);
+    }
+    let status = if ed.timeline.stale {
+        "Out of date: Bake again"
+    } else if ed.timeline.cache.is_none() {
+        "Not baked"
+    } else {
+        ""
+    };
+    let response = response
+        .on_hover_text(format!("Frame {} of {}–{} at {} fps. {status}", ed.timeline.frame, p.start, p.end, p.fps));
+    let _ = response;
+}
+
+fn bake_controls(ui: &mut Ui, ed: &mut Editor, size: f32) {
+    let height = size;
+    if let Some(progress) = ed.physics_baking() {
+        ui.add(
+            egui::ProgressBar::new(progress.frame as f32 / progress.total.max(1) as f32)
+                .desired_width(90.0)
+                .desired_height(height * 0.6)
+                .text(format!("{}/{}", progress.frame, progress.total)),
+        );
+        if ui
+            .add(egui::Button::new("Stop").min_size(vec2(0.0, height)))
+            .on_hover_text("Stop baking and keep the frames done")
+            .clicked()
+        {
+            ed.physics_stop_bake();
+        }
+    } else {
+        let label = if ed.timeline.cache.is_some() && !ed.timeline.stale { "Rebake" } else { "Bake" };
+        let bake = ui
+            .add(egui::Button::new(label).min_size(vec2(0.0, height)))
+            .on_hover_text("Simulate the frame range (off the UI thread)");
+        if bake.clicked() {
+            ed.physics_bake();
+        }
+        let cached = ed.timeline.cache.is_some();
+        if ui
+            .add_enabled(cached, egui::Button::new("Clear").min_size(vec2(0.0, height)))
+            .on_hover_text("Free the baked frames")
+            .clicked()
+        {
+            ed.physics_clear_cache();
+        }
+        let shown = ed.timeline.cache.as_ref().is_some_and(|c| ed.timeline.frame > c.start) && !ed.timeline.stale;
+        if ui
+            .add_enabled(shown, egui::Button::new("Apply frame").min_size(vec2(0.0, height)))
+            .on_hover_text("Keep this frame as the pieces' new shape (one undo step)")
+            .clicked()
+        {
+            ed.physics_apply_frame();
+        }
+    }
+    let open = ed.timeline.show_panel;
+    if icon_button(ui, Icon::Gear, open, size, "Physics & animation settings").clicked() {
+        ed.timeline.show_panel = !open;
+    }
+    if icon_button(ui, Icon::Collapse, false, size, "Hide the timeline (playback keeps its place)").clicked() {
+        ed.timeline.collapsed = true;
+    }
+}
+
+const AXES: [(&str, Vec3); 6] = [
+    ("−Y (down)", Vec3::NEG_Y),
+    ("+Y (up)", Vec3::Y),
+    ("−X", Vec3::NEG_X),
+    ("+X", Vec3::X),
+    ("−Z", Vec3::NEG_Z),
+    ("+Z", Vec3::Z),
+];
+
+fn axis_combo(ui: &mut Ui, id: &str, dir: &mut Vec3) {
+    let name = AXES.iter().find(|(_, v)| v.dot(*dir) > 0.999).map_or("Custom", |(n, _)| *n);
+    egui::ComboBox::from_id_salt(id).selected_text(name).show_ui(ui, |ui| {
+        for (n, v) in AXES {
+            if ui.selectable_label(v.dot(*dir) > 0.999, n).clicked() {
+                *dir = v;
+            }
+        }
+    });
+}
+
+/// The Physics & animation window: environment, frames, and each piece's role.
+fn window(ctx: &egui::Context, ed: &mut Editor) {
+    let before = ed.physics();
+    let mut p = before.clone();
+    let mut open = true;
+    let dragging = ctx.input(|i| i.pointer.any_down());
+    let mut role_change: Option<(u64, Role)> = None;
+    let pieces: Vec<(u64, String, bool, bool)> = ed
+        .scene
+        .pieces
+        .iter()
+        .map(|piece| {
+            (
+                piece.id,
+                piece.name.clone(),
+                piece.fur.is_some(),
+                crate::physics_anim::can_be(piece, Role::Cloth(ClothRole::default())),
+            )
+        })
+        .collect();
+    let groups_of = |id: u64| -> Vec<u32> {
+        ed.scene
+            .get(id)
+            .map(|piece| {
+                piece
+                    .mesh
+                    .groups()
+                    .iter()
+                    .copied()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .take(64)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let groups: Vec<(u64, Vec<u32>)> = pieces.iter().map(|(id, ..)| (*id, groups_of(*id))).collect();
+    let mut bake = false;
+    egui::Window::new("Physics & animation")
+        .open(&mut open)
+        .default_pos([viewport(ed).right() - 400.0, viewport(ed).top() + 70.0])
+        .default_width(330.0)
+        .resizable(false)
+        .show(ctx, |ui| {
+            egui::ScrollArea::vertical().max_height(viewport(ed).height() - 140.0).show(ui, |ui| {
+                ui.weak("Tessera's cloth and hair solvers, run over a frame range. Bake, then play.");
+                egui::CollapsingHeader::new("Frames").default_open(true).show(ui, |ui| {
+                    egui::Grid::new("phys_frames").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.label("Range");
+                        ui.horizontal(|ui| {
+                            let end = p.end;
+                            ui.add(egui::DragValue::new(&mut p.start).range(0..=end).speed(0.25));
+                            ui.label("to");
+                            ui.add(
+                                egui::DragValue::new(&mut p.end)
+                                    .range(p.start..=p.start + oxy_doc::physics::MAX_FRAMES - 1)
+                                    .speed(0.25),
+                            );
+                        });
+                        ui.end_row();
+                        ui.label("Frame rate");
+                        ui.horizontal(|ui| {
+                            for fps in FRAME_RATES {
+                                ui.selectable_value(&mut p.fps, fps, format!("{fps}"));
+                            }
+                        });
+                        ui.end_row();
+                        ui.label("Quality");
+                        ui.horizontal(|ui| {
+                            for (i, label) in ["Fast", "Balanced", "High"].into_iter().enumerate() {
+                                ui.selectable_value(&mut p.quality, i as u8, label);
+                            }
+                        });
+                        ui.end_row();
+                        ui.label("Substeps");
+                        ui.add(egui::Slider::new(&mut p.substeps, 1..=16))
+                            .on_hover_text("Solver steps per frame: more is steadier and slower.");
+                        ui.end_row();
+                    });
+                });
+                egui::CollapsingHeader::new("Environment").default_open(true).show(ui, |ui| {
+                    egui::Grid::new("phys_env").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.checkbox(&mut p.gravity, "Gravity");
+                        ui.horizontal(|ui| {
+                            ui.add_enabled_ui(p.gravity, |ui| {
+                                axis_combo(ui, "phys_gravity_dir", &mut p.gravity_dir);
+                                ui.add(
+                                    egui::DragValue::new(&mut p.gravity_strength)
+                                        .range(0.0..=100.0)
+                                        .speed(0.05)
+                                        .suffix(" m/s²"),
+                                );
+                            });
+                        });
+                        ui.end_row();
+                        ui.label("Air drag");
+                        ui.add(egui::Slider::new(&mut p.air_drag, 0.0..=5.0))
+                            .on_hover_text("Velocity lost to the air each second.");
+                        ui.end_row();
+                        ui.checkbox(&mut p.floor, "Floor");
+                        ui.add_enabled(
+                            p.floor,
+                            egui::DragValue::new(&mut p.floor_height).speed(0.01).prefix("height "),
+                        );
+                        ui.end_row();
+                    });
+                });
+                egui::CollapsingHeader::new("Wind").default_open(true).show(ui, |ui| {
+                    ui.checkbox(&mut p.wind, "Wind");
+                    ui.add_enabled_ui(p.wind, |ui| {
+                        egui::Grid::new("phys_wind").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                            // Heading about the up axis and rise above the horizon, in degrees.
+                            let d = p.wind_dir.normalize_or(Vec3::Z);
+                            let mut heading = d.x.atan2(d.z).to_degrees();
+                            let mut rise = d.y.clamp(-1.0, 1.0).asin().to_degrees();
+                            ui.label("Blows toward");
+                            let h = ui
+                                .add(egui::Slider::new(&mut heading, -180.0..=180.0).suffix("°"))
+                                .on_hover_text("0° is +Z, 90° is +X.");
+                            ui.end_row();
+                            ui.label("Rise");
+                            let r = ui.add(egui::Slider::new(&mut rise, -60.0..=60.0).suffix("°"));
+                            ui.end_row();
+                            if h.changed() || r.changed() {
+                                let (hs, hc) = heading.to_radians().sin_cos();
+                                let (rs, rc) = rise.to_radians().sin_cos();
+                                p.wind_dir = Vec3::new(hs * rc, rs, hc * rc);
+                            }
+                            ui.label("Speed");
+                            ui.add(egui::Slider::new(&mut p.wind_speed, 0.0..=30.0).suffix(" m/s"));
+                            ui.end_row();
+                            ui.label("Gusts");
+                            ui.add(egui::Slider::new(&mut p.gust, 0.0..=1.0));
+                            ui.end_row();
+                            ui.label("Gust rate");
+                            ui.add(egui::Slider::new(&mut p.gust_rate, 0.0..=3.0).suffix(" /s"));
+                            ui.end_row();
+                            ui.label("Turbulence");
+                            ui.add(egui::Slider::new(&mut p.turbulence, 0.0..=1.5));
+                            ui.end_row();
+                            ui.label("Swirl size");
+                            ui.add(egui::Slider::new(&mut p.turbulence_scale, 0.02..=5.0).logarithmic(true));
+                            ui.end_row();
+                            ui.label("Seed");
+                            ui.horizontal(|ui| {
+                                ui.add(egui::DragValue::new(&mut p.seed));
+                                if ui.small_button("New").on_hover_text("Other gusts, same strength").clicked() {
+                                    p.seed = p.seed.wrapping_mul(747_796_405).wrapping_add(2_891_336_453) % 100_000;
+                                }
+                            });
+                            ui.end_row();
+                            let mut zone = p.wind_zone.is_some();
+                            ui.checkbox(&mut zone, "Wind zone");
+                            let mut z = p.wind_zone.unwrap_or(WindZone { center: Vec3::ZERO, radius: 2.0, inner: 0.5 });
+                            ui.add_enabled_ui(zone, |ui| {
+                                ui.vertical(|ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.label("Centre");
+                                        for c in [&mut z.center.x, &mut z.center.y, &mut z.center.z] {
+                                            ui.add(egui::DragValue::new(c).speed(0.01));
+                                        }
+                                    });
+                                    ui.add(
+                                        egui::Slider::new(&mut z.radius, 0.05..=50.0).logarithmic(true).text("radius"),
+                                    );
+                                    ui.add(egui::Slider::new(&mut z.inner, 0.0..=1.0).text("full strength"));
+                                });
+                            });
+                            p.wind_zone = zone.then_some(z);
+                            ui.end_row();
+                        });
+                    });
+                });
+                egui::CollapsingHeader::new("Pieces").default_open(true).show(ui, |ui| {
+                    ui.weak("Pieces are static colliders unless set to Cloth or Hair.");
+                    for (id, name, furry, clothable) in &pieces {
+                        let role = p.role_of(*id);
+                        ui.push_id(id, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(name);
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    egui::ComboBox::from_id_salt("role").selected_text(role.label()).show_ui(
+                                        ui,
+                                        |ui| {
+                                            let options = [
+                                                (Role::Collider, true),
+                                                (Role::Cloth(ClothRole::default()), *clothable),
+                                                (Role::Hair(HairRole::default()), *furry),
+                                                (Role::None, true),
+                                            ];
+                                            for (option, enabled) in options {
+                                                let same =
+                                                    std::mem::discriminant(&option) == std::mem::discriminant(&role);
+                                                if ui
+                                                    .add_enabled(
+                                                        enabled,
+                                                        egui::Button::selectable(same, option.label()),
+                                                    )
+                                                    .clicked()
+                                                    && !same
+                                                {
+                                                    role_change = Some((*id, option));
+                                                }
+                                            }
+                                        },
+                                    );
+                                });
+                            });
+                            match role {
+                                Role::Cloth(mut c) => {
+                                    let mut changed = false;
+                                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.label("Fabric");
+                                            for (i, preset) in Preset::ALL.into_iter().enumerate() {
+                                                changed |= ui
+                                                    .selectable_value(&mut c.preset, i as u8, preset.label())
+                                                    .changed();
+                                            }
+                                        });
+                                        changed |= ui.checkbox(&mut c.pin_mask, "Pin masked vertices").changed();
+                                        let mut above = c.pin_above.is_some();
+                                        let mut height = c.pin_above.unwrap_or(0.95);
+                                        ui.horizontal(|ui| {
+                                            changed |= ui.checkbox(&mut above, "Pin above").changed();
+                                            changed |= ui
+                                                .add_enabled(
+                                                    above,
+                                                    egui::Slider::new(&mut height, 0.0..=1.0).text("of height"),
+                                                )
+                                                .changed();
+                                        });
+                                        c.pin_above = above.then_some(height);
+                                        let groups = groups
+                                            .iter()
+                                            .find(|(g, _)| g == id)
+                                            .map(|(_, g)| g.clone())
+                                            .unwrap_or_default();
+                                        if groups.len() > 1 {
+                                            ui.horizontal(|ui| {
+                                                ui.label("Pin face group");
+                                                let text =
+                                                    c.pin_group.map_or_else(|| "None".into(), |g| format!("Group {g}"));
+                                                egui::ComboBox::from_id_salt("pin_group").selected_text(text).show_ui(
+                                                    ui,
+                                                    |ui| {
+                                                        changed |= ui
+                                                            .selectable_value(&mut c.pin_group, None, "None")
+                                                            .changed();
+                                                        for &g in &groups {
+                                                            changed |= ui
+                                                                .selectable_value(
+                                                                    &mut c.pin_group,
+                                                                    Some(g),
+                                                                    format!("Group {g}"),
+                                                                )
+                                                                .changed();
+                                                        }
+                                                    },
+                                                );
+                                            });
+                                        }
+                                        let mut auto = c.thickness <= 0.0;
+                                        ui.horizontal(|ui| {
+                                            changed |= ui.checkbox(&mut auto, "Auto thickness").changed();
+                                            if !auto {
+                                                if c.thickness <= 0.0 {
+                                                    c.thickness = 0.01;
+                                                }
+                                                changed |= ui
+                                                    .add(
+                                                        egui::DragValue::new(&mut c.thickness)
+                                                            .range(1e-4..=10.0)
+                                                            .speed(0.0005),
+                                                    )
+                                                    .changed();
+                                            }
+                                        });
+                                        if auto {
+                                            c.thickness = 0.0;
+                                        }
+                                        changed |= ui.checkbox(&mut c.self_collision, "Self-collision").changed();
+                                    });
+                                    if changed {
+                                        p.set_role(*id, Role::Cloth(c));
+                                    }
+                                }
+                                Role::Hair(mut h) => {
+                                    let mut changed = false;
+                                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                                        changed |= ui
+                                            .add(egui::Slider::new(&mut h.stiffness, 0.0..=1.0).text("Stiffness"))
+                                            .changed();
+                                        changed |= ui
+                                            .add(egui::Slider::new(&mut h.damping, 0.0..=1.0).text("Damping"))
+                                            .changed();
+                                        changed |= ui
+                                            .add(
+                                                egui::Slider::new(&mut h.wind_response, 0.0..=3.0)
+                                                    .text("Wind response"),
+                                            )
+                                            .changed();
+                                        changed |= ui
+                                            .checkbox(&mut h.collide, "Collide with the body and colliders")
+                                            .changed();
+                                    });
+                                    if changed {
+                                        p.set_role(*id, Role::Hair(h));
+                                    }
+                                }
+                                Role::None | Role::Collider => {}
+                            }
+                        });
+                    }
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    bake = ui.button("Bake frames").clicked();
+                    if let Some(cache) = &ed.timeline.cache {
+                        let state = if ed.timeline.stale { " (out of date)" } else { "" };
+                        ui.weak(format!(
+                            "Baked {}–{} at {} fps{state}, {:.1} MB",
+                            cache.start,
+                            cache.end,
+                            cache.fps,
+                            cache.bytes() as f32 / 1_048_576.0
+                        ));
+                    }
+                });
+            });
+        });
+    if p != before {
+        ed.physics_set(p, dragging);
+    }
+    if let Some((id, role)) = role_change {
+        ed.physics_set_role(id, role);
+    }
+    if bake {
+        ed.physics_bake();
+    }
+    if !open {
+        ed.timeline.show_panel = false;
+    }
+}
