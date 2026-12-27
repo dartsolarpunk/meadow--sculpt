@@ -10631,7 +10631,7 @@ mod tests {
             assert_eq!(ed.keymap, keymap, "{} leaves the keymap alone", look.name);
             assert_eq!(ed.matcap, matcap, "{} leaves the material alone", look.name);
         }
-        // Classic is the default look, so Reset to default matches it.
+        // Meadow is the default look, so Reset to default matches it.
         ed.theme = ThemePreset::Midnight;
         ed.high_contrast = true;
         ed.ui_scale = 1.4;
@@ -10645,8 +10645,7 @@ mod tests {
         assert_eq!((ed.theme, ed.accent, ed.corner_style), (classic.theme, classic.accent, classic.corners));
         assert!(!ed.high_contrast);
         assert_eq!(ed.ui_scale, 1.0);
-        assert_eq!(ed.view.background, oxy_render::ViewSettings::default().background);
-        assert_eq!(ed.view.background, classic.background.1, "Classic's background is the default one");
+        assert_eq!(ed.view.background, classic.background.1, "Meadow's navy background is the default one");
     }
 
     #[test]

@@ -2751,13 +2751,15 @@ impl Editor {
     /// terracotta accent, rounded corners, normal sliders, theme button and clay brush icon colors, 100% interface
     /// scale and the default viewport background.
     pub fn reset_theme(&mut self) {
-        self.theme = crate::settings::ThemePreset::default();
+        // The Meadow look (navy and gold) is the default, as in a fresh settings file.
+        let fresh = crate::settings::Settings::default();
+        self.theme = fresh.theme;
         self.atelier_workspace = Default::default();
         self.atelier_shelf = true;
         self.theme_mix = Default::default();
         self.high_contrast = false;
-        self.accent = crate::settings::AccentPreset::default();
-        self.corner_style = crate::settings::CornerStyle::default();
+        self.accent = fresh.accent;
+        self.corner_style = fresh.corner_style;
         self.slider_size = crate::settings::SliderSize::default();
         self.button_color = None;
         self.ui_tint_color = None;
@@ -2769,6 +2771,9 @@ impl Editor {
             self.ui_scale = 1.0;
         }
         self.view.reset_background();
+        self.view.background_style = fresh.background_style;
+        self.view.background = fresh.background;
+        self.view.background_center = fresh.background_center;
         self.status = "Theme reset to the default look".into();
     }
 
@@ -21537,7 +21542,7 @@ mod tests {
         use crate::settings::{Settings, ThemePreset, Workspace};
         let mut ed = Editor::default();
         let original = crate::custom_layout::export(&ed);
-        assert_eq!(Settings::from_text("").theme, ThemePreset::Graphite);
+        assert_eq!(Settings::from_text("").theme, ThemePreset::Midnight, "Meadow's navy look by default");
         ed.theme = ThemePreset::Atelier;
         ed.atelier_workspace = Workspace::Presentation;
         ed.atelier_shelf = false;
@@ -21549,7 +21554,7 @@ mod tests {
         assert!(!reopened.atelier_shelf);
         assert_eq!(crate::custom_layout::export(&reopened), original);
         reopened.reset_theme();
-        assert_eq!(reopened.theme, ThemePreset::Graphite);
+        assert_eq!(reopened.theme, ThemePreset::Midnight);
         assert_eq!(reopened.atelier_workspace, Workspace::Sculpt);
         assert!(reopened.atelier_shelf);
     }

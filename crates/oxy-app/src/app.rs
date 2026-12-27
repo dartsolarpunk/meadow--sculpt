@@ -617,12 +617,12 @@ impl App {
             .with_min_inner_size(winit::dpi::LogicalSize::new(min_w, min_h))
             // The title bar / window list icon. Without it, Windows shows a
             // generic icon there even though the exe has one.
-            .with_window_icon(window_icon(include_bytes!("../../../packaging/icons/oxybrush-32.png")));
+            .with_window_icon(window_icon(include_bytes!("../../../packaging/meadow/meadow-sculpt-32.png")));
         // The taskbar and Alt+Tab use the large icon.
         #[cfg(target_os = "windows")]
         let attrs = winit::platform::windows::WindowAttributesExtWindows::with_taskbar_icon(
             attrs,
-            window_icon(include_bytes!("../../../packaging/icons/oxybrush-256.png")),
+            window_icon(include_bytes!("../../../packaging/meadow/meadow-sculpt-256.png")),
         );
         // Keep the drop shadow a window without the system frame would lose.
         #[cfg(target_os = "windows")]
@@ -3581,8 +3581,8 @@ mod tests {
     #[test]
     fn window_icons_decode() {
         for png in [
-            &include_bytes!("../../../packaging/icons/oxybrush-32.png")[..],
-            &include_bytes!("../../../packaging/icons/oxybrush-256.png")[..],
+            &include_bytes!("../../../packaging/meadow/meadow-sculpt-32.png")[..],
+            &include_bytes!("../../../packaging/meadow/meadow-sculpt-256.png")[..],
         ] {
             assert!(super::window_icon(png).is_some());
         }

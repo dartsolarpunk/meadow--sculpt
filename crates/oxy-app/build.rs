@@ -3,12 +3,12 @@
 //! On other targets this does nothing.
 
 fn main() {
-    println!("cargo:rerun-if-changed=../../packaging/icons/oxybrush.ico");
+    println!("cargo:rerun-if-changed=../../packaging/meadow/meadow-sculpt.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("../../packaging/icons/oxybrush.ico")
+    res.set_icon("../../packaging/meadow/meadow-sculpt.ico")
         .set("ProductName", "OxyBrush")
         .set("FileDescription", "OxyBrush digital sculpting")
         .set("LegalCopyright", "The OxyBrush Contributors. MIT OR Apache-2.0");

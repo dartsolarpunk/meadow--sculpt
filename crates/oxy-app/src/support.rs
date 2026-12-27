@@ -314,7 +314,7 @@ mod tests {
         let info =
             SystemInfo { gpu: Some("Test GPU".into()), gpu_backend: Some("Vulkan".into()), ..Default::default() };
         let url = info.bug_report_url();
-        assert!(url.starts_with("https://github.com/crisprintsstuff/OxyBrush/issues/new?template=bug_report.yml"));
+        assert!(url.starts_with("https://github.com/dartsolarpunk/meadow--sculpt/issues/new?template=bug_report.yml"));
         assert!(url.contains("&gpu=Test%20GPU%20%28Vulkan%29"));
         assert!(info.text().contains("GPU: Test GPU (Vulkan)"));
     }
