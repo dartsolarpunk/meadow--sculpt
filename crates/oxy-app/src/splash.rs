@@ -963,7 +963,9 @@ mod tests {
             ..Default::default()
         };
         let mut action = None;
-        let _ = ctx.run_ui(raw, |ui| action = draw(ui.ctx(), ed));
+        let mut out = ctx.run_ui(raw, |ui| action = draw(ui.ctx(), ed));
+        // No renderer here to upload the layers to.
+        out.textures_delta.clear();
         action
     }
 
