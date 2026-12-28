@@ -49,6 +49,7 @@ mod parts;
 mod parts_ui;
 mod performance_report;
 mod physics_anim;
+mod physics_interop;
 mod physics_ui;
 mod pieces_ops;
 mod plugins;

@@ -30,6 +30,8 @@ pub enum MenuId {
     ExportFormat(ExportFormat),
     ExportScreenshot,
     Gltf(oxy_io::GltfCompression),
+    /// Toggle physics & animation in glTF/GLB exports.
+    ExportPhysics,
     /// Send back to the linked app; `true` also closes the document.
     SendBackLink(bool),
     UndoScene,
@@ -345,6 +347,7 @@ fn file_menu(ed: &Editor) -> Vec<Node> {
             .map(|&c| check(MenuId::Gltf(c), c.label(), ed.gltf_compression == c))
             .collect(),
     ));
+    v.push(check(MenuId::ExportPhysics, "Include physics & animation (glTF, for Blender)", ed.export_physics));
     v.extend([
         item(MenuId::ExportScreenshot, "Export screenshot…"),
         Node::Separator,
@@ -773,6 +776,7 @@ pub fn activate(ed: &mut Editor, ctx: &egui::Context, id: MenuId) -> Option<UiAc
         MenuId::ExportFormat(f) => ed.export_format = f,
         MenuId::ExportScreenshot => ed.open_screenshot_export(),
         MenuId::Gltf(c) => ed.gltf_compression = c,
+        MenuId::ExportPhysics => ed.export_physics = !ed.export_physics,
         MenuId::SendBackLink(close) => ed.send_back_link(close),
         MenuId::UndoScene => ed.undo_scene(),
         MenuId::RedoScene => ed.redo_scene(),

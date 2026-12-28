@@ -1173,6 +1173,9 @@ fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy:
         })
         .response
         .on_hover_text("How .glb and .gltf exports are compressed. Also in Preferences > General.");
+        ui.checkbox(&mut ed.export_physics, "Include physics & animation").on_hover_text(
+            "glTF/GLB exports carry the physics settings, piece roles and baked frames: cloth plays as shape keys in Blender, and the Tessera Projection add-on sets the simulation up again.",
+        );
         if ui.button("Export screenshot…").clicked() {
             ed.open_screenshot_export();
         }

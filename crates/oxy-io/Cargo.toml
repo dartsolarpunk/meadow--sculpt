@@ -23,6 +23,10 @@ i_overlay = "9.2.1"
 usvg = { version = "0.50.0", default-features = false }
 oxy-sculpt.workspace = true
 png.workspace = true
+log.workspace = true
+miniz_oxide.workspace = true
+# zstd decoding for compressed .blend files (MIT).
+ruzstd = "0.8"
 
 # Retain the native parser's ahash map and use the standard map on WASM.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

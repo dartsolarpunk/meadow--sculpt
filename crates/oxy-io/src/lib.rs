@@ -16,6 +16,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 pub mod alpha_png;
+mod blend;
 pub mod bridge;
 pub mod extrusion;
 mod extrusion_profile;
@@ -26,10 +27,13 @@ mod meshopt;
 mod ply;
 mod scene;
 pub mod svg;
+pub mod tessera;
 pub mod text;
 mod threemf;
 
+pub use blend::{BlendHeader, BlendSummary, import_blend, inspect_blend};
 pub use gltf::GltfCompression;
+pub use gltf_import::import_gltf_with_physics;
 pub use ply::{read_ply, write_ply};
 pub use scene::{
     ExportOptions, ExportPiece, ExportShape, ExportStats, export_animated_mix, export_obj_bytes, export_pieces,
@@ -78,6 +82,11 @@ pub fn import(path: &Path) -> Result<Mesh> {
             let parts: Vec<MeshData> = pieces.iter().map(|(_, m)| m.to_data()).collect();
             Ok(Mesh::from_data(MeshData::join(&parts)))
         }
+        "blend" => {
+            let pieces = import_blend(&std::fs::read(path)?)?;
+            let parts: Vec<MeshData> = pieces.iter().map(|(_, m)| m.to_data()).collect();
+            Ok(Mesh::from_data(MeshData::join(&parts)))
+        }
         "fbx" => {
             let pieces = fbx_import::import_pieces(&std::fs::read(path)?, "Imported")?;
             let parts: Vec<MeshData> = pieces.iter().map(|(_, m)| m.to_data()).collect();
@@ -99,6 +108,7 @@ pub fn import_pieces(path: &Path) -> Result<Vec<(String, Mesh)>> {
         "ztl" | "zpr" => oxy_ztl::import_pieces(&std::fs::read(path)?).map_err(Error::Format),
         "glb" | "gltf" => gltf_import::import_pieces(path, &stem),
         "fbx" => fbx_import::import_pieces(&std::fs::read(path)?, &stem),
+        "blend" => import_blend(&std::fs::read(path)?),
         other => Err(Error::Unsupported(other.to_string())),
     }
 }
@@ -377,6 +387,24 @@ fn finish(positions: Vec<Vec3>, tris: Vec<[u32; 3]>, colors: Vec<Option<Vec3>>, 
     finish_with(positions, tris, colors, uvs, Vec::new(), Vec::new())
 }
 
+/// [`finish`], also giving each input point's point in the mesh.
+fn finish_mapped(
+    positions: Vec<Vec3>,
+    tris: Vec<[u32; 3]>,
+    colors: Vec<Option<Vec3>>,
+    uvs: Vec<[Vec2; 3]>,
+) -> Result<(Mesh, Vec<u32>)> {
+    let (mesh, weld) = finish_with_map(positions, tris, colors, uvs, Vec::new(), Vec::new())?;
+    let mut inverse = vec![u32::MAX; mesh.source_vertices().iter().map(|&s| s as usize + 1).max().unwrap_or(0)];
+    for (v, &s) in mesh.source_vertices().iter().enumerate() {
+        if inverse[s as usize] == u32::MAX {
+            inverse[s as usize] = v as u32;
+        }
+    }
+    let map = weld.iter().map(|&w| inverse.get(w as usize).copied().unwrap_or(u32::MAX)).collect();
+    Ok((mesh, map))
+}
+
 /// [`finish`] with face groups (one per triangle, or empty) and, for files
 /// made of polygons, the polygon each triangle came from (`faces`, or
 /// empty): see [`keep_polygons`].
@@ -388,6 +416,18 @@ pub(crate) fn finish_with(
     groups: Vec<u32>,
     faces: Vec<u32>,
 ) -> Result<Mesh> {
+    finish_with_map(positions, tris, colors, uvs, groups, faces).map(|(mesh, _)| mesh)
+}
+
+/// [`finish_with`] and the weld: each input point's point in the welded `MeshData`.
+fn finish_with_map(
+    positions: Vec<Vec3>,
+    tris: Vec<[u32; 3]>,
+    colors: Vec<Option<Vec3>>,
+    uvs: Vec<[Vec2; 3]>,
+    groups: Vec<u32>,
+    faces: Vec<u32>,
+) -> Result<(Mesh, Vec<u32>)> {
     if tris.is_empty() {
         return Err(Error::Format("no triangles".into()));
     }
@@ -427,7 +467,7 @@ pub(crate) fn finish_with(
     let groups = if groups.len() == tris.len() { groups } else { Vec::new() };
     let mesh = Mesh::from_data(MeshData { positions, triangles: tris, color, uv, groups, ..Default::default() });
     keep_polygons(&mesh, &faces);
-    Ok(mesh)
+    Ok((mesh, map))
 }
 
 /// Tell `mesh` which of its edges lie inside the file's polygons, so its

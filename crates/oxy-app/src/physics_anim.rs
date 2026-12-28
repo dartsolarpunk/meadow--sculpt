@@ -14,6 +14,7 @@ use crate::editor::{Drag, Editor, JobResult};
 use glam::{Vec2, Vec3};
 use meadow_sim::{Cloth, Collider, Environment, Hair, HairParams, Preset, Quality, Wind};
 use oxy_doc::Piece;
+use oxy_doc::bake::{ClothBake, HairBake, Quantized, SavedBake};
 use oxy_doc::physics::{ClothRole, HairRole, Physics, Role};
 use oxy_history::Step;
 use oxy_mesh::Mesh;
@@ -106,7 +107,7 @@ struct ClothTrack {
     piece: u64,
     rest: Arc<Vec<Vec3>>,
     /// Frames after the first (the first is the rest pose).
-    frames: Vec<Quantized>,
+    frames: Arc<Vec<Quantized>>,
     template: Option<Mesh>,
 }
 
@@ -114,38 +115,7 @@ struct HairTrack {
     piece: u64,
     coat: Arc<Coat>,
     rig: GuideRig,
-    frames: Vec<Vec<Vec2>>,
-}
-
-/// Positions stored as 16 bits per axis within the frame's bounding box.
-struct Quantized {
-    lo: Vec3,
-    step: Vec3,
-    q: Vec<[u16; 3]>,
-}
-
-impl Quantized {
-    fn new(points: &[Vec3]) -> Self {
-        let (lo, hi) =
-            points.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(l, h), p| (l.min(*p), h.max(*p)));
-        let step = ((hi - lo) / 65535.0).max(Vec3::splat(1e-12));
-        let q = points
-            .iter()
-            .map(|p| {
-                let c = ((*p - lo) / step).round().clamp(Vec3::ZERO, Vec3::splat(65535.0));
-                [c.x as u16, c.y as u16, c.z as u16]
-            })
-            .collect();
-        Self { lo, step, q }
-    }
-
-    fn decode(&self) -> Vec<Vec3> {
-        self.q.iter().map(|c| self.lo + Vec3::new(c[0] as f32, c[1] as f32, c[2] as f32) * self.step).collect()
-    }
-
-    fn bytes(&self) -> usize {
-        self.q.len() * 6 + 24
-    }
+    frames: Arc<Vec<Vec<Vec2>>>,
 }
 
 impl Cache {
@@ -432,16 +402,187 @@ fn simulate(input: Input, stop: &AtomicBool, live: &Mutex<Progress>) -> Result<O
         cloth: cloth_in
             .into_iter()
             .zip(cloth_frames)
-            .map(|(c, frames)| ClothTrack { piece: c.piece, rest: Arc::new(c.positions), frames, template: None })
+            .map(|(c, frames)| ClothTrack {
+                piece: c.piece,
+                rest: Arc::new(c.positions),
+                frames: Arc::new(frames),
+                template: None,
+            })
             .collect(),
         hair: hair_in
             .into_iter()
             .zip(hair_frames)
-            .map(|(h, frames)| HairTrack { piece: h.piece, coat: h.coat, rig: h.rig, frames })
+            .map(|(h, frames)| HairTrack { piece: h.piece, coat: h.coat, rig: h.rig, frames: Arc::new(frames) })
             .collect(),
     };
     Ok(Outcome { token: 0, cache, cancelled: cancelled || unstable })
 }
+
+/// The bake to save with document `index` (the `PBAK` section), if the timeline holds one for
+/// it. Pieces become their places in the saved list. A bake that is out of date is saved
+/// marked stale, so it reopens as out of date instead of being lost.
+pub(crate) fn saved_bake(ed: &Editor, index: usize) -> Option<SavedBake> {
+    let doc = ed.documents.get(index)?;
+    let cache = ed.timeline.cache.as_ref().filter(|c| c.document == doc.id)?;
+    let place = |id: u64| doc.scene.index_of(id).and_then(|i| u32::try_from(i).ok());
+    let stale = (index == ed.active_document && ed.timeline.stale) || cache_changed(&doc.scene, cache);
+    Some(SavedBake {
+        fps: cache.fps,
+        start: cache.start,
+        end: cache.end,
+        cloth: cache
+            .cloth
+            .iter()
+            .filter_map(|t| Some(ClothBake { piece: place(t.piece)?, frames: Arc::clone(&t.frames) }))
+            .collect(),
+        hair: cache
+            .hair
+            .iter()
+            .filter_map(|t| {
+                Some(HairBake {
+                    piece: place(t.piece)?,
+                    guides: t.rig.guides.clone(),
+                    lengths: t.rig.lengths.clone(),
+                    rest: t.rig.rest_directions.clone(),
+                    points: t.rig.points_per_strand() as u32,
+                    frames: Arc::clone(&t.frames),
+                })
+            })
+            .collect(),
+        stale,
+    })
+}
+
+/// Whether the scene no longer matches what `cache` was baked from.
+fn cache_changed(scene: &oxy_doc::Scene, cache: &Cache) -> bool {
+    cache
+        .sources
+        .iter()
+        .any(|(id, v, fur)| scene.get(*id).is_none_or(|p| versions(p) != *v || fur_key(p) != *fur || !p.visible))
+        || match &scene.physics {
+            Some(p) => *p != cache.settings,
+            None => Physics::default() != cache.settings,
+        }
+}
+
+/// Put a bake read from a project (or an import) back on the timeline for the open document.
+/// Returns a note for the status line.
+pub(crate) fn restore_bake(ed: &mut Editor, saved: SavedBake) -> String {
+    let physics = ed.physics();
+    let frames = (saved.end - saved.start) as usize;
+    let mut cloth = Vec::new();
+    let mut hair = Vec::new();
+    let mut stale = saved.stale;
+    for t in saved.cloth {
+        let Some(piece) = ed.scene.pieces.get(t.piece as usize) else {
+            stale = true;
+            continue;
+        };
+        let n = piece.mesh.vertex_count();
+        if t.frames.len() != frames || t.frames.iter().any(|f| f.len() != n) {
+            stale = true;
+            continue;
+        }
+        cloth.push(ClothTrack {
+            piece: piece.id,
+            rest: Arc::new(piece.mesh.positions.clone()),
+            frames: t.frames,
+            template: Some(piece.mesh.clone()),
+        });
+    }
+    for t in saved.hair {
+        let Some(piece) = ed.scene.pieces.get(t.piece as usize) else {
+            stale = true;
+            continue;
+        };
+        let rigged = piece.fur.as_ref().and_then(|c| c.with_groom(&piece.mesh)).and_then(|coat| {
+            let rig = coat.guide_rig(&piece.mesh, t.points as usize)?;
+            (rig.guides == t.guides).then_some((coat, rig))
+        });
+        let Some((coat, rig)) = rigged.filter(|_| t.frames.iter().all(|f| f.len() == t.guides.len())) else {
+            stale = true;
+            continue;
+        };
+        if t.frames.len() != frames {
+            stale = true;
+            continue;
+        }
+        hair.push(HairTrack { piece: piece.id, coat: Arc::new(coat), rig, frames: t.frames });
+    }
+    if cloth.is_empty() && hair.is_empty() {
+        return "The saved physics bake didn't match its pieces and was left out".into();
+    }
+    let sources = ed
+        .scene
+        .pieces
+        .iter()
+        .filter(|p| p.visible && p.mesh.triangle_count() > 0 && physics.role_of(p.id) != Role::None)
+        .map(|p| (p.id, versions(p), fur_key(p)))
+        .collect();
+    let cache = Cache {
+        document: ed.id,
+        start: saved.start,
+        end: saved.end,
+        fps: saved.fps,
+        settings: physics,
+        sources,
+        cloth,
+        hair,
+    };
+    let frames = cache.end - cache.start + 1;
+    ed.anim_rest();
+    ed.timeline.cache = Some(cache);
+    ed.timeline.stale = stale;
+    ed.timeline.shown = None;
+    ed.timeline.show_bar = true;
+    if stale {
+        format!("The saved physics bake ({frames} frames) is out of date: Bake again to play")
+    } else {
+        format!("Physics bake of {frames} frames restored: press play")
+    }
+}
+
+/// The live (current, not stale) bake of the open document: its frame range, each baked cloth
+/// piece's positions at every frame after the first, and each hair piece's coat, rig and
+/// headings. For export.
+pub(crate) struct BakeView {
+    pub start: u32,
+    pub end: u32,
+    pub cloth: Vec<(u64, Vec<Vec<Vec3>>)>,
+    pub hair: Vec<BakedHair>,
+}
+
+/// A hair piece's id, coat, rig and baked headings.
+pub(crate) type BakedHair = (u64, Arc<Coat>, GuideRig, Arc<Vec<Vec<Vec2>>>);
+
+pub(crate) fn live_bake(ed: &Editor) -> Option<BakeView> {
+    let cache = ed.live_cache()?;
+    Some(BakeView {
+        start: cache.start,
+        end: cache.end,
+        cloth: cache.cloth.iter().map(|t| (t.piece, t.frames.iter().map(Quantized::decode).collect())).collect(),
+        hair: cache.hair.iter().map(|t| (t.piece, Arc::clone(&t.coat), t.rig.clone(), Arc::clone(&t.frames))).collect(),
+    })
+}
+
+/// Hair solver settings a hair role becomes (as `simulate` sets them), for export.
+pub(crate) fn hair_solver(role: &HairRole, rig: &GuideRig, air_drag: f32) -> Vec<(String, f32)> {
+    let mean = rig.lengths.iter().sum::<f32>() / rig.len().max(1) as f32;
+    vec![
+        ("damping".into(), 1.0 - 0.5 * role.damping.clamp(0.0, 1.0)),
+        ("rest_shape".into(), 0.004 + 0.25 * role.stiffness * role.stiffness),
+        ("rest_shape_root".into(), 1.0),
+        ("rest_shape_tip".into(), 0.15),
+        ("bend_compliance".into(), 2e-4 + (1.0 - role.stiffness) * 1e-2),
+        ("collision_radius".into(), 0.03 * mean),
+        ("wind_drag".into(), 0.8 * role.wind_response),
+        ("air_drag".into(), air_drag),
+        ("substeps".into(), 2.0),
+    ]
+}
+
+/// Points per simulated fur guide (for export and import).
+pub(crate) const GUIDE_POINTS: usize = STRAND_POINTS;
 
 /// Install a finished bake. Returns the status line.
 pub(crate) fn finish(ed: &mut Editor, outcome: Outcome) -> String {
@@ -614,7 +755,7 @@ impl Editor {
     }
 
     /// The baked cache for the open document, if it is current.
-    fn live_cache(&self) -> Option<&Cache> {
+    pub(crate) fn live_cache(&self) -> Option<&Cache> {
         self.timeline.cache.as_ref().filter(|c| c.document == self.id && !self.timeline.stale)
     }
 
@@ -673,17 +814,10 @@ impl Editor {
         if let Some(cache) = &self.timeline.cache
             && cache.document == self.id
             && !self.timeline.stale
+            && cache_changed(&self.scene, cache)
         {
-            let changed = cache.sources.iter().any(|(id, v, fur)| {
-                self.scene.get(*id).is_none_or(|p| versions(p) != *v || fur_key(p) != *fur || !p.visible)
-            }) || match &self.scene.physics {
-                Some(p) => *p != cache.settings,
-                None => Physics::default() != cache.settings,
-            };
-            if changed {
-                self.timeline.stale = true;
-                self.anim_rest();
-            }
+            self.timeline.stale = true;
+            self.anim_rest();
         }
         // Editing while a frame is shown: go back to the rest pose the edit applies to.
         if !matches!(self.drag, Drag::None | Drag::Orbit | Drag::Pan | Drag::Zoom) && self.timeline.shown.is_some() {

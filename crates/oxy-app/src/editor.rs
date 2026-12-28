@@ -39,14 +39,18 @@ pub enum ExportFormat {
     Ply,
     /// 3MF Core: separate pieces in millimetres for slicers.
     Threemf,
+    /// glTF binary with the scene's physics and baked animation for Blender's Tessera
+    /// Projection add-on (docs/formats/meadow-tessera-gltf.md).
+    BlenderGlb,
 }
 
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 6] = [Self::Glb, Self::Gltf, Self::Obj, Self::Stl, Self::Ply, Self::Threemf];
+    pub const ALL: [ExportFormat; 7] =
+        [Self::Glb, Self::BlenderGlb, Self::Gltf, Self::Obj, Self::Stl, Self::Ply, Self::Threemf];
 
     pub fn extension(self) -> &'static str {
         match self {
-            Self::Glb => "glb",
+            Self::Glb | Self::BlenderGlb => "glb",
             Self::Gltf => "gltf",
             Self::Obj => "obj",
             Self::Stl => "stl",
@@ -63,6 +67,7 @@ impl ExportFormat {
             Self::Stl => "STL (3D printing)",
             Self::Ply => "PLY",
             Self::Threemf => "3MF (slicers, millimetres)",
+            Self::BlenderGlb => "Blender (Tessera) .glb: with physics & animation",
         }
     }
 
@@ -1159,6 +1164,8 @@ pub struct Job {
 struct LoadedImport {
     path: PathBuf,
     parts: Vec<ImportedPart>,
+    /// Physics and baked animation from a glTF file's `MEADOW_tessera_physics` extension.
+    physics: Option<oxy_io::tessera::TesseraScene>,
 }
 
 struct ImportedPart {
@@ -1825,6 +1832,8 @@ pub struct Editor {
     pub(crate) agent_origin: u64,
     /// How glTF/GLB exports are compressed (File menu, Preferences > General).
     pub gltf_compression: oxy_io::GltfCompression,
+    /// glTF/GLB exports include the scene's physics and baked animation (for Blender).
+    pub export_physics: bool,
     /// File type Export proposes. Native macOS save panels (as rfd opens
     /// them) have no file type list, so the type is chosen here.
     pub export_format: ExportFormat,
@@ -2180,6 +2189,7 @@ impl Default for Editor {
             agent_label: oxy_mcp::AGENT_LABEL.to_owned(),
             agent_origin: 0,
             gltf_compression: oxy_io::GltfCompression::None,
+            export_physics: true,
             export_format: ExportFormat::default(),
             plugin_running: None,
             plugin_running_doc: None,
@@ -7049,6 +7059,7 @@ impl Editor {
             show_groups: view.show_groups,
         });
         data.oxymorph = doc.oxymorph.as_ref().and_then(|morph| morph.saved(doc));
+        data.physics_bake = crate::physics_anim::saved_bake(self, idx);
         data.vdm_base = doc.vdm_base.as_ref().and_then(|base| base.saved(&doc.scene, &data));
         for (d, p) in data.pieces.iter_mut().zip(&doc.scene.pieces) {
             d.strokes = doc.living.saved(p);
@@ -7154,12 +7165,14 @@ impl Editor {
         let mut vdm_base = None;
         let mut viewport = None;
         let mut appearance = None;
+        let mut bake = None;
         match format::load(path).map(|mut d| {
             alphas = std::mem::take(&mut d.alphas);
             morph = d.oxymorph.take();
             vdm_base = d.vdm_base.take();
             viewport = d.viewport.take();
             appearance = d.viewport_appearance.take();
+            bake = d.physics_bake.take();
             Scene::from_data(d)
         }) {
             Ok(Some(scene)) => {
@@ -7170,12 +7183,16 @@ impl Editor {
                 self.replace_document(scene, Some(path.to_path_buf()));
                 let restored = self.restore_project_view(viewport, appearance, morph);
                 self.vdm_base = vdm_base.and_then(|base| crate::vdm_bake::Base::restore(&self.scene, base));
+                let bake_note = bake.map(|b| crate::physics_anim::restore_bake(self, b));
                 self.link = Link::detect(path, &self.scene);
                 self.protect_path(path);
                 self.remember_recent(path);
                 self.status = format!("Opened {} ({n} piece{})", path.display(), if n == 1 { "" } else { "s" });
                 if !restored {
                     self.status.push_str(". The saved OxyMorph mix did not match its source meshes");
+                }
+                if let Some(note) = bake_note {
+                    self.status = format!("{}. {note}", self.status);
                 }
                 self.performance_operation = Some(crate::performance_report::Operation::Open(started.elapsed()));
                 true
@@ -7189,6 +7206,11 @@ impl Editor {
                 false
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn open_project_for_tests(&mut self, path: &Path) -> bool {
+        self.open_project_now(path)
     }
 
     /// Whether File > Revert can reload the project: it has a saved file,
@@ -7413,7 +7435,11 @@ impl Editor {
         let first = self.scene.pieces.len();
         let mut steps = Vec::new();
         let mut findings = Vec::new();
-        for LoadedImport { path, parts } in loaded {
+        let mut physics_imports = Vec::new();
+        for LoadedImport { path, parts, physics } in loaded {
+            if let Some(p) = physics {
+                physics_imports.push((self.scene.pieces.len(), parts.len(), p));
+            }
             if file_count == 1 {
                 only_path = Some(path.clone());
             }
@@ -7467,6 +7493,10 @@ impl Editor {
         let bounds = self.scene.bounds();
         self.camera.frame(bounds);
         self.status = import_status(file_count, only_path.as_deref(), tris, piece_count, &failed, factor);
+        for (start, count, physics) in physics_imports {
+            let note = crate::physics_interop::apply_import(self, start, count, physics, factor.is_some());
+            self.status = format!("{}; {note}", self.status);
+        }
         let findings = self.import_findings.len();
         if findings > 0 {
             let pieces = if findings == 1 { "piece has" } else { "pieces have" };
@@ -7905,6 +7935,14 @@ impl Editor {
                 None => oxy_io::ExportPiece::new(&p.name, &p.mesh),
             })
             .collect();
+        if gltf
+            && (self.export_physics || self.export_format == ExportFormat::BlenderGlb)
+            && crate::physics_interop::has_physics(self)
+        {
+            self.status = crate::physics_interop::export(self, path, &pieces, &visible)
+                .unwrap_or_else(|e| format!("Export failed: {e}"));
+            return;
+        }
         let options = oxy_io::ExportOptions { gltf: self.gltf_compression, mm_per_unit: self.print_scale_mm_per_unit };
         let compressed = gltf && self.gltf_compression != oxy_io::GltfCompression::None;
         let threemf = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("3mf"));
@@ -8016,12 +8054,14 @@ impl Editor {
         let mut vdm_base = None;
         let mut viewport = None;
         let mut appearance = None;
+        let mut bake = None;
         match format::load(&r.path).map(|mut d| {
             alphas = std::mem::take(&mut d.alphas);
             morph = d.oxymorph.take();
             vdm_base = d.vdm_base.take();
             viewport = d.viewport.take();
             appearance = d.viewport_appearance.take();
+            bake = d.physics_bake.take();
             Scene::from_data(d)
         }) {
             Ok(Some(scene)) => {
@@ -8043,6 +8083,9 @@ impl Editor {
                 self.replace_document(scene, r.source_path.clone());
                 let restored = self.restore_project_view(viewport, appearance, morph);
                 self.vdm_base = vdm_base.and_then(|base| crate::vdm_bake::Base::restore(&self.scene, base));
+                if let Some(b) = bake {
+                    crate::physics_anim::restore_bake(self, b);
+                }
                 if let Some(orig) = &r.source_path {
                     self.protect_path(orig);
                 }
@@ -12505,7 +12548,17 @@ fn read_imports(paths: &[PathBuf]) -> ImportRead {
     let mut loaded = Vec::new();
     let mut failed = Vec::new();
     for path in paths {
-        match oxy_io::import_pieces(path) {
+        let gltf = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf"));
+        let mut physics = None;
+        let read = if gltf {
+            oxy_io::import_gltf_with_physics(path).map(|(parts, p)| {
+                physics = p;
+                parts
+            })
+        } else {
+            oxy_io::import_pieces(path)
+        };
+        match read {
             Ok(parts) if !parts.is_empty() => {
                 let parts = parts
                     .into_iter()
@@ -12514,7 +12567,7 @@ fn read_imports(paths: &[PathBuf]) -> ImportRead {
                         ImportedPart { name, mesh, inspection }
                     })
                     .collect();
-                loaded.push(LoadedImport { path: path.clone(), parts });
+                loaded.push(LoadedImport { path: path.clone(), parts, physics });
             }
             Ok(_) => failed.push((path.clone(), "contains no pieces".into())),
             Err(e) => failed.push((path.clone(), e.to_string())),

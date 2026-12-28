@@ -58,6 +58,10 @@ pub(crate) struct Geometry {
     pub animated_normals: Option<Vec<Vec3>>,
     /// UVs per triangle corner (RFC 0020), when the piece has them.
     pub uvs: Option<Vec<[oxy_mesh::Vec2; 3]>>,
+    /// Cloth pin weight per vertex (in `x`), for physics exports.
+    pub pins: Option<Vec<Vec3>>,
+    /// The shapes are baked physics frames, played by a STEP animation.
+    pub frame_targets: bool,
 }
 
 pub(crate) fn visible_geometry(piece: &ExportPiece) -> Geometry {
@@ -65,6 +69,15 @@ pub(crate) fn visible_geometry(piece: &ExportPiece) -> Geometry {
 }
 
 fn visible_geometry_with_normals(piece: &ExportPiece, end_normals: Option<&[Vec3]>) -> Geometry {
+    visible_geometry_mapped(piece, end_normals).0
+}
+
+/// [`visible_geometry`] and, for each of the mesh's points and triangles, its number in the
+/// geometry (`u32::MAX` when it isn't exported: only on hidden faces, or hidden).
+pub(crate) fn visible_geometry_mapped(
+    piece: &ExportPiece,
+    end_normals: Option<&[Vec3]>,
+) -> (Geometry, Vec<u32>, Vec<u32>) {
     let m = piece.mesh;
     let painted = m.is_painted();
     let mut remap = vec![u32::MAX; m.positions.len()];
@@ -78,11 +91,15 @@ fn visible_geometry_with_normals(piece: &ExportPiece, end_normals: Option<&[Vec3
         shapes: Vec::new(),
         animated_normals: end_normals.map(|_| Vec::new()),
         uvs: m.has_uvs().then(Vec::new),
+        pins: None,
+        frame_targets: false,
     };
+    let mut tri_remap = vec![u32::MAX; m.triangles.len()];
     for (t, tri) in m.triangles.iter().enumerate() {
         if m.hidden()[t] {
             continue;
         }
+        tri_remap[t] = g.triangles.len() as u32;
         if let Some(uvs) = &mut g.uvs {
             uvs.push(m.uvs()[t]);
         }
@@ -125,7 +142,7 @@ fn visible_geometry_with_normals(piece: &ExportPiece, end_normals: Option<&[Vec3
             g.shapes.push((shape.name.clone(), dense, shape.weight));
         }
     }
-    g
+    (g, remap, tri_remap)
 }
 
 impl Geometry {

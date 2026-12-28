@@ -382,6 +382,18 @@ fn primitive_triangles(mode: u64, idx: &[u32]) -> Vec<[u32; 3]> {
 
 /// Import the pieces of a `.glb` or `.gltf` file.
 pub(crate) fn import_pieces(path: &Path, stem: &str) -> Result<Vec<(String, oxy_mesh::Mesh)>> {
+    import_scene(path, stem, false).map(|(pieces, _)| pieces)
+}
+
+/// Import a `.glb` or `.gltf` file's pieces and, when it has the
+/// `MEADOW_tessera_physics` extension (see [`crate::tessera`]), its physics and baked
+/// animation, placed on the imported pieces.
+pub fn import_gltf_with_physics(path: &Path) -> Result<crate::tessera::PhysicsImport> {
+    let stem = path.file_stem().map_or("Imported".into(), |s| s.to_string_lossy().into_owned());
+    import_scene(path, &stem, true)
+}
+
+fn import_scene(path: &Path, stem: &str, physics: bool) -> Result<crate::tessera::PhysicsImport> {
     let bytes = std::fs::read(path)?;
     let (doc, bin) = split(&bytes)?;
     if !get(&doc, "asset").get("version").and_then(Value::as_str).is_some_and(|v| v.starts_with('2')) {
@@ -416,6 +428,7 @@ pub(crate) fn import_pieces(path: &Path, stem: &str) -> Result<Vec<(String, oxy_
         }
     };
     let mut pieces = Vec::new();
+    let mut metas = Vec::new();
     let mut skipped_draco = false;
     let mut stack: Vec<(usize, Mat4, usize)> = roots.into_iter().rev().map(|r| (r, Mat4::IDENTITY, 0)).collect();
     let mut visits = 0usize;
@@ -438,7 +451,9 @@ pub(crate) fn import_pieces(path: &Path, stem: &str) -> Result<Vec<(String, oxy_
         let mut colors: Vec<Option<Vec3>> = Vec::new();
         let mut uvs: Vec<[Vec2; 3]> = Vec::new();
         let flip = world.determinant() < 0.0;
-        for prim in get(mesh, "primitives").as_array().map_or(&[][..], Vec::as_slice) {
+        // The first primitive's points (in node space), where physics data lives.
+        let mut first: Option<Vec<Vec3>> = None;
+        for (pi, prim) in get(mesh, "primitives").as_array().map_or(&[][..], Vec::as_slice).iter().enumerate() {
             if prim.get("extensions").and_then(|e| e.get("KHR_draco_mesh_compression")).is_some()
                 && index(get(prim, "attributes"), "POSITION")
                     .is_none_or(|a| index(&get(&doc, "accessors")[a], "bufferView").is_none())
@@ -466,6 +481,9 @@ pub(crate) fn import_pieces(path: &Path, stem: &str) -> Result<Vec<(String, oxy_
             }
             let base = positions.len() as u32;
             let before = tris.len();
+            if pi == 0 && base == 0 {
+                first = Some(p.as_chunks::<3>().0.iter().map(|c| Vec3::from_array(*c)).collect());
+            }
             positions.extend(p.as_chunks::<3>().0.iter().map(|c| world.transform_point3(Vec3::from_array(*c))));
             let local = primitive_triangles(mode, &idx);
             tris.extend(local.iter().map(|t| {
@@ -506,7 +524,20 @@ pub(crate) fn import_pieces(path: &Path, stem: &str) -> Result<Vec<(String, oxy_
         if !uvs.is_empty() {
             uvs.resize(tris.len(), [Vec2::ZERO; 3]);
         }
-        pieces.push((name, crate::finish(positions, tris, colors, uvs)?));
+        let (mesh, map) = crate::finish_mapped(positions, tris, colors, uvs)?;
+        if let Some(local) = first {
+            let map = map[..local.len()].to_vec();
+            metas.push(crate::tessera::NodeMeta { node: ni, mesh: mi, world, local, map });
+        } else {
+            metas.push(crate::tessera::NodeMeta {
+                node: usize::MAX,
+                mesh: mi,
+                world,
+                local: Vec::new(),
+                map: Vec::new(),
+            });
+        }
+        pieces.push((name, mesh));
     }
     if pieces.is_empty() {
         return Err(err(if skipped_draco {
@@ -515,7 +546,13 @@ pub(crate) fn import_pieces(path: &Path, stem: &str) -> Result<Vec<(String, oxy_
             "no triangles in this glTF file"
         }));
     }
-    Ok(pieces)
+    let physics = if physics {
+        let rest: Vec<&[Vec3]> = pieces.iter().map(|(_, m)| m.positions.as_slice()).collect();
+        crate::tessera::read(&doc, &metas, &rest, &|a| data.floats(a))
+    } else {
+        None
+    };
+    Ok((pieces, physics))
 }
 
 #[cfg(test)]
