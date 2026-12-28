@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launch window before Android 12: the Dark Meadow backdrop with the night-meadow icon in the middle,
+<!-- The launch window before Android 12: the Dark Meadow backdrop with the Meadow Sculpt mark in the middle,
      so tapping the icon never flashes white. Android 12 and later use the splash attributes in values-v31. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/meadow_splash_background" />
