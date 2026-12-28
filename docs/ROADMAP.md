@@ -6,6 +6,8 @@
 > Effort is part-time weeks for one experienced contributor and is an
 > estimate, not a promise.
 >
+> Meadow Sculpt: physics bakes saved in projects (`PBAK`), [physics & animation in glTF for Blender's Tessera add-on](formats/meadow-tessera-gltf.md) (export and import), and `.blend` mesh import. Last updated 2026-12-28.
+>
 > [Curved text, surface placement and edge finishes](rfcs/0074-text-and-svg-geometry.md#placement-and-edge-finishes) on Stable. Last updated 2026-12-24.
 >
 > [Text and SVG extrusion](rfcs/0074-text-and-svg-geometry.md) on Stable. Last updated 2026-12-24.

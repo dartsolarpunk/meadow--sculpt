@@ -64,7 +64,39 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   the range, and a scrub track showing what is baked. Playback only changes what the viewport
   draws, never the pieces, so it makes no undo steps and saves nothing posed; **Apply frame** keeps
   the shown frame as the new shape in one undo step. Editing a simulated piece or a setting marks
-  the bake out of date until you bake again. The settings are saved in the project (`PHYS`).
+  the bake out of date until you bake again. The settings are saved in the project (`PHYS`),
+  and so is the bake (`PBAK`, compact: 16 bits per axis per point a frame for cloth, one heading
+  per fur guide a frame, then LZ4), so a reopened project plays straight away. A bake saved
+  after edits, or that no longer matches its pieces, opens as out of date.
+
+## Blender: send scenes with physics, open .blend files
+
+- **File → Export type → Blender (Tessera) .glb**, or any glTF/GLB export with **Include
+  physics & animation** ticked (on by default), writes standard glTF 2.0 that also carries the
+  physics: baked cloth as one morph target per frame and a STEP animation "Meadow physics",
+  which Blender's own glTF importer turns into shape keys and an action (the cloth plays in
+  plain Blender), plus the `MEADOW_tessera_physics` extension (environment, wind, every piece's
+  role and settings, cloth pin weights, fur guides with their baked motion) that the
+  **Tessera Projection** add-on (0.7.0 and later, Blender 5.2 LTS and 5.3) reads to set the
+  simulation up again, so you can keep going in Blender. The Blender type writes quantized
+  meshes instead of meshopt ones, since some Blender builds (the `bpy` package) have no meshopt
+  decoder. Very large bakes are written every Nth
+  frame to stay under about 256 MB. The format is in
+  [docs/formats/meadow-tessera-gltf.md](docs/formats/meadow-tessera-gltf.md).
+- **Importing** a `.glb`/`.gltf` with that extension (from Meadow or from Tessera's "Export for
+  Meadow Sculpt") restores the roles and settings (one undo step after the import), grows fur
+  combed along the file's guides on hair pieces that have none, turns cloth pins into the mask,
+  and puts the baked frames on the play bar. If the import was resized to fit the scene, the
+  frames are left out (bake again).
+- **File → Import** (or Open) reads Blender **`.blend`** files without Blender: every mesh
+  object, placed as in Blender (location, rotation, scale, parents) and turned from Blender's
+  Z-up to Meadow's Y-up, with its faces and first UV map, compressed (zstd or the older gzip) or
+  not, with the classic headers or the larger ones of Blender 5.0+. Tested on files saved by
+  Blender 3.0, 5.1 and 5.3. Modifiers,
+  shape keys, materials, curves and linked libraries are not applied.
+- **Writing `.blend` files is not offered**: a `.blend` must match Blender's internal data
+  layout for the exact version that opens it, and a file Blender misreads can crash it or lose
+  data. Use the Blender (Tessera) `.glb` export above, which Blender imports reliably.
 
 ## Build it yourself
 
