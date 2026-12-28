@@ -245,8 +245,8 @@ fn workflow_controls(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                     ed.show_color_filter = true;
                 }
             }
-            current_pickers(ui, ed, true);
-            selection_control(ui, ed, true);
+            current_pickers(ui, ed, PickerLook::Text);
+            selection_control(ui, ed, PickerLook::Text);
             if ed.quick_bar == QuickBar::Toolbar || ed.layout == UiLayout::Workstation {
                 quick_controls(ui, ed);
             }

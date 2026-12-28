@@ -318,12 +318,12 @@ impl App {
                 if let Some(l) = auto.layout {
                     e.layout = l;
                     // The first start with the slim touch layout (or a settings file from before
-                    // it): one narrow brush column and the settings panel tucked away.
+                    // it): the settings panel tucked away. The brush shelf starts folded to its
+                    // icon rail anyway (see `Settings::shelf_rail_known`) and opens wide.
                     if l == crate::settings::UiLayout::Touch
                         && e.slim_touch
                         && (first_start || !settings.slim_touch_known)
                     {
-                        e.narrow_shelf = true;
                         e.show_inspector = false;
                     }
                 }
@@ -2591,12 +2591,15 @@ impl App {
             self.editor.demo_drape(mode == "result");
             return;
         }
-        // MEADOW_DEMO_UI=plain|hidden|folded: screenshots of the interface itself, without
-        // the stroke settings window; with the whole UI hidden, or the shelf and quick bar folded.
+        // MEADOW_DEMO_UI=plain|hidden|folded|open|open-scrolled: screenshots of the interface
+        // itself, without the stroke settings window; with the whole UI hidden, the shelf (its
+        // icon rail) and quick bar folded, the shelf open, or the open shelf scrolled to the end.
         let ui_demo = std::env::var("MEADOW_DEMO_UI").ok();
         match ui_demo.as_deref() {
             Some("hidden") => self.editor.show_panels = false,
             Some("folded") => (self.editor.shelf_collapsed, self.editor.quick_bar_collapsed) = (true, true),
+            Some("open") => self.editor.shelf_collapsed = false,
+            Some("open-scrolled") => (self.editor.shelf_collapsed, self.editor.demo_shelf_scrolled) = (false, true),
             _ => {}
         }
         // A few deterministic strokes so automated screenshots show sculpting.

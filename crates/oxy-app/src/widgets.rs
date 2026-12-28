@@ -351,7 +351,6 @@ pub enum Icon {
     Grip,
     ChevronDown,
     ChevronRight,
-    ChevronLeft,
     ChevronUp,
     ExpandAll,
     CollapseAll,
@@ -473,10 +472,6 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
         Icon::ChevronRight => {
             let l = r * 0.55;
             p.add(Shape::line(vec![ctr + vec2(-l * 0.4, -l), ctr + vec2(l * 0.5, 0.0), ctr + vec2(-l * 0.4, l)], s));
-        }
-        Icon::ChevronLeft => {
-            let l = r * 0.55;
-            p.add(Shape::line(vec![ctr + vec2(l * 0.4, -l), ctr + vec2(-l * 0.5, 0.0), ctr + vec2(l * 0.4, l)], s));
         }
         Icon::ChevronUp => {
             let l = r * 0.55;
@@ -960,7 +955,20 @@ pub fn brush_row(ui: &mut Ui, k: BrushKind, selected: bool, key: Option<&str>) -
 
 /// Square brush icon button (compact layout's icon grid).
 pub fn brush_icon_button(ui: &mut Ui, k: BrushKind, selected: bool, size: f32, key: Option<&str>) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
+    brush_icon_button_sensed(ui, k, selected, size, key, Sense::click_and_drag())
+}
+
+/// [`brush_icon_button`] with a chosen sense: click only lets a drag that starts
+/// on it scroll the panel around it (touch screens) instead of moving the brush.
+pub fn brush_icon_button_sensed(
+    ui: &mut Ui,
+    k: BrushKind,
+    selected: bool,
+    size: f32,
+    key: Option<&str>,
+    sense: Sense,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), sense);
     response.widget_info(|| egui::WidgetInfo::selected(Role::Button, true, selected, k.label()));
     if ui.is_rect_visible(rect) {
         if sculptor_style() && selected {
@@ -1212,7 +1220,25 @@ pub fn paint_rotated_texture(ui: &Ui, tex: &egui::TextureHandle, rect: Rect, rot
 
 /// A large preview tile (brush, alpha, material) with a caption; click to pick.
 pub fn tile(ui: &mut Ui, preview: TilePreview<'_>, caption: &str, tooltip: &str, size: f32) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(size, size + 16.0), Sense::click());
+    tile_captioned(ui, preview, Some(caption), tooltip, size, tooltip)
+}
+
+/// A [`tile`] with no caption underneath: a square (the shelf's icon rail).
+/// `tooltip` names it (as the captioned tile does); `hover` is shown on hover.
+pub fn tile_icon(ui: &mut Ui, preview: TilePreview<'_>, tooltip: &str, hover: &str, size: f32) -> Response {
+    tile_captioned(ui, preview, None, tooltip, size, hover)
+}
+
+fn tile_captioned(
+    ui: &mut Ui,
+    preview: TilePreview<'_>,
+    caption: Option<&str>,
+    tooltip: &str,
+    size: f32,
+    hover: &str,
+) -> Response {
+    let height = if caption.is_some() { size + 16.0 } else { size };
+    let (rect, response) = ui.allocate_exact_size(vec2(size, height), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, tooltip));
     if ui.is_rect_visible(rect) {
         let v = ui.visuals();
@@ -1254,16 +1280,22 @@ pub fn tile(ui: &mut Ui, preview: TilePreview<'_>, caption: &str, tooltip: &str,
             v.weak_text_color(),
             Stroke::NONE,
         ));
-        let text = egui::RichText::new(caption).small();
-        let galley = egui::WidgetText::from(text).into_galley(
-            ui,
-            Some(egui::TextWrapMode::Truncate),
-            size,
-            egui::TextStyle::Small,
-        );
-        ui.painter().galley(pos2(img.center().x - galley.size().x / 2.0, img.bottom() + 2.0), galley, v.text_color());
+        if let Some(caption) = caption {
+            let text = egui::RichText::new(caption).small();
+            let galley = egui::WidgetText::from(text).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Truncate),
+                size,
+                egui::TextStyle::Small,
+            );
+            ui.painter().galley(
+                pos2(img.center().x - galley.size().x / 2.0, img.bottom() + 2.0),
+                galley,
+                v.text_color(),
+            );
+        }
     }
-    crate::tips::hover(response, tooltip)
+    crate::tips::hover(response, hover)
 }
 
 /// Clickable thumbnail used inside the picker grids.
@@ -1280,7 +1312,20 @@ pub fn thumb_sized(
     size: f32,
     tooltip: &str,
 ) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(size, size + 14.0), Sense::click_and_drag());
+    thumb_sized_sensed(ui, tex, label, selected, size, tooltip, Sense::click_and_drag())
+}
+
+/// [`thumb_sized`] with a chosen sense (see [`brush_icon_button_sensed`]).
+pub fn thumb_sized_sensed(
+    ui: &mut Ui,
+    tex: Option<&egui::TextureHandle>,
+    label: &str,
+    selected: bool,
+    size: f32,
+    tooltip: &str,
+    sense: Sense,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(size, size + 14.0), sense);
     response.widget_info(|| egui::WidgetInfo::selected(Role::Button, true, selected, label));
     if ui.is_rect_visible(rect) {
         let v = ui.visuals();

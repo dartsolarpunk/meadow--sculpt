@@ -1601,8 +1601,11 @@ pub struct Editor {
     /// The settings panel on its own (Shift+Tab, the view strip's button,
     /// #260). Tab still hides every panel at once.
     pub show_inspector: bool,
-    /// The brush shelf folded to a thin tab at the window edge (saved).
+    /// The brush shelf folded to its slim icon rail (saved; the default).
     pub shelf_collapsed: bool,
+    /// Demo screenshots of a scrolled shelf: keep the open brush shelf scrolled
+    /// to the end. Only `MEADOW_DEMO_UI` sets it; not saved.
+    pub demo_shelf_scrolled: bool,
     /// The floating quick bar folded to a small brush pill (saved).
     pub quick_bar_collapsed: bool,
     /// Remembered settings-panel width (0 = use the layout default).
@@ -2047,7 +2050,8 @@ impl Default for Editor {
             ui_scale_from: None,
             save_error: None,
             show_panels: true,
-            shelf_collapsed: false,
+            shelf_collapsed: true,
+            demo_shelf_scrolled: false,
             quick_bar_collapsed: false,
             show_inspector: true,
             inspector_width: 0.0,
@@ -2680,6 +2684,7 @@ impl Editor {
             recipe_box: self.show_parts_bin,
             settings_panel: self.show_inspector,
             shelf_collapsed: self.shelf_collapsed,
+            shelf_rail_known: true,
             quick_bar_collapsed: self.quick_bar_collapsed,
             inspector_width: self.inspector_width,
             panel_drag_scroll: self.panel_drag_scroll,

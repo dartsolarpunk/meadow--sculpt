@@ -794,76 +794,92 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
         let key = format!("{:?}_{:?}_{:?}_{}", ed.layout, ed.shelf, ed.panels, ed.narrow_shelf);
         // Outer panels first: the shelf sits at the window edge, the settings
         // panel and view strip inside it when they share a side.
-        if ed.shelf_collapsed && (!atelier || ed.atelier_shelf) {
-            folded_shelf(ui, ed);
-        } else if !atelier || ed.atelier_shelf {
+        if !atelier || ed.atelier_shelf {
             let shelf_pickers = !atelier
                 || !matches!(
                     ed.atelier_workspace,
                     crate::settings::Workspace::Sculpt | crate::settings::Workspace::Paint
                 );
-            match ed.shelf {
-                ShelfPosition::Bottom => {
-                    let height = if ed.layout == UiLayout::Touch { 160.0 } else { 104.0 };
-                    egui::Panel::bottom(format!("shelf_{key}")).resizable(false).exact_size(height).show(ui, |ui| {
-                        widgets::metal_panel(ui);
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| shelf_fold_button(ui, ed));
-                            if shelf_pickers {
-                                current_pickers(ui, ed, false);
-                            }
-                            if ed.poly_edit.is_some() {
-                                ui.vertical(|ui| poly_mode_buttons(ui, ed));
-                            }
-                            if shelf_pickers {
-                                selection_picker(ui, ed);
-                            }
-                            if ed.layout == UiLayout::Touch {
-                                ui.vertical(|ui| touch_modifier_buttons(ui, ed, 92.0));
-                            }
+            if ed.shelf_collapsed {
+                shelf_rail(ui, ed, shelf_pickers);
+            } else {
+                match ed.shelf {
+                    ShelfPosition::Bottom => {
+                        let height = if ed.layout == UiLayout::Touch { 160.0 } else { 104.0 };
+                        egui::Panel::bottom(format!("shelf_{key}")).resizable(false).exact_size(height).show(
+                            ui,
+                            |ui| {
+                                widgets::metal_panel(ui);
+                                ui.horizontal_top(|ui| {
+                                    ui.vertical(|ui| shelf_toggle_button(ui, ed));
+                                    if shelf_pickers {
+                                        current_pickers(ui, ed, PickerLook::Tile);
+                                    }
+                                    if ed.poly_edit.is_some() {
+                                        ui.vertical(|ui| poly_mode_buttons(ui, ed, false));
+                                    }
+                                    if shelf_pickers {
+                                        selection_picker(ui, ed, PickerLook::Tile);
+                                    }
+                                    if ed.layout == UiLayout::Touch {
+                                        ui.vertical(|ui| touch_modifier_buttons(ui, ed, 92.0, false));
+                                    }
+                                    ui.separator();
+                                    egui::ScrollArea::horizontal()
+                                        .id_salt("brush_shelf_scroll")
+                                        .show(ui, |ui| brush_shelf(ui, ed, ShelfForm::Row));
+                                });
+                            },
+                        );
+                    }
+                    side => {
+                        let panel = if side == ShelfPosition::Left {
+                            egui::Panel::left(format!("shelf_{key}"))
+                        } else {
+                            egui::Panel::right(format!("shelf_{key}"))
+                        };
+                        // One narrow column (a preference): just wider than a tile, plus a scroll bar.
+                        let panel = if ed.narrow_shelf {
+                            panel.exact_size(narrow_shelf_width(ed.layout))
+                        } else {
+                            panel.default_size(m.shelf_width)
+                        };
+                        panel.resizable(false).frame(shelf_frame(ui.style())).show(ui, |ui| {
+                            widgets::metal_panel(ui);
+                            shelf_toggle_button(ui, ed);
                             ui.separator();
-                            egui::ScrollArea::horizontal().show(ui, |ui| brush_shelf(ui, ed, true));
+                            // Everything under the toggle scrolls, so every section and brush
+                            // can be reached on a short screen; on a touch screen a drag that
+                            // starts on a brush scrolls too (a tap still picks it).
+                            let area =
+                                egui::ScrollArea::vertical().id_salt("brush_shelf_scroll").auto_shrink([false, false]);
+                            area.show(ui, |ui| {
+                                if shelf_pickers {
+                                    current_pickers(ui, ed, PickerLook::Tile);
+                                }
+                                poly_mode_buttons(ui, ed, false);
+                                if shelf_pickers {
+                                    selection_picker(ui, ed, PickerLook::Tile);
+                                }
+                                ui.add_space(4.0);
+                                if ed.layout == UiLayout::Touch {
+                                    // Always visible: there are no modifier keys on a tablet.
+                                    if ed.narrow_shelf {
+                                        let w = ui.available_width();
+                                        ui.vertical(|ui| touch_modifier_buttons(ui, ed, w, false));
+                                    } else {
+                                        let w = (ui.available_width() - 12.0) / 3.0;
+                                        ui.horizontal(|ui| touch_modifier_buttons(ui, ed, w, false));
+                                    }
+                                }
+                                ui.separator();
+                                brush_shelf(ui, ed, ShelfForm::Column);
+                                if ed.demo_shelf_scrolled {
+                                    scroll_to_end_now(ui);
+                                }
+                            });
                         });
-                    });
-                }
-                side => {
-                    let panel = if side == ShelfPosition::Left {
-                        egui::Panel::left(format!("shelf_{key}"))
-                    } else {
-                        egui::Panel::right(format!("shelf_{key}"))
-                    };
-                    // One narrow column: just wider than a tile, plus a scroll bar.
-                    let panel = if ed.narrow_shelf {
-                        panel.exact_size(narrow_shelf_width(ed.layout))
-                    } else {
-                        panel.default_size(m.shelf_width)
-                    };
-                    panel.resizable(false).show(ui, |ui| {
-                        widgets::metal_panel(ui);
-                        shelf_fold_button(ui, ed);
-                        if shelf_pickers {
-                            current_pickers(ui, ed, false);
-                        }
-                        poly_mode_buttons(ui, ed);
-                        if shelf_pickers {
-                            selection_picker(ui, ed);
-                        }
-                        ui.add_space(4.0);
-                        if ed.layout == UiLayout::Touch {
-                            // Always visible: there are no modifier keys on a tablet.
-                            if ed.narrow_shelf {
-                                let w = ui.available_width();
-                                ui.vertical(|ui| touch_modifier_buttons(ui, ed, w));
-                            } else {
-                                let w = (ui.available_width() - 12.0) / 3.0;
-                                ui.horizontal(|ui| touch_modifier_buttons(ui, ed, w));
-                            }
-                        }
-                        ui.separator();
-                        egui::ScrollArea::vertical()
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| brush_shelf(ui, ed, false));
-                    });
+                    }
                 }
             }
         }
@@ -1367,86 +1383,157 @@ pub(crate) fn grid_slider_width(ui: &Ui) -> f32 {
     (ui.available_width() - 130.0 - 70.0).clamp(80.0, 240.0)
 }
 
-/// The fold button at the top of the brush shelf: folds it to a thin tab at
-/// the window edge for more viewport.
-fn shelf_fold_button(ui: &mut Ui, ed: &mut Editor) {
-    let icon = match ed.shelf {
-        ShelfPosition::Left => Icon::ChevronLeft,
-        ShelfPosition::Right => Icon::ChevronRight,
-        ShelfPosition::Bottom => Icon::ChevronDown,
-    };
-    let fold = |ui: &mut Ui, ed: &mut Editor| {
-        if widgets::small_icon_button(ui, icon, "Fold the brush shelf away (tap its tab to bring it back)").clicked() {
+/// The side shelf's and the icon rail's frame: the same inner margin, so the
+/// panel button sits in the same place open or folded.
+fn shelf_frame(style: &egui::Style) -> egui::Frame {
+    egui::Frame::side_top_panel(style).inner_margin(egui::Margin::symmetric(SHELF_MARGIN as i8, 2))
+}
+
+/// Inner side margin of the shelf and its rail.
+const SHELF_MARGIN: f32 = 8.0;
+
+/// The panel icon for the brush shelf's side (like the view strip's button for
+/// the settings panel, mirrored for a shelf on the left).
+fn shelf_panel_icon(ed: &Editor) -> Icon {
+    if ed.shelf == ShelfPosition::Right { Icon::PanelRight } else { Icon::PanelLeft }
+}
+
+const SHELF_TOGGLE_OPEN: &str = "Fold the brush shelf to its icon rail";
+const SHELF_TOGGLE_CLOSED: &str = "Open the brush shelf";
+
+/// The panel button at the top of the open brush shelf: folds it to the slim
+/// icon rail. It sits where the rail has its own button, so a tap there and a
+/// tap again come back to the same place.
+fn shelf_toggle_button(ui: &mut Ui, ed: &mut Editor) {
+    let rail = metrics(ed.layout).strip_width;
+    let size = ui.spacing().interact_size.y.max(26.0);
+    let toggle = |ui: &mut Ui, ed: &mut Editor| {
+        if widgets::icon_button(ui, shelf_panel_icon(ed), true, true, SHELF_TOGGLE_OPEN).clicked() {
             ed.shelf_collapsed = true;
         }
     };
     if ed.shelf == ShelfPosition::Bottom {
         ui.add_space(2.0);
-        fold(ui, ed);
-    } else {
-        ui.add_space(2.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| fold(ui, ed));
-        ui.add_space(2.0);
+        if widgets::icon_button(ui, Icon::ChevronDown, false, true, SHELF_TOGGLE_OPEN).clicked() {
+            ed.shelf_collapsed = true;
+        }
+        return;
     }
-}
-
-/// Width (or height) of the folded brush shelf's tab.
-fn folded_shelf_size(layout: UiLayout) -> f32 {
-    if layout == UiLayout::Touch { 34.0 } else { 24.0 }
-}
-
-/// The folded brush shelf: a thin tab along the window edge showing the
-/// current brush; a tap anywhere on it unfolds the shelf.
-fn folded_shelf(ui: &mut Ui, ed: &mut Editor) {
-    let size = folded_shelf_size(ed.layout);
-    let id = "folded_shelf";
-    let panel = match ed.shelf {
-        ShelfPosition::Left => egui::Panel::left(id),
-        ShelfPosition::Right => egui::Panel::right(id),
-        ShelfPosition::Bottom => egui::Panel::bottom(id),
+    ui.add_space(6.0);
+    // Centred over where the rail's column is: at the window edge.
+    let inset = ((rail - size) / 2.0 - SHELF_MARGIN).max(0.0);
+    let layout = if ed.shelf == ShelfPosition::Right {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
     };
-    let frame = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::ZERO);
-    panel.resizable(false).exact_size(size).frame(frame).show(ui, |ui| {
-        widgets::metal_panel(ui);
-        let rect = ui.max_rect();
-        let response = ui.interact(rect, egui::Id::unique("folded_shelf_unfold"), egui::Sense::click());
-        if response.hovered() {
-            ui.painter().rect_filled(rect, 0.0, ui.visuals().widgets.hovered.weak_bg_fill.gamma_multiply(0.5));
-        }
-        let icon = match ed.shelf {
-            ShelfPosition::Left => Icon::ChevronRight,
-            ShelfPosition::Right => Icon::ChevronLeft,
-            ShelfPosition::Bottom => Icon::ChevronUp,
-        };
-        let ink = if response.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
-        let side = size - 8.0;
-        let (chevron, brush) = if ed.shelf == ShelfPosition::Bottom {
-            let c = egui::Rect::from_center_size(
-                egui::pos2(rect.left() + 8.0 + side / 2.0, rect.center().y),
-                egui::Vec2::splat(side * 0.8),
-            );
-            (c, c.translate(egui::vec2(side + 6.0, 0.0)))
-        } else {
-            let c = egui::Rect::from_center_size(
-                egui::pos2(rect.center().x, rect.top() + 8.0 + side / 2.0),
-                egui::Vec2::splat(side * 0.8),
-            );
-            (c, c.translate(egui::vec2(0.0, side + 6.0)))
-        };
-        widgets::paint_icon(ui.painter(), chevron, icon, ink);
-        let tex = widgets::brush_texture(ui.ctx(), ed.brush_kind);
-        ui.painter().image(
-            tex.id(),
-            brush.expand(2.0),
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
-        let response = response.on_hover_text(format!("Brush shelf ({}): tap to unfold it", ed.brush_kind.label()));
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Unfold the brush shelf"));
-        if response.clicked() {
-            ed.shelf_collapsed = false;
-        }
+    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), size), layout, |ui| {
+        ui.add_space(inset);
+        toggle(ui, ed);
+        ui.add_space(6.0);
+        ui.label(RichText::new("Brushes").strong());
     });
+    ui.add_space(2.0);
+}
+
+/// Side of the icons in the shelf's rail.
+fn rail_tile(layout: UiLayout) -> f32 {
+    (metrics(layout).strip_width - 2.0 * SHELF_MARGIN).clamp(26.0, 52.0)
+}
+
+/// The folded brush shelf: a slim rail as wide as the view strip, at the
+/// window edge. At its top the panel button opens the full shelf; under it,
+/// the current brush, alpha and material (each opens its picker), the
+/// selection shape, the touch modifiers, then every brush as an icon. All of
+/// it scrolls when the window is short; a tap on a brush picks it and a long
+/// press (or right-click) opens its menu.
+fn shelf_rail(ui: &mut Ui, ed: &mut Editor, pickers: bool) {
+    let m = metrics(ed.layout);
+    let horizontal = ed.shelf == ShelfPosition::Bottom;
+    let panel = match ed.shelf {
+        ShelfPosition::Left => egui::Panel::left("shelf_rail_left"),
+        ShelfPosition::Right => egui::Panel::right("shelf_rail_right"),
+        ShelfPosition::Bottom => egui::Panel::bottom("shelf_rail_bottom"),
+    };
+    let frame = if horizontal {
+        egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 0))
+    } else {
+        shelf_frame(ui.style())
+    };
+    let tile = rail_tile(ed.layout);
+    panel.resizable(false).exact_size(m.strip_width).frame(frame).show(ui, |ui| {
+        widgets::metal_panel(ui);
+        let contents = |ui: &mut Ui, ed: &mut Editor| {
+            if pickers {
+                current_pickers(ui, ed, PickerLook::Icon(tile));
+            }
+            poly_mode_buttons(ui, ed, true);
+            if pickers {
+                selection_picker(ui, ed, PickerLook::Icon(tile));
+            }
+            if ed.layout == UiLayout::Touch {
+                rail_separator(ui, horizontal);
+                touch_modifier_buttons(ui, ed, tile, true);
+            }
+            rail_separator(ui, horizontal);
+            brush_shelf(ui, ed, ShelfForm::Rail);
+        };
+        if horizontal {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if widgets::icon_button(ui, Icon::ChevronUp, false, true, SHELF_TOGGLE_CLOSED).clicked() {
+                    ed.shelf_collapsed = false;
+                }
+                ui.separator();
+                let area = egui::ScrollArea::horizontal()
+                    .id_salt("shelf_rail_scroll")
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .auto_shrink([false, false]);
+                area.show(ui, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        contents(ui, ed);
+                    });
+                });
+            });
+            return;
+        }
+        ui.add_space(6.0);
+        ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            if widgets::icon_button(ui, shelf_panel_icon(ed), false, true, SHELF_TOGGLE_CLOSED).clicked() {
+                ed.shelf_collapsed = false;
+            }
+            ui.add_space(2.0);
+            ui.separator();
+        });
+        let area = egui::ScrollArea::vertical()
+            .id_salt("shelf_rail_scroll")
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .auto_shrink([false, false]);
+        area.show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                contents(ui, ed);
+                ui.add_space(6.0);
+            });
+        });
+    });
+}
+
+/// Scroll the enclosing scroll area to the end of what is laid out so far, at once.
+fn scroll_to_end_now(ui: &mut Ui) {
+    let r = ui.min_rect();
+    let end = egui::Rect::from_min_max(r.max - egui::vec2(1.0, 1.0), r.max);
+    ui.scroll_to_rect_animation(end, Some(egui::Align::Max), egui::style::ScrollAnimation::none());
+}
+
+fn rail_separator(ui: &mut Ui, horizontal: bool) {
+    if horizontal {
+        ui.add(egui::Separator::default().vertical());
+    } else {
+        ui.add(egui::Separator::default().horizontal());
+    }
 }
 
 /// In the slim layout, which has no status bar: a new status message shows
@@ -3595,9 +3682,31 @@ fn toolbar(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bo
 /// Size of a brush icon in the shelf when names are hidden.
 const NAMELESS_BRUSH: f32 = 46.0;
 
+/// Where the brush list is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShelfForm {
+    /// A row (the shelf along the bottom).
+    Row,
+    /// The open side shelf: a grid, a list or one narrow column.
+    Column,
+    /// The folded shelf's slim icon rail: one icon per brush, no names (a
+    /// row when the shelf is at the bottom).
+    Rail,
+}
+
 /// The brush list, in the form that suits the layout.
-fn brush_shelf(ui: &mut Ui, ed: &mut Editor, horizontal: bool) {
+fn brush_shelf(ui: &mut Ui, ed: &mut Editor, form: ShelfForm) {
     let ctx = ui.ctx().clone();
+    let rail = form == ShelfForm::Rail;
+    let horizontal = form == ShelfForm::Row || (rail && ed.shelf == ShelfPosition::Bottom);
+    // On a touch screen a drag that starts on a brush scrolls the shelf (a tap still
+    // picks it); with a mouse or pen, dragging a brush rearranges the shelf.
+    let touch = ed.layout == UiLayout::Touch;
+    let sense = if touch { egui::Sense::click() } else { egui::Sense::click_and_drag() };
+    if rail {
+        brush_rail(ui, ed, horizontal, sense);
+        return;
+    }
     if !ed.brush_shelves.items.is_empty() {
         // The compact side dock has room for one tile. The picker
         // always offers the full selector, even for an empty shelf.
@@ -3633,15 +3742,15 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, horizontal: bool) {
                 if ed.show_brush_names {
                     let t = widgets::brush_texture(&ctx, k);
                     let tip = tips::brush_tip(k, key);
-                    widgets::thumb_sized(ui, Some(&t), k.label(), selected, size, &tip)
+                    widgets::thumb_sized_sensed(ui, Some(&t), k.label(), selected, size, &tip, sense)
                 } else {
-                    widgets::brush_icon_button(ui, k, selected, size, key)
+                    widgets::brush_icon_button_sensed(ui, k, selected, size, key, sense)
                 }
             }
             // Names off: icons only, the name on hover.
             (UiLayout::Standard | UiLayout::Touch, _) if !ed.show_brush_names => {
                 let size = if ed.layout == UiLayout::Touch { 66.0 } else { NAMELESS_BRUSH };
-                widgets::brush_icon_button(ui, k, selected, size, key)
+                widgets::brush_icon_button_sensed(ui, k, selected, size, key, sense)
             }
             (UiLayout::Standard, false) => widgets::brush_row(ui, k, selected, key),
             (UiLayout::Compact, _) => widgets::brush_icon_button(ui, k, selected, 38.0, key),
@@ -3651,7 +3760,7 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, horizontal: bool) {
                 let size = if layout == UiLayout::Touch { 66.0 } else { CURRENT_TILE };
                 let t = widgets::brush_texture(&ctx, k);
                 let tip = tips::brush_tip(k, key);
-                widgets::thumb_sized(ui, Some(&t), k.label(), selected, size, &tip)
+                widgets::thumb_sized_sensed(ui, Some(&t), k.label(), selected, size, &tip, sense)
             }
         };
         if r.clicked() {
@@ -3804,7 +3913,12 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, horizontal: bool) {
     if !horizontal {
         ui.add_space(6.0);
         if named.is_none() {
-            ui.label(RichText::new("Drag brushes to rearrange. Right-click for placement.").weak().small());
+            let hint = if touch {
+                "Press and hold a brush for its menu."
+            } else {
+                "Drag brushes to rearrange. Right-click for placement."
+            };
+            ui.label(RichText::new(hint).weak().small());
         }
         if ed.layout != UiLayout::Touch {
             ui.add_space(6.0);
@@ -3827,6 +3941,67 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, horizontal: bool) {
                 });
             }
         }
+    }
+}
+
+/// The brushes in the shelf's icon rail: favorites first, then the shelf's
+/// order, one icon each. A tap picks the brush; a long press or right-click
+/// offers the same menu as in the open shelf.
+fn brush_rail(ui: &mut Ui, ed: &mut Editor, horizontal: bool, sense: egui::Sense) {
+    let size = rail_tile(ed.layout);
+    let shelves = ed.brush_shelves.clone();
+    let named = shelves.active();
+    let favorites = if named.is_some() { Vec::new() } else { ed.favorite_brushes.clone() };
+    let order = named.map_or_else(|| ed.brush_order.clone(), |shelf| shelf.brushes.clone());
+    let mut picked = None;
+    let mut fav_toggle = None;
+    let mut manage = false;
+    let mut moved = None;
+    let mut icon = |ui: &mut Ui, ed: &Editor, i: Option<usize>, k: BrushKind| {
+        let key = ed.number_key(k);
+        let r = widgets::brush_icon_button_sensed(ui, k, ed.brush_kind == k, size, key.as_deref(), sense);
+        if r.clicked() {
+            picked = Some(k);
+        }
+        if let Some(i) = i
+            && let Some(m) = reorder(ui, &r, i, horizontal)
+        {
+            moved = Some(m);
+        }
+        r.context_menu(|ui| {
+            ui.label(RichText::new(format!("{} brush", k.label())).strong());
+            let label = if ed.is_favorite_brush(k) { "Remove from Favorites" } else { "Add to Favorites" };
+            if tips::hover(ui.button(label), plain::FAVORITE_BRUSH).clicked() {
+                fav_toggle = Some(k);
+                ui.close();
+            }
+            if ui.button("Manage brush shelves…").clicked() {
+                manage = true;
+                ui.close();
+            }
+        });
+    };
+    for k in &favorites {
+        icon(ui, ed, None, *k);
+    }
+    if !favorites.is_empty() {
+        rail_separator(ui, horizontal);
+    }
+    for (i, k) in order.iter().enumerate() {
+        icon(ui, ed, named.is_none().then_some(i), *k);
+    }
+    if let Some(k) = picked {
+        ed.brush_kind = k;
+    }
+    if let Some(k) = fav_toggle {
+        ed.toggle_favorite_brush(k);
+    }
+    if manage {
+        ed.show_brush_shelves = true;
+    }
+    if let Some((from, to)) = moved {
+        ed.move_brush(from, to);
+        ed.status = format!("Moved {} in the shelf", ed.brush_order[to].label());
     }
 }
 
@@ -4305,7 +4480,8 @@ fn quick_bar_pill(ui: &mut Ui, ed: &mut Editor, top: bool, touch: bool, popup: b
 /// On-screen stand-ins for the Shift / Ctrl / Alt keys: tap to turn on,
 /// tap again to turn off. They stay on until turned off, so they work with
 /// one finger or a pen.
-fn touch_modifier_buttons(ui: &mut Ui, ed: &mut Editor, w: f32) {
+/// `rail`: the shelf's icon rail, where they are small square toggles.
+fn touch_modifier_buttons(ui: &mut Ui, ed: &mut Editor, w: f32, rail: bool) {
     let smooth = format!("Tap to smooth every stroke (like holding {}); tap again to stop", ed.keymap.smooth.label());
     let mask = format!("Tap to paint the mask (like holding {}); tap again to stop", ed.keymap.mask.label());
     let invert = format!(
@@ -4320,10 +4496,28 @@ fn touch_modifier_buttons(ui: &mut Ui, ed: &mut Editor, w: f32) {
             (&mut t.ctrl, "Mask", mask.as_str()),
             (&mut t.alt, "Invert", invert.as_str()),
         ] {
-            let b = egui::Button::selectable(*on, RichText::new(label).strong())
-                .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(egui::vec2(w, 44.0));
-            if tips::hover(ui.add(b), tip).clicked() {
+            let b = if rail {
+                // Small text that fits the rail's width.
+                let size = ui.style().text_styles.get(&egui::TextStyle::Small).map_or(11.0, |f| f.size).min(12.0);
+                egui::Button::selectable(*on, RichText::new(label).size(size))
+                    .wrap_mode(egui::TextWrapMode::Truncate)
+                    .min_size(egui::vec2(w, 36.0))
+            } else {
+                egui::Button::selectable(*on, RichText::new(label).strong())
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .min_size(egui::vec2(w, 44.0))
+            };
+            let r = if rail {
+                ui.scope(|ui| {
+                    ui.spacing_mut().button_padding.x = 0.0;
+                    ui.set_max_width(w);
+                    ui.add(b)
+                })
+                .inner
+            } else {
+                ui.add(b)
+            };
+            if tips::hover(r, tip).clicked() {
                 *on = !*on;
             }
         }
@@ -4343,10 +4537,10 @@ fn narrow_shelf_width(layout: UiLayout) -> f32 {
 
 /// While Poly Edit is open: buttons for what it works on, under the
 /// current tiles at the top of the shelf (#275). The same as keys 1-4.
-fn poly_mode_buttons(ui: &mut Ui, ed: &mut Editor) {
+fn poly_mode_buttons(ui: &mut Ui, ed: &mut Editor, rail: bool) {
     use crate::polyedit::ElementMode;
     let Some(mode) = ed.poly_edit.as_ref().map(|pe| pe.mode) else { return };
-    let stacked = ed.narrow_shelf && ed.shelf != ShelfPosition::Bottom;
+    let stacked = (rail || ed.narrow_shelf) && ed.shelf != ShelfPosition::Bottom;
     let mut buttons = |ui: &mut Ui| {
         for m in ElementMode::ALL {
             let icon = match m {
@@ -4361,6 +4555,10 @@ fn poly_mode_buttons(ui: &mut Ui, ed: &mut Editor) {
             }
         }
     };
+    if rail && !stacked {
+        buttons(ui);
+        return;
+    }
     ui.add_space(4.0);
     if stacked {
         ui.vertical_centered(|ui| buttons(ui));
@@ -4383,17 +4581,17 @@ fn selection_shapes() -> [(crate::editor::SelectShape, &'static str); 5] {
     ]
 }
 
-fn selection_picker(ui: &mut Ui, ed: &mut Editor) {
-    if ed.narrow_shelf && ed.shelf != ShelfPosition::Bottom {
-        ui.vertical_centered(|ui| selection_control(ui, ed, false));
+fn selection_picker(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
+    if matches!(look, PickerLook::Tile) && ed.narrow_shelf && ed.shelf != ShelfPosition::Bottom {
+        ui.vertical_centered(|ui| selection_control(ui, ed, look));
     } else {
-        selection_control(ui, ed, false);
+        selection_control(ui, ed, look);
     }
 }
 
 const SELECTION_PICKER_TIP: &str = "Selection shape for masking, visibility, Paint Groups, or a cutter";
 
-fn selection_control(ui: &mut Ui, ed: &mut Editor, compact: bool) {
+fn selection_control(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
     use crate::editor::{CutterShape, SelectShape};
     let cutter = ed.brush_kind.is_curve_cut();
     let group_paint = ed.brush_kind == BrushKind::PaintGroups;
@@ -4410,7 +4608,7 @@ fn selection_control(ui: &mut Ui, ed: &mut Editor, compact: bool) {
         Some(CutterShape::Line) => (Icon::CutLine, "Line"),
         Some(CutterShape::Shape(shape)) => (Icon::Selection(shape), shape.label()),
     };
-    let tile = picker_button(ui, widgets::TilePreview::Icon(icon), label, SELECTION_PICKER_TIP, compact);
+    let tile = picker_button(ui, widgets::TilePreview::Icon(icon), label, SELECTION_PICKER_TIP, look);
     egui::Popup::from_toggle_button_response(&tile).show(|ui| {
         let heading = if cutter {
             "Cutter shape"
@@ -4480,15 +4678,29 @@ fn selection_control(ui: &mut Ui, ed: &mut Editor, compact: bool) {
     });
 }
 
+/// How the current brush / alpha / material (and selection) pickers look.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PickerLook {
+    /// Tiles with a caption (the shelf).
+    Tile,
+    /// Text buttons (the Atelier header).
+    Text,
+    /// Square icons of this side, no caption (the shelf's icon rail).
+    Icon(f32),
+}
+
 fn picker_button(
     ui: &mut Ui,
     preview: widgets::TilePreview<'_>,
     label: &str,
     tip: &str,
-    compact: bool,
+    look: PickerLook,
 ) -> egui::Response {
-    if !compact {
-        return widgets::tile(ui, preview, label, tip, CURRENT_TILE);
+    match look {
+        PickerLook::Tile => return widgets::tile(ui, preview, label, tip, CURRENT_TILE),
+        // Named like the captioned tile; the hover also says what is current.
+        PickerLook::Icon(size) => return widgets::tile_icon(ui, preview, tip, &format!("{label} — {tip}"), size),
+        PickerLook::Text => {}
     }
     let response = ui
         .scope(|ui| {
@@ -4500,10 +4712,14 @@ fn picker_button(
     tips::hover(response, format!("{label} — {tip}"))
 }
 
-fn current_pickers(ui: &mut Ui, ed: &mut Editor, compact: bool) {
+fn current_pickers(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
     let ctx = ui.ctx().clone();
-    // Side by side, or stacked in the narrow shelf.
-    let stacked = !compact && ed.narrow_shelf && ed.shelf != ShelfPosition::Bottom;
+    // Side by side, or stacked in the narrow shelf and the side rail.
+    let stacked = match look {
+        PickerLook::Tile => ed.narrow_shelf && ed.shelf != ShelfPosition::Bottom,
+        PickerLook::Text => false,
+        PickerLook::Icon(_) => ed.shelf != ShelfPosition::Bottom,
+    };
     let layout = if stacked {
         egui::Layout::top_down(egui::Align::Center)
     } else {
@@ -4520,7 +4736,7 @@ fn current_pickers(ui: &mut Ui, ed: &mut Editor, compact: bool) {
             widgets::TilePreview::Texture(&brush_tex),
             ed.brush_kind.label(),
             plain::BRUSH_TILE,
-            compact,
+            look,
         );
         egui::Popup::from_toggle_button_response(&r)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -4565,7 +4781,7 @@ fn current_pickers(ui: &mut Ui, ed: &mut Editor, compact: bool) {
             }),
             &caption,
             plain::ALPHA_TILE,
-            compact,
+            look,
         );
         egui::Popup::from_toggle_button_response(&r).show(|ui| {
             ui.label(RichText::new("Alphas").strong());
@@ -4608,7 +4824,7 @@ fn current_pickers(ui: &mut Ui, ed: &mut Editor, compact: bool) {
             };
             (widgets::TilePreview::Texture(&mat_tex), ed.material_label())
         };
-        let r = picker_button(ui, preview, &label, plain::MATERIAL_TILE, compact);
+        let r = picker_button(ui, preview, &label, plain::MATERIAL_TILE, look);
         egui::Popup::from_toggle_button_response(&r)
             // Keep the picker open while comparing materials.
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -4722,7 +4938,7 @@ fn view_actions(ui: &mut Ui, ed: &mut Editor) {
     let mut shelf = !ed.shelf_collapsed;
     if ui
         .checkbox(&mut shelf, "Show brush shelf")
-        .on_hover_text("Off folds the shelf to a thin tab at the window edge; tap the tab to bring it back.")
+        .on_hover_text("Off folds the shelf to a slim icon rail at the window edge; its panel button opens it again.")
         .changed()
     {
         ed.shelf_collapsed = !shelf;
@@ -11109,6 +11325,7 @@ mod tests {
                 ed.native_menu_bar = false;
                 ed.layout = layout;
                 ed.slim_touch = slim;
+                ed.shelf_collapsed = false;
                 let shown = canvas_at(&mut ed, size);
                 ed.show_panels = false;
                 let hidden = canvas_at(&mut ed, size);
@@ -11118,10 +11335,14 @@ mod tests {
                 );
                 ed.show_panels = true;
                 assert_eq!(canvas_at(&mut ed, size), shown, "{layout:?} at {size:?}: everything comes back");
-                // Folding the shelf gives the viewport room too.
+                // Folding the shelf to its rail gives the viewport room too, and hiding
+                // the UI hides the rail with the rest.
                 ed.shelf_collapsed = true;
                 let folded = canvas_at(&mut ed, size);
                 assert!(folded.area() > shown.area(), "{layout:?} at {size:?}: {folded:?} vs {shown:?}");
+                ed.show_panels = false;
+                assert_eq!(canvas_at(&mut ed, size), hidden, "{layout:?} at {size:?}: no rail with the UI hidden");
+                ed.show_panels = true;
             }
         }
     }
@@ -11483,6 +11704,7 @@ mod tests {
     fn a_command_does_not_close_the_docked_mask_menu() {
         let mut ed = Editor::default();
         ed.show_welcome = false;
+        ed.shelf_collapsed = false; // no Mask brush in the rail ahead of the menu
         let ctx = egui::Context::default();
         let menu = widgets_labelled(&mut ed, &ctx, "Mask")[0].center();
         click_at(&mut ed, &ctx, menu);
@@ -11928,6 +12150,7 @@ mod tests {
     fn named_shelf_tiles_apply_saved_presets_without_reordering_brushes() {
         let mut ed = Editor::for_tests();
         ed.show_welcome = false;
+        ed.shelf_collapsed = false; // preset tiles are in the open shelf
         let ctx = egui::Context::default();
         let order = ed.brush_order.clone();
         let mut preset = oxy_sculpt::BrushPreset::new("Clay detail", BrushKind::Clay);
@@ -13133,5 +13356,130 @@ mod tests {
         let mut loaded = Editor::default();
         loaded.apply_settings(&back);
         assert!(loaded.show_parts_bin, "showing the Recipe Box survives a restart");
+    }
+
+    /// A fresh editor in `layout` with nothing over the interface.
+    fn shelf_editor(layout: UiLayout) -> Editor {
+        let mut ed = Editor::default();
+        ed.show_welcome = false;
+        ed.layout = layout;
+        ed
+    }
+
+    /// A one-finger drag on a touch screen from `from` to `to`, as egui-winit
+    /// reports it: touch events with the pointer events they stand for.
+    fn touch_drag(ed: &mut Editor, ctx: &egui::Context, from: egui::Pos2, to: egui::Pos2) {
+        let touch = |pos, phase| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(1),
+            phase,
+            pos,
+            force: None,
+        };
+        // egui learns there is a touch screen from the first touch, and lays out the
+        // touch-only drag-to-scroll areas from the next frame on.
+        let mut frames = vec![
+            vec![touch(from, egui::TouchPhase::Cancel)],
+            vec![],
+            vec![touch(from, egui::TouchPhase::Start), primary(from, true)],
+        ];
+        for i in 1..=10 {
+            let p = from + (to - from) * (i as f32 / 10.0);
+            frames.push(vec![touch(p, egui::TouchPhase::Move), egui::Event::PointerMoved(p)]);
+        }
+        frames.push(vec![touch(to, egui::TouchPhase::End), primary(to, false), egui::Event::PointerGone]);
+        frames.push(vec![]);
+        frames_with(ed, ctx, frames);
+    }
+
+    #[test]
+    fn the_shelf_starts_as_an_icon_rail_and_its_panel_button_opens_the_wide_shelf() {
+        for layout in [UiLayout::Touch, UiLayout::Standard] {
+            let mut ed = shelf_editor(layout);
+            assert!(ed.shelf_collapsed, "folded to the rail by default");
+            let ctx = egui::Context::default();
+            test_apply_theme(&ctx, false, 1.0, layout);
+            let open = widgets_labelled(&mut ed, &ctx, SHELF_TOGGLE_CLOSED);
+            assert_eq!(open.len(), 1, "{layout:?}: the rail's panel button");
+            let rail_brush = widgets_labelled(&mut ed, &ctx, "Draw")[0];
+            let strip = metrics(layout).strip_width;
+            assert!(rail_brush.right() <= strip, "{layout:?}: brushes in a rail as wide as the view strip");
+            assert!((rail_brush.width() - rail_tile(layout)).abs() < 0.5);
+            let clay = widgets_labelled(&mut ed, &ctx, "Clay")[0];
+            assert!(clay.top() > rail_brush.bottom(), "{layout:?}: one column");
+            assert!(widgets_labelled(&mut ed, &ctx, SELECTION_PICKER_TIP).len() == 1);
+
+            click_at(&mut ed, &ctx, open[0].center());
+            assert!(!ed.shelf_collapsed);
+            let fold = widgets_labelled(&mut ed, &ctx, SHELF_TOGGLE_OPEN);
+            assert_eq!(fold.len(), 1, "{layout:?}: the open shelf has the same button");
+            assert!((fold[0].center().x - open[0].center().x).abs() < 1.0, "{layout:?}: in the same place");
+            assert!((fold[0].center().y - open[0].center().y).abs() < 1.0, "{layout:?}: in the same place");
+            if layout == UiLayout::Touch {
+                // The wide shelf: brushes three across, not one narrow column.
+                let draw = widgets_labelled(&mut ed, &ctx, "Draw");
+                let clay = widgets_labelled(&mut ed, &ctx, "Clay");
+                let draw = *draw.iter().max_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+                let clay = clay[0];
+                assert!((clay.top() - draw.top()).abs() < 1.0 && clay.left() > draw.right(), "{draw:?} {clay:?}");
+            }
+            click_at(&mut ed, &ctx, fold[0].center());
+            assert!(ed.shelf_collapsed, "and folds back to the rail");
+        }
+    }
+
+    #[test]
+    fn a_tap_on_a_brush_in_the_rail_picks_it() {
+        let mut ed = shelf_editor(UiLayout::Touch);
+        let ctx = egui::Context::default();
+        test_apply_theme(&ctx, false, 1.0, UiLayout::Touch);
+        let clay = widgets_labelled(&mut ed, &ctx, "Clay")[0];
+        click_at(&mut ed, &ctx, clay.center());
+        assert_eq!(ed.brush_kind, BrushKind::Clay);
+        assert!(ed.shelf_collapsed, "the rail stays folded");
+    }
+
+    #[test]
+    fn the_rail_and_the_open_shelf_scroll_when_dragged_on_a_brush() {
+        for folded in [false, true] {
+            let mut ed = shelf_editor(UiLayout::Touch);
+            ed.shelf_collapsed = folded;
+            let ctx = egui::Context::default();
+            test_apply_theme(&ctx, false, 1.0, UiLayout::Touch);
+            let before = widgets_labelled(&mut ed, &ctx, "Clay")[0];
+            let kind = ed.brush_kind;
+            touch_drag(&mut ed, &ctx, before.center(), before.center() - egui::vec2(0.0, 300.0));
+            let after = widgets_labelled(&mut ed, &ctx, "Clay")[0];
+            assert!(after.top() < before.top() - 100.0, "folded {folded}: {before:?} -> {after:?}");
+            assert_eq!(ed.brush_kind, kind, "folded {folded}: a drag scrolls without picking a brush");
+            // Everything can be reached: the last brush comes into the window.
+            for _ in 0..6 {
+                let x = after.center().x;
+                touch_drag(&mut ed, &ctx, egui::pos2(x, 850.0), egui::pos2(x, 450.0));
+            }
+            let last = ed.brush_order.last().unwrap().label();
+            let last = widgets_labelled(&mut ed, &ctx, last)[0];
+            assert!(last.bottom() <= 900.0 + 0.5, "folded {folded}: the last brush is in view: {last:?}");
+            // A tap (no drag) on a brush still picks it, by touch too.
+            let pick = ed.brush_order[ed.brush_order.len() - 2];
+            let at = widgets_labelled(&mut ed, &ctx, pick.label())[0].center();
+            let touch = |phase| egui::Event::Touch {
+                device_id: egui::TouchDeviceId(1),
+                id: egui::TouchId(1),
+                phase,
+                pos: at,
+                force: None,
+            };
+            frames_with(
+                &mut ed,
+                &ctx,
+                vec![
+                    vec![touch(egui::TouchPhase::Start), egui::Event::PointerMoved(at), primary(at, true)],
+                    vec![touch(egui::TouchPhase::End), primary(at, false)],
+                    vec![egui::Event::PointerGone],
+                ],
+            );
+            assert_eq!(ed.brush_kind, pick, "folded {folded}");
+        }
     }
 }

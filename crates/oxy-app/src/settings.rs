@@ -600,8 +600,12 @@ pub struct Settings {
     /// The settings panel (inspector) is shown; Shift+Tab or the view
     /// strip's button hides it on its own (#260).
     pub settings_panel: bool,
-    /// The brush shelf is folded away to a thin tab at the window edge.
+    /// The brush shelf is folded to its slim icon rail (as wide as the view
+    /// strip); its panel button opens the full shelf again.
     pub shelf_collapsed: bool,
+    /// True when the settings file names `shelf_rail`. An older file (from before
+    /// the icon rail) gets the rail folded and the wide shelf once. Not saved.
+    pub shelf_rail_known: bool,
     /// The floating quick bar is folded to a small pill showing the brush.
     pub quick_bar_collapsed: bool,
     /// Remembered settings-panel width in points (0 = use the layout default).
@@ -1399,7 +1403,8 @@ impl Default for Settings {
             slim_touch_known: true,
             show_splash: true,
             settings_panel: true,
-            shelf_collapsed: false,
+            shelf_collapsed: true,
+            shelf_rail_known: true,
             quick_bar_collapsed: false,
             inspector_width: 0.0,
             recipe_box: false,
@@ -1620,7 +1625,7 @@ impl Settings {
             + &format!("slim_touch = {}\n", self.slim_touch)
             + &format!("show_splash = {}\n", self.show_splash)
             + &format!(
-                "shelf_collapsed = {}\nquick_bar_collapsed = {}\n",
+                "shelf_collapsed = {}\nshelf_rail = true\nquick_bar_collapsed = {}\n",
                 self.shelf_collapsed, self.quick_bar_collapsed
             )
             + &format!(
@@ -1712,7 +1717,7 @@ impl Settings {
     /// Parse; anything missing, unknown or invalid keeps its default.
     pub fn from_text(text: &str) -> Settings {
         // `slim_touch_known` is set again below if the file names `slim_touch`.
-        let mut s = Settings { slim_touch_known: false, ..Settings::default() };
+        let mut s = Settings { slim_touch_known: false, shelf_rail_known: false, ..Settings::default() };
         for line in text.lines() {
             let line = line.trim();
             if line.starts_with('#') {
@@ -2069,6 +2074,7 @@ impl Settings {
                 "intro_seen" => {}
                 "settings_panel" => s.settings_panel = v.parse().unwrap_or(s.settings_panel),
                 "shelf_collapsed" => s.shelf_collapsed = v.parse().unwrap_or(s.shelf_collapsed),
+                "shelf_rail" => s.shelf_rail_known = true,
                 "quick_bar_collapsed" => s.quick_bar_collapsed = v.parse().unwrap_or(s.quick_bar_collapsed),
                 "dock_left" | "dock_right" => {
                     let side = if k == "dock_left" { PanelSide::Left } else { PanelSide::Right };
@@ -2134,6 +2140,14 @@ impl Settings {
                 _ => {}
             }
         }
+        if !s.shelf_rail_known {
+            // A file from before the icon rail: start with the shelf folded to the rail,
+            // and open it as the wide shelf (the slim touch layout used to pick the narrow
+            // column for everyone, which ran off a short screen). Once only: the file
+            // names `shelf_rail` from the next save on.
+            s.shelf_collapsed = true;
+            s.narrow_shelf = false;
+        }
         s
     }
 
@@ -2179,6 +2193,22 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_the_icon_rail_gets_the_rail_and_the_wide_shelf_once() {
+        // The slim touch layout's first start used to save the narrow one-column shelf.
+        let old = "layout = touch\nslim_touch = true\nnarrow_shelf = true\nshelf_collapsed = false\n";
+        let s = Settings::from_text(old);
+        assert!(!s.shelf_rail_known);
+        assert!(s.shelf_collapsed, "folded to the rail");
+        assert!(!s.narrow_shelf, "opens as the wide shelf");
+        // Saved again, the choices are the user's: a narrow shelf picked later stays.
+        let again = Settings { narrow_shelf: true, shelf_collapsed: false, ..s };
+        let back = Settings::from_text(&again.to_text());
+        assert!(back.shelf_rail_known && back.narrow_shelf && !back.shelf_collapsed);
+        // A fresh install starts with the rail and the wide shelf too.
+        assert!(Settings::default().shelf_collapsed && !Settings::default().narrow_shelf);
+    }
+
+    #[test]
     fn show_splash_round_trips_and_the_old_intro_flag_doesnt_hide_it() {
         assert!(Settings::default().show_splash, "a fresh install shows the splash");
         assert!(Settings::from_text("").show_splash, "so does a settings file from before the splash");
@@ -2214,11 +2244,13 @@ mod tests {
         assert!(Settings::from_text(&narrow.to_text()).narrow_shelf);
         // The settings panel shows unless hidden, and stays hidden (#260).
         assert!(Settings::default().settings_panel);
-        // The folded shelf and quick bar are remembered.
-        assert!(!Settings::default().shelf_collapsed && !Settings::default().quick_bar_collapsed);
+        // The shelf starts folded to its icon rail; the fold and the quick bar's are remembered.
+        assert!(Settings::default().shelf_collapsed && !Settings::default().quick_bar_collapsed);
         let folded = Settings { shelf_collapsed: true, quick_bar_collapsed: true, ..Settings::default() };
         let back = Settings::from_text(&folded.to_text());
         assert!(back.shelf_collapsed && back.quick_bar_collapsed);
+        let open = Settings { shelf_collapsed: false, ..Settings::default() };
+        assert!(!Settings::from_text(&open.to_text()).shelf_collapsed, "an opened shelf stays open");
         // Icon colors: files from before the theme's own icon clay wrote "clay" for
         // the default, which now follows the theme; terracotta on purpose has its own key.
         assert_eq!(Settings::default().brush_icon_color, BrushIconColor::Theme);
@@ -2480,6 +2512,7 @@ mod tests {
             show_splash: false,
             settings_panel: false,
             shelf_collapsed: true,
+            shelf_rail_known: true,
             quick_bar_collapsed: true,
             inspector_width: 312.0,
             recipe_box: false,
@@ -2516,7 +2549,10 @@ mod tests {
         assert_eq!(p.ui_scale, 1.0);
         assert!(p.high_contrast);
         // An empty file differs only in not naming `slim_touch` (an older file).
-        assert_eq!(Settings::from_text(""), Settings { slim_touch_known: false, ..Settings::default() });
+        assert_eq!(
+            Settings::from_text(""),
+            Settings { slim_touch_known: false, shelf_rail_known: false, ..Settings::default() }
+        );
         // A bad color or style keeps the default backdrop (the one screenshots use).
         let bad = Settings::from_text(
             "background_style = stripes\nbackground = 2, 0, 0\nbackground_center = no\nbackground = 0.5, 0.5\n",
