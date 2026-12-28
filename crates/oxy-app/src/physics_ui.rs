@@ -7,6 +7,139 @@ use meadow_sim::Preset;
 use oxy_doc::physics::{ClothRole, FRAME_RATES, HairRole, Physics, Role, WindZone};
 use std::time::{Duration, Instant};
 
+/// The Bake / Rebake button shared by the play bar, this window and Drape garment. When the
+/// bake is out of date it says why and stands out, so rebaking after a change is one tap.
+/// Returns whether it was clicked.
+pub(crate) fn bake_button(ui: &mut Ui, ed: &Editor, height: f32) -> bool {
+    let stale = ed.physics_stale_reason();
+    let baked = ed.timeline.cache.as_ref().is_some_and(|c| c.end > c.start);
+    let label = if baked { "Rebake" } else { "Bake" };
+    let mut clicked = false;
+    if let Some(reason) = stale {
+        let warn = ui.visuals().warn_fg_color;
+        egui::Frame::new()
+            .fill(warn.gamma_multiply(0.18))
+            .stroke(Stroke::new(1.0, warn))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.colored_label(warn, format!("{reason} —"));
+                    let button = egui::Button::new(egui::RichText::new(label).strong().color(Color32::BLACK))
+                        .fill(warn)
+                        .min_size(vec2(0.0, height));
+                    clicked = ui
+                        .add(button)
+                        .on_hover_text("The settings or pieces changed since the bake: simulate the range again")
+                        .clicked();
+                });
+            });
+    } else {
+        clicked = ui
+            .add(egui::Button::new(label).min_size(vec2(0.0, height)))
+            .on_hover_text("Simulate the frame range (off the UI thread); then play or scrub it")
+            .clicked();
+    }
+    clicked
+}
+
+/// Fabric presets, stiffness, friction, pins, thickness and self-collision of a cloth role: the
+/// same controls in Physics & animation and Drape garment. `groups` are the piece's face groups.
+/// Returns whether anything changed.
+pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> bool {
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Fabric");
+        for (i, preset) in Preset::ALL.into_iter().enumerate() {
+            if ui.selectable_label(c.preset == i as u8, preset.label()).clicked() {
+                // A preset comes with its own stiffness and friction.
+                *c = ClothRole { preset: i as u8, friction: None, stiffness: None, ..*c };
+                changed = true;
+            }
+        }
+    });
+    let fabric = Preset::ALL[usize::from(c.preset.min(4))].fabric();
+    egui::Grid::new("cloth_role_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label("Stiffness");
+        let mut k = c.stiffness.unwrap_or(1.0);
+        let r = ui
+            .add(egui::Slider::new(&mut k, 0.1..=10.0).logarithmic(true).custom_formatter(|v, _| format!("{v:.2}×")))
+            .on_hover_text("Stretch and bend stiffness, as a multiple of the fabric's.");
+        if r.changed() {
+            c.stiffness = ((k - 1.0).abs() > 1e-3).then_some(k);
+            changed = true;
+        }
+        ui.end_row();
+        ui.label("Friction");
+        let mut fr = c.friction.unwrap_or(fabric.friction);
+        let r = ui
+            .add(egui::Slider::new(&mut fr, 0.0..=1.0))
+            .on_hover_text("0 slides freely over the bodies, 1 sticks where it lands.");
+        if r.changed() {
+            c.friction = Some(fr);
+            changed = true;
+        }
+        ui.end_row();
+        ui.label("Thickness");
+        let mut auto = c.thickness <= 0.0;
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut auto, "Auto").on_hover_text("About 1% of the piece's size.").changed() {
+                c.thickness = if auto { 0.0 } else { 0.01 };
+                changed = true;
+            }
+            if !auto {
+                changed |= ui
+                    .add(egui::DragValue::new(&mut c.thickness).range(1e-4..=10.0).speed(0.0005))
+                    .on_hover_text("Gap kept between the cloth and the bodies, in scene units.")
+                    .changed();
+            }
+        });
+        ui.end_row();
+    });
+    if c.friction.is_some() || c.stiffness.is_some() {
+        ui.horizontal(|ui| {
+            ui.weak(format!("Custom {}", Preset::ALL[usize::from(c.preset.min(4))].label()));
+            if ui.small_button("Reset to fabric").clicked() {
+                c.friction = None;
+                c.stiffness = None;
+                changed = true;
+            }
+        });
+    }
+    changed |= ui.checkbox(&mut c.pin_mask, "Pin masked vertices").changed();
+    let mut above = c.pin_above.is_some();
+    let mut height = c.pin_above.unwrap_or(0.95);
+    ui.horizontal(|ui| {
+        changed |= ui.checkbox(&mut above, "Pin above").changed();
+        changed |= ui
+            .add_enabled(
+                above,
+                egui::Slider::new(&mut height, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+            )
+            .on_hover_text("Pin every vertex above this fraction of the piece's height.")
+            .changed();
+        ui.label("of height");
+    });
+    c.pin_above = above.then_some(height);
+    if groups.len() > 1 {
+        ui.horizontal(|ui| {
+            ui.label("Pin face group");
+            let text = c.pin_group.map_or_else(|| "None".into(), |g| format!("Group {g}"));
+            egui::ComboBox::from_id_salt("pin_group").selected_text(text).show_ui(ui, |ui| {
+                changed |= ui.selectable_value(&mut c.pin_group, None, "None").changed();
+                for &g in groups {
+                    changed |= ui.selectable_value(&mut c.pin_group, Some(g), format!("Group {g}")).changed();
+                }
+            });
+        });
+    }
+    changed |= ui
+        .checkbox(&mut c.self_collision, "Self-collision")
+        .on_hover_text("Keep folds from passing through each other (slower).")
+        .changed();
+    changed
+}
+
 /// Everything physics draws each frame: keeps playback going, then the window and the bar.
 pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
     let busy = ed.anim_poll(Instant::now());
@@ -248,7 +381,7 @@ fn transport(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32) {
         ed.anim_step(-1);
     }
     let playing = ed.timeline.playing;
-    let tip = if playing { "Pause" } else { "Play the baked frames" };
+    let tip = if playing { "Pause" } else { "Play the frame range (unbaked frames show the rest pose)" };
     if icon_button(ui, if playing { Icon::Pause } else { Icon::Play }, playing, size, tip).clicked() {
         if playing {
             ed.anim_pause();
@@ -261,8 +394,7 @@ fn transport(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32) {
     }
     if icon_button(ui, Icon::Last, false, size, "Last frame").clicked() {
         ed.anim_pause();
-        let end = ed.timeline.cache.as_ref().map_or(p.end, |c| c.end.min(p.end));
-        ed.anim_set_frame(end);
+        ed.anim_set_frame(p.end);
     }
     if icon_button(ui, Icon::Stop, false, size, "Stop and show the rest pose").clicked() {
         ed.anim_rest();
@@ -346,12 +478,12 @@ fn track(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32, after: f32) 
         ed.anim_pause();
         ed.anim_set_frame(p.start + (t * span).round() as u32);
     }
-    let status = if ed.timeline.stale {
-        "Out of date: Bake again"
+    let status = if let Some(reason) = ed.physics_stale_reason() {
+        format!("{reason}: Rebake to update the frames")
     } else if ed.timeline.cache.is_none() {
-        "Not baked"
+        "Nothing baked: the rest pose shows".into()
     } else {
-        ""
+        String::new()
     };
     let response = response
         .on_hover_text(format!("Frame {} of {}–{} at {} fps. {status}", ed.timeline.frame, p.start, p.end, p.fps));
@@ -375,11 +507,7 @@ fn bake_controls(ui: &mut Ui, ed: &mut Editor, size: f32) {
             ed.physics_stop_bake();
         }
     } else {
-        let label = if ed.timeline.cache.is_some() && !ed.timeline.stale { "Rebake" } else { "Bake" };
-        let bake = ui
-            .add(egui::Button::new(label).min_size(vec2(0.0, height)))
-            .on_hover_text("Simulate the frame range (off the UI thread)");
-        if bake.clicked() {
+        if bake_button(ui, ed, height) {
             ed.physics_bake();
         }
         let cached = ed.timeline.cache.is_some();
@@ -417,7 +545,7 @@ const AXES: [(&str, Vec3); 6] = [
     ("+Z", Vec3::Z),
 ];
 
-fn axis_combo(ui: &mut Ui, id: &str, dir: &mut Vec3) {
+pub(crate) fn axis_combo(ui: &mut Ui, id: &str, dir: &mut Vec3) {
     let name = AXES.iter().find(|(_, v)| v.dot(*dir) > 0.999).map_or("Custom", |(n, _)| *n);
     egui::ComboBox::from_id_salt(id).selected_text(name).show_ui(ui, |ui| {
         for (n, v) in AXES {
@@ -479,7 +607,16 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
         .resizable(true)
         .show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
-                ui.weak("Tessera's cloth and hair solvers, run over a frame range. Bake, then play.");
+                ui.weak(
+                    "Tessera's cloth and hair solvers, run over a frame range. Bake, then play or scrub; \
+                     after changing anything here, Rebake. Tools > Drape garment sets up a cloth piece for you.",
+                );
+                ui.horizontal_wrapped(|ui| {
+                    bake = bake_button(ui, ed, 24.0);
+                    if let Some(progress) = ed.physics_baking() {
+                        ui.weak(format!("Baking {}/{}", progress.frame, progress.total));
+                    }
+                });
                 egui::CollapsingHeader::new("Frames").default_open(true).show(ui, |ui| {
                     egui::Grid::new("phys_frames").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                         ui.label("Range");
@@ -644,79 +781,14 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                             });
                             match role {
                                 Role::Cloth(mut c) => {
-                                    let mut changed = false;
-                                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                                        ui.horizontal_wrapped(|ui| {
-                                            ui.label("Fabric");
-                                            for (i, preset) in Preset::ALL.into_iter().enumerate() {
-                                                changed |= ui
-                                                    .selectable_value(&mut c.preset, i as u8, preset.label())
-                                                    .changed();
-                                            }
-                                        });
-                                        changed |= ui.checkbox(&mut c.pin_mask, "Pin masked vertices").changed();
-                                        let mut above = c.pin_above.is_some();
-                                        let mut height = c.pin_above.unwrap_or(0.95);
-                                        ui.horizontal(|ui| {
-                                            changed |= ui.checkbox(&mut above, "Pin above").changed();
-                                            changed |= ui
-                                                .add_enabled(
-                                                    above,
-                                                    egui::Slider::new(&mut height, 0.0..=1.0).text("of height"),
-                                                )
-                                                .changed();
-                                        });
-                                        c.pin_above = above.then_some(height);
-                                        let groups = groups
-                                            .iter()
-                                            .find(|(g, _)| g == id)
-                                            .map(|(_, g)| g.clone())
-                                            .unwrap_or_default();
-                                        if groups.len() > 1 {
-                                            ui.horizontal(|ui| {
-                                                ui.label("Pin face group");
-                                                let text =
-                                                    c.pin_group.map_or_else(|| "None".into(), |g| format!("Group {g}"));
-                                                egui::ComboBox::from_id_salt("pin_group").selected_text(text).show_ui(
-                                                    ui,
-                                                    |ui| {
-                                                        changed |= ui
-                                                            .selectable_value(&mut c.pin_group, None, "None")
-                                                            .changed();
-                                                        for &g in &groups {
-                                                            changed |= ui
-                                                                .selectable_value(
-                                                                    &mut c.pin_group,
-                                                                    Some(g),
-                                                                    format!("Group {g}"),
-                                                                )
-                                                                .changed();
-                                                        }
-                                                    },
-                                                );
-                                            });
-                                        }
-                                        let mut auto = c.thickness <= 0.0;
-                                        ui.horizontal(|ui| {
-                                            changed |= ui.checkbox(&mut auto, "Auto thickness").changed();
-                                            if !auto {
-                                                if c.thickness <= 0.0 {
-                                                    c.thickness = 0.01;
-                                                }
-                                                changed |= ui
-                                                    .add(
-                                                        egui::DragValue::new(&mut c.thickness)
-                                                            .range(1e-4..=10.0)
-                                                            .speed(0.0005),
-                                                    )
-                                                    .changed();
-                                            }
-                                        });
-                                        if auto {
-                                            c.thickness = 0.0;
-                                        }
-                                        changed |= ui.checkbox(&mut c.self_collision, "Self-collision").changed();
-                                    });
+                                    let groups = groups
+                                        .iter()
+                                        .find(|(g, _)| g == id)
+                                        .map(|(_, g)| g.clone())
+                                        .unwrap_or_default();
+                                    let changed = egui::Frame::group(ui.style())
+                                        .show(ui, |ui| cloth_role_ui(ui, &mut c, &groups))
+                                        .inner;
                                     if changed {
                                         p.set_role(*id, Role::Cloth(c));
                                     }
@@ -750,8 +822,8 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                     }
                 });
                 ui.separator();
-                ui.horizontal(|ui| {
-                    bake = ui.button("Bake frames").clicked();
+                ui.horizontal_wrapped(|ui| {
+                    bake |= bake_button(ui, ed, 24.0);
                     if let Some(cache) = &ed.timeline.cache {
                         let state = if ed.timeline.stale { " (out of date)" } else { "" };
                         ui.weak(format!(

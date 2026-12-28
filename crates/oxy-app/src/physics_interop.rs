@@ -89,7 +89,7 @@ pub(crate) fn tessera_scene(ed: &Editor, visible: &[&Piece]) -> TesseraScene {
             Role::None => TesseraRole::None,
             Role::Collider => TesseraRole::Collider,
             Role::Cloth(c) => {
-                let f = meadow_sim::Preset::ALL[usize::from(c.preset.min(4))].fabric();
+                let f = crate::physics_anim::cloth_fabric(&c);
                 let frames = bake
                     .as_ref()
                     .and_then(|b| b.cloth.iter().find(|(id, _)| *id == p.id))
@@ -307,6 +307,12 @@ pub(crate) fn apply_import(ed: &mut Editor, first: usize, count: usize, scene: T
                     let q = c.frames.iter().map(|f| Quantized::new(f)).collect();
                     cloth_bakes.push(ClothBake { piece: index as u32, frames: Arc::new(q) });
                 }
+                // Friction and a stiffness scale where the file's fabric differs from the preset's.
+                let base = meadow_sim::Preset::ALL[usize::from(preset)].fabric();
+                let friction = (c.fabric.friction.is_finite() && (c.fabric.friction - base.friction).abs() > 1e-3)
+                    .then_some(c.fabric.friction);
+                let scale = c.fabric.bend / base.bend;
+                let stiffness = (scale.is_finite() && scale > 0.0 && (scale - 1.0).abs() > 0.01).then_some(scale);
                 Role::Cloth(ClothRole {
                     preset,
                     pin_mask: c.pin_mask || pinned,
@@ -314,6 +320,8 @@ pub(crate) fn apply_import(ed: &mut Editor, first: usize, count: usize, scene: T
                     pin_group: c.pin_group,
                     thickness: c.thickness,
                     self_collision: c.self_collision,
+                    friction,
+                    stiffness,
                 })
             }
             TesseraRole::Hair(h) => {

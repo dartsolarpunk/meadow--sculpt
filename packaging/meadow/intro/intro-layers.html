@@ -2,10 +2,11 @@
 <script src="three.min.js"></script>
 <script>
 /* Meadow Sculpt first-run intro layers, rendered from the icon scene (icon-scene.html) one layer at a time on a
-   transparent background: ?layer=tree|meadow|bloom|bird|bfly_a|bfly_b&w=&h=. The random sequence is the icon's, so every
+   transparent background: ?layer=tree|meadow|bloom|bird|bfly_a|bfly_b&w=&h= (and for the bird &beat=&blur=, the wing stroke's phase and shutter). The random sequence is the icon's, so every
    layer matches the icon; only the points of the chosen layer are drawn. Original description: Meadow Sculpt icon: a night meadow in the studio's particle style, with an orchid mantis perched on a bloom,
    the studio hummingbird hovering in to meet it, and two butterflies. ?s=size&pt=point scale */
 const Q=new URLSearchParams(location.search),W=+(Q.get('w')||1536),S=+(Q.get('h')||1024),PT=+(Q.get('pt')||1),LAYER=Q.get('layer')||'meadow';let CUR='';
+const BEAT=+(Q.get('beat')||.6),BLUR=+(Q.get('blur')||3.4),hh=n=>{const v=Math.sin(n*12.9898)*43758.5453;return v-Math.floor(v)};
 const rnd=(()=>{let a=12345;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();
 const hex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
@@ -33,16 +34,23 @@ async function bin(u){return new DataView(await (await fetch(u)).arrayBuffer())}
      add([off[0]+x*sc,off[1]+y*sc,off[2]+z*sc],c,v>.85?1.9:1.5,.6+v*.4)}}
   CUR='bird';
   // ---- hummingbird (studio forms/bird.bin), Justin's colours: gold head, red hips, pink-violet tail, blue wings
-  {const dv=await bin('bird.bin'),q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.18,.62,-.18)),s=.15,off=new THREE.Vector3(-.5,.36,.45);
+  {const dv=await bin('bird.bin'),q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.18,.62,-.18)),s0=.15,off=new THREE.Vector3(-.5,.36,.45);
    for(let i=0;i<45000;i++){const o=i*12,p=new THREE.Vector3(dv.getInt16(o,1),dv.getInt16(o+2,1),dv.getInt16(o+4,1)).multiplyScalar(3/32767);
      const v=dv.getUint8(o+6)/255,k=dv.getUint8(o+7)/255,n=new THREE.Vector3(dv.getInt8(o+8),dv.getInt8(o+9),dv.getInt8(o+10)).normalize();
      let c;const y=p.y;
-     if(k>0){// raise each wing about its shoulder into a V, as at the top of a beat
-       const sd=Math.sign(p.x),ang=sd*1.05,cx=sd*.2,cy=1.1,dx=p.x-cx,dy=p.y-cy;p.x=cx+dx*Math.cos(ang)-dy*Math.sin(ang);p.y=cy+dx*Math.sin(ang)+dy*Math.cos(ang);
-       const nx=n.x,ny=n.y;n.x=nx*Math.cos(ang)-ny*Math.sin(ang);n.y=nx*Math.sin(ang)+ny*Math.cos(ang);c=mix([.02,.6,1],[.01,.33,.86],sm(.15,.95,k));const d=Math.max(0,n.clone().applyQuaternion(q).dot(L));c=mix(c.map(u=>u*(.62+.5*d)),[.16,.84,1],d*d*d*.5*(1-k*.5));c=mix([.82,.72,.62],c,sm(.02,.15,k))}
+     if(k>0){// the studio site's hovering stroke (dartmeadow-studio stage.js): each wing sweeps forward and back in a flat
+       // figure eight, turning over at each end; every point is caught at its own moment within the shutter (BLUR), so
+       // the wing smears like a real hummingbird's. ?beat= is the stroke phase in radians.
+       const sd=p.x<0?-1:1,ph=BEAT-hh(i+.53)*BLUR-k*.4;let s=Math.abs(p.x)-.2,y=p.y-1.1,c2=p.z+.05,t;n.x*=sd;
+       const al=1.571-.9*Math.cos(ph),ca=Math.cos(al),sa=Math.sin(al);t=y*ca+c2*sa;c2=c2*ca-y*sa;y=t;t=n.y*ca+n.z*sa;n.z=n.z*ca-n.y*sa;n.y=t;
+       const th=.16+.15*Math.sin(2*ph)+k*.12,ct=Math.cos(th),st=Math.sin(th);t=s*ct-y*st;y=s*st+y*ct;s=t;t=n.x*ct-n.y*st;n.y=n.x*st+n.y*ct;n.x=t;
+       const f=.1+1.02*Math.sin(ph),cf=Math.cos(f),sf=Math.sin(f);t=s*cf-c2*sf;c2=s*sf+c2*cf;s=t;t=n.x*cf-n.z*sf;n.z=n.x*sf+n.z*cf;n.x=t;
+       p.set(sd*(.2+s),1.1+y,c2-.05);n.x*=sd;const fast=Math.abs(Math.cos(ph))*k;
+       c=mix([.02,.6,1],[.01,.33,.86],sm(.15,.95,k));const d=Math.max(0,n.clone().applyQuaternion(q).dot(L));c=mix(c.map(u=>u*(.62+.5*d)),[.16,.84,1],d*d*d*.5*(1-k*.5));c=mix([.82,.72,.62],c,sm(.02,.15,k));
+       p.applyQuaternion(q).multiplyScalar(s0).add(off);add(p.toArray(),c,.9,.95*(1-.45*fast));continue}
      else{c=mix([.30,.10,.95],[.62,.12,.92],sm(-1.95,-1.5,y));c=mix(c,[.86,.12,.66],sm(-1.45,-.95,y));c=mix(c,[.98,.13,.46],sm(-.95,-.4,y));c=mix(c,[.98,.13,.14],sm(-.35,.22,y));c=mix(c,[1,.28,.02],sm(.22,.48,y));c=mix(c,[1,.47,.02],sm(.45,.78,y));
        const d=Math.max(0,n.clone().applyQuaternion(q).dot(L)),hot=mix(c,[1,.72,.16],sm(.2,.8,y)*.8).map(u=>u+.1);c=mix(c.map(u=>u*(.6+.5*d)),hot,sm(.5,1,d)*.6)}
-     p.applyQuaternion(q).multiplyScalar(s).add(off);add(p.toArray(),c,.9,.95)}}
+     p.applyQuaternion(q).multiplyScalar(s0).add(off);add(p.toArray(),c,.9,.95)}}
   CUR='bloom';
   // ---- the bloom: an orchid on a curving stem, petals white at the heart and pink to magenta at the edge
   const bloom=new THREE.Vector3(.26,-.08,.55);

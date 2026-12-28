@@ -9,10 +9,16 @@
 //! change what the viewport draws: the scene's meshes and coats are never touched, so they
 //! stay in their rest pose, nothing is saved posed and no undo step is made. "Apply this
 //! frame" keeps the shown frame as the new shape in one undo step.
+//!
+//! Like Blender's timeline, play, step and scrub always move the playhead through the scene's
+//! frame range, baked or not: a frame without baked data (nothing baked yet, past the end of a
+//! stopped bake, or a bake that is out of date) shows the rest pose. Drape garment is a quick
+//! way into the same bake: it sets the garment's cloth role and the scene settings, then bakes
+//! here, so a drape plays and scrubs on the play bar and is rebaked from either window.
 
 use crate::editor::{Drag, Editor, JobResult};
 use glam::{Vec2, Vec3};
-use meadow_sim::{Cloth, Collider, Environment, Hair, HairParams, Preset, Quality, Wind};
+use meadow_sim::{Cloth, Collider, Embedding, Environment, Fabric, Hair, HairParams, Preset, Quality, Wind};
 use oxy_doc::Piece;
 use oxy_doc::bake::{ClothBake, HairBake, Quantized, SavedBake};
 use oxy_doc::physics::{ClothRole, HairRole, Physics, Role};
@@ -28,6 +34,11 @@ use std::time::{Duration, Instant};
 /// Points per simulated fur guide.
 const STRAND_POINTS: usize = 8;
 const QUALITY: [Quality; 3] = [Quality::REALTIME, Quality::BALANCED, Quality::HIGH];
+/// Cloth pieces with more vertices than this are simulated as a decimated proxy whose motion
+/// is carried back to every vertex (`meadow_sim::Embedding`).
+pub(crate) const PROXY_ABOVE: usize = 60_000;
+/// Triangle budget of that proxy (about 15,000 vertices).
+const PROXY_TRIANGLES: usize = 30_000;
 
 /// What the timeline knows: the cache, the frame on screen and playback state.
 pub(crate) struct Timeline {
@@ -52,6 +63,10 @@ pub(crate) struct Timeline {
     fur: Vec<(u64, Arc<Coat>)>,
     /// Settings before the slider drag in progress, recorded as one undo step on release.
     edit_before: Option<Option<Physics<u64>>>,
+    /// Show the last baked frame when the bake in progress finishes (a drape's result).
+    show_last: bool,
+    /// The generation of the live bake preview on screen.
+    preview_shown: u64,
 }
 
 impl Default for Timeline {
@@ -73,6 +88,8 @@ impl Default for Timeline {
             display: Vec::new(),
             fur: Vec::new(),
             edit_before: None,
+            show_last: false,
+            preview_shown: 0,
         }
     }
 }
@@ -81,6 +98,14 @@ struct Run {
     token: u64,
     stop: Arc<AtomicBool>,
     live: Arc<Mutex<Progress>>,
+    preview: Arc<Mutex<Preview>>,
+}
+
+/// The cloth as the bake goes, so the viewport shows it falling while it bakes.
+#[derive(Default)]
+struct Preview {
+    generation: u64,
+    cloth: Vec<(u64, Arc<Vec<Vec3>>)>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -238,6 +263,19 @@ fn auto_thickness(mesh: &Mesh) -> f32 {
     (0.01 * (b.max - b.min).length()).max(0.3 * mean_edge(&mesh.positions, &mesh.triangles)).max(1e-5)
 }
 
+/// The fabric a cloth role simulates with: its preset, with its friction and stiffness if set.
+pub(crate) fn cloth_fabric(role: &ClothRole) -> Fabric {
+    let mut fabric = Preset::ALL[usize::from(role.preset.min(4))].fabric();
+    if let Some(friction) = role.friction {
+        fabric.friction = friction.clamp(0.0, 1.0);
+    }
+    if let Some(k) = role.stiffness {
+        fabric.stretch *= k;
+        fabric.bend *= k;
+    }
+    fabric
+}
+
 /// Pin weights for a cloth piece from its mask, a height and a face group.
 pub(crate) fn pin_weights(mesh: &Mesh, role: &ClothRole, up: Vec3) -> Vec<f32> {
     let n = mesh.vertex_count();
@@ -277,7 +315,12 @@ pub(crate) fn can_be(piece: &Piece, role: Role) -> bool {
 }
 
 /// Run the bake. Called on the worker thread; also directly by tests.
-fn simulate(input: Input, stop: &AtomicBool, live: &Mutex<Progress>) -> Result<Outcome, String> {
+fn simulate(
+    input: Input,
+    stop: &AtomicBool,
+    live: &Mutex<Progress>,
+    preview: &Mutex<Preview>,
+) -> Result<Outcome, String> {
     let Input { document, physics: p, sources, cloth: cloth_in, hair: hair_in, bodies } = input;
     let env = environment(&p);
     let fps = f32::from(p.fps.max(1));
@@ -291,26 +334,56 @@ fn simulate(input: Input, stop: &AtomicBool, live: &Mutex<Progress>) -> Result<O
     }
 
     let mut cloths = Vec::new();
+    // Dense pieces run on a decimated proxy: its embedding in the full mesh, per piece.
+    let mut proxies: Vec<Option<Embedding>> = Vec::new();
     for c in &cloth_in {
-        let mut fabric = Preset::ALL[usize::from(c.role.preset.min(4))].fabric();
+        let (positions, triangles, pins, proxy) = if c.positions.len() > PROXY_ABOVE {
+            let coarse =
+                oxy_topo::decimate(&Mesh::new(c.positions.clone(), c.triangles.clone()), PROXY_TRIANGLES).to_data();
+            let embedding = Embedding::new(&c.positions, &coarse.positions, &coarse.triangles);
+            let nearest = meadow_sim::nearest_points(&coarse.positions, &c.positions);
+            let pins = nearest.iter().map(|&i| c.pins.get(i as usize).copied().unwrap_or(0.0)).collect::<Vec<_>>();
+            (coarse.positions, coarse.triangles, pins, Some(embedding))
+        } else {
+            (c.positions.clone(), c.triangles.clone(), c.pins.clone(), None)
+        };
+        proxies.push(proxy);
+        let mut fabric = cloth_fabric(&c.role);
         fabric.margin = c.thickness;
         fabric.thickness = c.thickness * 0.5;
         let mut quality = QUALITY[usize::from(p.quality.min(2))];
         quality.self_collision = c.role.self_collision;
-        let mut cloth = Cloth::new(c.positions.clone(), c.triangles.clone(), fabric, quality);
+        let edge = mean_edge(&positions, &triangles).max(1e-6);
+        let mut cloth = Cloth::new(positions, triangles, fabric, quality);
         cloth.gravity = env.gravity;
         cloth.up = env.up;
         cloth.ground = env.ground.map(|g| g - c.thickness);
         cloth.air_drag = env.air_drag;
-        let edge = mean_edge(&c.positions, &c.triangles).max(1e-6);
         cloth.collision_reach = 2.0 * edge;
         let cell = 4.0 * c.thickness + cloth.collision_reach;
         for (bp, bt) in &bodies {
             cloth.add_collider(Collider::new(bp, bt, cell));
         }
-        cloth.pin_weights(&c.pins);
+        cloth.pin_weights(&pins);
         cloths.push(cloth);
     }
+    // A cloth's positions on its full mesh (through the proxy, pinned vertices exactly in place).
+    let dense = |i: usize, x: &[Vec3]| -> Vec<Vec3> {
+        match &proxies[i] {
+            Some(embedding) => {
+                let c = &cloth_in[i];
+                embedding
+                    .apply(x, &c.positions)
+                    .into_iter()
+                    .zip(&c.positions)
+                    .zip(&c.pins)
+                    .map(|((p, r), w)| p.lerp(*r, w.clamp(0.0, 1.0)))
+                    .collect()
+            }
+            None => x.to_vec(),
+        }
+    };
+    let mut published = Instant::now();
 
     let mut hairs = Vec::new();
     let mut hair_rest = Vec::new();
@@ -376,8 +449,16 @@ fn simulate(input: Input, stop: &AtomicBool, live: &Mutex<Progress>) -> Result<O
             unstable = true;
             break 'frames;
         }
-        for (cloth, frames) in cloths.iter().zip(&mut cloth_frames) {
-            frames.push(Quantized::new(&cloth.x));
+        let full: Vec<Vec<Vec3>> = cloths.iter().enumerate().map(|(i, cloth)| dense(i, &cloth.x)).collect();
+        for (x, frames) in full.iter().zip(&mut cloth_frames) {
+            frames.push(Quantized::new(x));
+        }
+        if published.elapsed() > Duration::from_millis(100)
+            && let Ok(mut p) = preview.lock()
+        {
+            p.generation += 1;
+            p.cloth = cloth_in.iter().zip(full).map(|(c, x)| (c.piece, Arc::new(x))).collect();
+            published = Instant::now();
         }
         for (i, hair) in hairs.iter().enumerate() {
             let hi = &hair_in[i];
@@ -604,10 +685,21 @@ pub(crate) fn finish(ed: &mut Editor, outcome: Outcome) -> String {
         cache.pieces(),
         if cache.pieces() == 1 { "" } else { "s" }
     );
+    let (start, end) = (cache.start, cache.end);
     ed.timeline.cache = Some(cache);
     ed.timeline.stale = false;
     ed.timeline.shown = None;
+    ed.timeline.display.clear();
     ed.timeline.show_bar = true;
+    if std::mem::take(&mut ed.timeline.show_last) && end > start {
+        // A drape: show where it came to rest; the play bar plays it from the start.
+        ed.timeline.frame = end;
+        ed.refresh_display();
+        return format!(
+            "{what}: frames {start}–{end} on the timeline. Play or scrub it, then Apply a frame to keep it \
+             (change settings and Rebake to try again)."
+        );
+    }
     status
 }
 
@@ -719,8 +811,11 @@ impl Editor {
             sources.push((piece.id, versions(piece), fur_key(piece)));
         }
         if cloth.is_empty() && hair.is_empty() {
-            self.status = "Nothing to simulate: set a piece's role to Cloth or Hair in Physics & animation.".into();
+            self.status = "Nothing to simulate: set a piece's role to Cloth or Hair in Physics & animation, \
+                           or use Tools > Drape garment."
+                .into();
             self.timeline.show_panel = true;
+            self.timeline.show_last = false;
             return;
         }
         self.anim_rest();
@@ -729,14 +824,19 @@ impl Editor {
         self.timeline.next_token += 1;
         let stop = Arc::new(AtomicBool::new(false));
         let live = Arc::new(Mutex::new(Progress::default()));
-        self.timeline.run = Some(Run { token, stop: Arc::clone(&stop), live: Arc::clone(&live) });
+        let preview = Arc::new(Mutex::new(Preview::default()));
+        self.timeline.run =
+            Some(Run { token, stop: Arc::clone(&stop), live: Arc::clone(&live), preview: Arc::clone(&preview) });
+        self.timeline.preview_shown = 0;
+        self.timeline.show_bar = true;
         self.start_job("Bake physics".into(), Vec::new(), move || {
-            let mut outcome = simulate(input, &stop, &live)?;
+            let mut outcome = simulate(input, &stop, &live, &preview)?;
             outcome.token = token;
             Ok(JobResult::Physics(Box::new(outcome)))
         });
         if self.job.is_none() {
             self.timeline.run = None;
+            self.timeline.show_last = false;
         }
     }
 
@@ -745,6 +845,25 @@ impl Editor {
         if let Some(run) = &self.timeline.run {
             run.stop.store(true, Ordering::Relaxed);
         }
+    }
+
+    /// Bake, then show the last frame (Drape garment's Simulate).
+    pub(crate) fn physics_bake_and_show_end(&mut self) {
+        if self.timeline.run.is_some() {
+            return;
+        }
+        self.timeline.show_last = true;
+        self.physics_bake();
+    }
+
+    /// Why the bake is out of date, if it is (for the Rebake prompt).
+    pub(crate) fn physics_stale_reason(&self) -> Option<&'static str> {
+        let cache = self.timeline.cache.as_ref().filter(|c| c.document == self.id)?;
+        if !self.timeline.stale && !cache_changed(&self.scene, cache) {
+            return None;
+        }
+        let settings = self.scene.physics.clone().unwrap_or_default();
+        Some(if settings != cache.settings { "Settings changed" } else { "Pieces changed" })
     }
 
     pub(crate) fn physics_clear_cache(&mut self) {
@@ -766,16 +885,20 @@ impl Editor {
         self.refresh_display();
     }
 
+    /// Play the scene's frame range. It always plays, like Blender's timeline: frames without
+    /// baked data show the rest pose.
     pub(crate) fn anim_play(&mut self) {
-        if self.live_cache().is_none() {
-            self.status = if self.timeline.stale {
-                "The physics cache is out of date: Bake again to play.".into()
-            } else {
-                "Bake the physics first, then play.".into()
-            };
-            return;
-        }
         let p = self.physics();
+        if self.live_cache().is_none() {
+            self.status = if self.physics_stale_reason().is_some() {
+                format!(
+                    "Playing frames {}–{}: the bake is out of date, so the rest pose shows. Rebake to see the motion.",
+                    p.start, p.end
+                )
+            } else {
+                format!("Playing frames {}–{}: nothing is baked yet, so the rest pose shows.", p.start, p.end)
+            };
+        }
         if self.timeline.frame >= p.end {
             self.timeline.frame = p.start;
         }
@@ -816,8 +939,11 @@ impl Editor {
             && !self.timeline.stale
             && cache_changed(&self.scene, cache)
         {
+            // Out of date: the rest pose shows, and the playhead keeps going.
             self.timeline.stale = true;
-            self.anim_rest();
+            self.timeline.shown = None;
+            self.timeline.display.clear();
+            self.timeline.fur.clear();
         }
         // Editing while a frame is shown: go back to the rest pose the edit applies to.
         if !matches!(self.drag, Drag::None | Drag::Orbit | Drag::Pan | Drag::Zoom) && self.timeline.shown.is_some() {
@@ -832,8 +958,8 @@ impl Editor {
             let advance = (self.timeline.carry * fps).floor();
             if advance >= 1.0 {
                 self.timeline.carry -= advance / fps;
-                let end = self.live_cache().map_or(p.end, |c| c.end.min(p.end));
-                let mut f = self.timeline.frame + advance as u32;
+                let end = p.end;
+                let mut f = self.timeline.frame.max(p.start) + advance as u32;
                 if f > end {
                     if self.timeline.looping {
                         f = p.start + (f - end - 1) % (end - p.start + 1);
@@ -844,15 +970,39 @@ impl Editor {
                 }
                 self.timeline.frame = f;
             }
-            if self.live_cache().is_none() {
-                self.timeline.playing = false;
-            }
         }
         self.refresh_display();
         self.timeline.playing || self.timeline.run.is_some()
     }
 
     fn refresh_display(&mut self) {
+        // While baking, the viewport follows the bake.
+        if let Some(run) = &self.timeline.run {
+            let latest =
+                run.preview.lock().ok().and_then(|p| {
+                    (p.generation != self.timeline.preview_shown).then(|| (p.generation, p.cloth.clone()))
+                });
+            if let Some((generation, cloth)) = latest {
+                self.timeline.preview_shown = generation;
+                let mut display = std::mem::take(&mut self.timeline.display);
+                for (id, positions) in cloth {
+                    match display.iter_mut().find(|(d, _)| *d == id) {
+                        Some((_, mesh)) => mesh.replace_positions((*positions).clone()),
+                        None => {
+                            if let Some(mut mesh) = self.scene.get(id).map(|p| p.mesh.clone())
+                                && mesh.vertex_count() == positions.len()
+                            {
+                                mesh.replace_positions((*positions).clone());
+                                display.push((id, mesh));
+                            }
+                        }
+                    }
+                }
+                self.timeline.display = display;
+                self.timeline.shown = None;
+            }
+            return;
+        }
         let frame = self.timeline.frame;
         let current = self.live_cache().filter(|c| frame > c.start && frame <= c.end).is_some();
         if !current {
@@ -885,6 +1035,16 @@ impl Editor {
     }
 
     /// Pieces drawn from the timeline's posed mesh instead of their own.
+    /// Whether the live bake has frames of `piece`'s cloth after the first.
+    pub(crate) fn anim_baked(&self, piece: u64) -> bool {
+        self.live_cache().is_some_and(|c| c.end > c.start && c.cloth.iter().any(|t| t.piece == piece))
+    }
+
+    /// Whether the viewport shows a baked frame (or the bake in progress) instead of the rest pose.
+    pub(crate) fn anim_showing(&self) -> bool {
+        !self.timeline.display.is_empty() || !self.timeline.fur.is_empty()
+    }
+
     pub(crate) fn anim_posed_pieces(&self) -> Vec<u64> {
         self.timeline.display.iter().map(|(id, _)| *id).collect()
     }
@@ -935,9 +1095,9 @@ impl Editor {
         self.status = format!("Frame {frame} applied to {n} piece{} (one undo step).", if n == 1 { "" } else { "s" });
     }
 
-    /// Screenshot scenes (`--demo` with `MEADOW_DEMO_PHYSICS=clothesline|hair[:frame]`): a towel
-    /// pinned to a clothesline in gusty wind, or a furry sphere in wind, baked and shown at
-    /// `frame`.
+    /// Screenshot scenes (`--demo` with `MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked[:frame]`):
+    /// a towel pinned to a clothesline in gusty wind, or a furry sphere in wind, baked and shown
+    /// at `frame`; `unbaked` is the clothesline playing from `frame` with nothing baked.
     pub(crate) fn demo_physics(&mut self, kind: &str, frame: Option<u32>) {
         let mut physics = Physics::<u64> {
             wind_speed: 6.0,
@@ -1019,6 +1179,12 @@ impl Editor {
         }
         self.physics_open();
         self.timeline.show_panel = std::env::var("MEADOW_DEMO_PHYSICS_PANEL").is_ok();
+        if kind == "unbaked" {
+            // Playing with nothing baked: the playhead runs, the pieces stay at rest.
+            self.anim_set_frame(frame.unwrap_or(40));
+            self.anim_play();
+            return;
+        }
         self.physics_bake();
         let deadline = Instant::now() + Duration::from_secs(900);
         while self.job.is_some() && Instant::now() < deadline {
@@ -1132,8 +1298,95 @@ mod tests {
         assert!(e.timeline.stale);
         e.anim_set_frame(5);
         assert!(e.anim_posed_pieces().is_empty());
+        assert_eq!(e.physics_stale_reason(), Some("Pieces changed"));
+        // It still plays, showing the rest pose, and says why.
         e.anim_play();
+        assert!(e.timeline.playing);
+        assert!(e.status.contains("out of date"), "{}", e.status);
+        let t0 = Instant::now();
+        e.anim_poll(t0);
+        e.anim_poll(t0 + Duration::from_millis(100));
+        assert!(e.timeline.frame > 5);
+        assert!(e.anim_posed_pieces().is_empty(), "rest pose");
+    }
+
+    #[test]
+    fn the_play_bar_plays_the_range_with_nothing_baked_and_shows_the_rest_pose() {
+        let mut e = Editor::for_tests();
+        let towel = towel_scene(&mut e);
+        let rest = e.scene.get(towel).unwrap().mesh.positions.clone();
+        let revision = e.history.revision();
+        assert!(e.timeline.cache.is_none());
+        e.anim_play();
+        assert!(e.timeline.playing, "plays without a bake");
+        assert!(e.status.contains("nothing is baked"), "{}", e.status);
+        let t0 = Instant::now();
+        assert!(e.anim_poll(t0), "keeps repainting while playing");
+        e.anim_poll(t0 + Duration::from_millis(200));
+        assert!((6..=8).contains(&e.timeline.frame), "30 fps for 0.2 s: frame {}", e.timeline.frame);
+        assert!(e.anim_posed_pieces().is_empty(), "frames without data show the rest pose");
+        // Past the end (13) it loops back to the start.
+        e.anim_poll(t0 + Duration::from_millis(500));
+        assert!(e.timeline.playing && e.timeline.frame <= 13, "looped to {}", e.timeline.frame);
+        // Without looping it stops at the end.
+        e.timeline.looping = false;
+        e.anim_poll(t0 + Duration::from_millis(1000));
+        assert_eq!(e.timeline.frame, 13);
         assert!(!e.timeline.playing);
+        // Stepping and scrubbing move the playhead too.
+        e.anim_step(-3);
+        assert_eq!(e.timeline.frame, 10);
+        e.anim_set_frame(99);
+        assert_eq!(e.timeline.frame, 13, "clamped to the range");
+        e.anim_rest();
+        assert_eq!(e.timeline.frame, 1);
+        assert_eq!(e.history.revision(), revision, "playback makes no undo steps");
+        assert_eq!(e.scene.get(towel).unwrap().mesh.positions, rest);
+        assert!(!e.is_modified());
+    }
+
+    #[test]
+    fn friction_and_stiffness_change_the_fabric() {
+        let base = Preset::Cotton.fabric();
+        let f = cloth_fabric(&ClothRole { preset: 1, friction: Some(0.9), stiffness: Some(2.0), ..Default::default() });
+        assert_eq!(f.friction, 0.9);
+        assert_eq!((f.stretch, f.bend), (base.stretch * 2.0, base.bend * 2.0));
+        assert_eq!(cloth_fabric(&ClothRole::default()), base);
+    }
+
+    #[test]
+    fn a_dense_cloth_bakes_through_a_proxy_with_its_pins_exact() {
+        let mut e = Editor::for_tests();
+        // 260 x 260 vertices: above the proxy threshold.
+        let mut sheet = primitives::plane(259, 2.0);
+        assert!(sheet.vertex_count() > PROXY_ABOVE);
+        for (p, m) in sheet.positions.iter().zip(&mut sheet.mask) {
+            *m = if p.z < -0.99 { 1.0 } else { 0.0 };
+        }
+        let rest = sheet.positions.clone();
+        let mask = sheet.mask.clone();
+        let piece = Piece::new("Sheet", sheet);
+        let id = piece.id;
+        let mut physics =
+            Physics::<u64> { start: 1, end: 6, wind: false, quality: 0, substeps: 1, ..Default::default() };
+        physics.set_role(id, Role::Cloth(ClothRole::default()));
+        let mut scene = Scene::new(piece);
+        scene.physics = Some(physics);
+        e.replace_document(scene, None);
+        e.physics_bake();
+        wait_job(&mut e);
+        let cache = e.timeline.cache.as_ref().expect("baked");
+        let last = cache.cloth_at(id, 6).unwrap();
+        assert_eq!(last.len(), rest.len(), "every vertex is baked");
+        let extent = 1.0;
+        for ((a, b), m) in last.iter().zip(&rest).zip(&mask) {
+            assert!(a.is_finite());
+            if *m == 1.0 {
+                assert!(a.distance(*b) <= extent * 1e-4, "pinned vertices stay: {a} vs {b}");
+            }
+        }
+        let far = last.iter().zip(&rest).filter(|(_, b)| b.z > 0.9).map(|(a, _)| a.y).fold(f32::MAX, f32::min);
+        assert!(far < -0.005, "the free side falls, y {far}");
     }
 
     #[test]

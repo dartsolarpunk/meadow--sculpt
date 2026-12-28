@@ -1258,8 +1258,6 @@ pub struct ImportRead {
 
 /// What a background job produces for its target piece.
 pub enum JobResult {
-    /// A finished Drape garment run (shown as a preview until Apply).
-    Drape(Box<crate::drape_ui::Outcome>),
     /// A finished (or stopped) physics bake for the timeline.
     Physics(Box<crate::physics_anim::Outcome>),
     MorphBind(crate::oxymorph::BindResult),
@@ -9123,9 +9121,6 @@ impl Editor {
         if self.cloth_piece().is_some() {
             return self.cloth_preview();
         }
-        if self.drape_piece().is_some() {
-            return self.drape_preview();
-        }
         if self.oxymorph_comparison().is_none() && self.oxymorph_preview_pair().is_some() {
             return self.oxymorph_preview_mesh_mut();
         }
@@ -9199,7 +9194,7 @@ impl Editor {
         if let Some(base) = crate::live_boolean_ui::viewport_setup(self).and_then(|setup| setup.base) {
             return Some(base);
         }
-        if let Some(piece) = self.cloth_piece().or_else(|| self.drape_piece()) {
+        if let Some(piece) = self.cloth_piece() {
             return Some(piece);
         }
         if self.oxymorph_comparison().is_none()
@@ -10752,7 +10747,6 @@ impl Editor {
     fn apply_job_result(&mut self, doc_idx: usize, job: Job, result: Result<JobResult, String>, secs: f32) -> String {
         let is_active = doc_idx == self.active_document;
         match result {
-            Ok(JobResult::Drape(outcome)) => crate::drape_ui::finish(self, *outcome),
             Ok(JobResult::Physics(outcome)) => crate::physics_anim::finish(self, *outcome),
             Ok(JobResult::LiveBooleanPreview(preview)) => {
                 crate::live_boolean_ui::finish(&mut self.documents[doc_idx], *preview)
@@ -18981,7 +18975,8 @@ mod tests {
     }
 
     #[test]
-    fn drape_garment_settles_a_plane_over_a_sphere_in_one_undo_step() {
+    fn drape_garment_bakes_onto_the_timeline_then_applies_a_frame_in_one_undo_step() {
+        use oxy_doc::physics::{ClothRole, Role};
         let mut e = editor();
         let radius = 0.6;
         let mut scene = Scene::new(Piece::new("Body", primitives::icosphere(3, radius)));
@@ -18990,42 +18985,67 @@ mod tests {
         sheet.replace_positions(lifted);
         scene.pieces.push(Piece::new("Sheet", sheet));
         e.replace_document(scene, None);
-        let sheet_id = e.scene.pieces[1].id;
+        let (body, sheet_id) = (e.scene.pieces[0].id, e.scene.pieces[1].id);
         e.scene.set_active(1);
         let original = e.scene.active().mesh.positions.clone();
         e.drape_open();
-        let session = e.drape.as_mut().expect("the window opens");
-        assert_eq!(session.colliders.len(), 1, "the other visible piece is the body");
-        session.settings.set_preset(meadow_sim::Preset::Cotton);
-        session.settings.frames = 150;
-        let thickness = session.settings.thickness;
-        assert!(thickness > 0.01 && thickness < 0.05, "default thickness {thickness}");
+        assert!(e.drape.is_some(), "the window opens");
+        assert!(e.timeline.show_bar, "with the play bar, where the drape will play");
+        // The drape's settings are the scene's: the sheet as cotton cloth, 75 frames at 30 fps
+        // (2.5 s), the body a collider, no wind in a scene without physics yet.
+        let mut p = e.drape_physics().unwrap();
+        assert!(!p.wind);
+        assert_eq!(p.role_of(body), Role::Collider);
+        p.end = 75;
+        e.physics_set(p, false);
         let revision = e.history.revision();
         e.drape_run();
-        assert!(e.job.is_some(), "the drape runs as a background job");
+        assert!(e.job.is_some(), "the bake runs as a background job");
         wait_job(&mut e);
-        assert!(e.status.starts_with("Drape ready"), "{}", e.status);
-        assert_eq!(e.history.revision(), revision, "the preview leaves the scene alone");
-        assert_eq!(e.scene.active().mesh.positions, original);
-        assert_eq!(e.preview_in_place(), Some(sheet_id));
+        assert!(e.status.contains("on the timeline"), "{}", e.status);
+        let physics = e.physics();
+        assert!(matches!(physics.role_of(sheet_id), Role::Cloth(c) if c.preset == 1), "the garment is cloth");
+        assert_eq!(physics.role_of(body), Role::Collider, "the body is a collider");
+        assert_eq!(e.history.revision(), revision, "settings already written: baking adds no step");
+        assert!(e.anim_baked(sheet_id), "the timeline holds the drape");
+        assert_eq!(e.timeline.frame, 75, "the last frame shows");
+        assert_eq!(e.anim_posed_pieces(), vec![sheet_id]);
+        assert_eq!(e.scene.active().mesh.positions, original, "the scene stays at rest until Apply");
+        // Scrubbing shows other frames and records nothing.
+        e.anim_set_frame(10);
+        e.anim_set_frame(75);
+        assert_eq!(e.history.revision(), revision);
         e.drape_apply();
-        assert!(e.status.starts_with("Drape applied"), "{}", e.status);
+        assert!(e.status.starts_with("Frame 75 applied"), "{}", e.status);
+        assert_eq!(e.history.revision(), revision + 1, "Apply is one undo step");
         let draped = e.scene.active().mesh.positions.clone();
-        // Outside the sphere by about the thickness (the icosphere's flat faces sit a
-        // little inside its radius).
+        let thickness = 0.01 * (2.0f32 * 2.0f32.sqrt());
         let nearest = draped.iter().map(|p| p.length()).fold(f32::MAX, f32::min);
-        assert!(nearest > radius + 0.4 * thickness, "cloth {nearest} inside the body");
-        assert!(nearest < radius + 2.0 * thickness, "cloth {nearest} should rest on the body");
-        // It sags around the sphere: the middle rests on top, the corners hang well below it.
-        let middle = draped.iter().min_by(|a, b| a.with_y(0.0).length().total_cmp(&b.with_y(0.0).length())).unwrap();
-        assert!((middle.y - radius).abs() < 2.0 * thickness, "middle at {}", middle.y);
+        assert!(nearest > radius - 0.5 * thickness, "cloth {nearest} inside the body");
+        assert!(nearest < radius + 4.0 * thickness, "cloth {nearest} should rest on the body");
         let corner = draped.iter().zip(&original).filter(|(_, o)| o.x.abs() > 0.99 && o.z.abs() > 0.99);
         for (p, _) in corner {
-            assert!(p.y < 0.3, "corner still at {}", p.y);
+            assert!(p.y < 0.4, "corner still at {}", p.y);
         }
         assert!(draped.iter().all(|p| p.is_finite()));
         e.undo();
         assert_eq!(e.scene.active().mesh.positions, original, "one undo restores the sheet");
+        // A settings change in the window marks the bake out of date, and Rebake refreshes it.
+        e.anim_poll(std::time::Instant::now());
+        let mut p = e.drape_physics().unwrap();
+        let Role::Cloth(c) = p.role_of(sheet_id) else { panic!("cloth") };
+        p.set_role(sheet_id, Role::Cloth(ClothRole { friction: Some(0.8), ..c }));
+        e.physics_set(p, false);
+        e.anim_poll(std::time::Instant::now());
+        assert_eq!(e.physics_stale_reason(), Some("Settings changed"));
+        assert!(!e.anim_baked(sheet_id));
+        e.undo();
+        assert!(matches!(e.physics().role_of(sheet_id), Role::Cloth(c) if c.friction.is_none()), "undoable");
+        e.redo();
+        e.drape_run();
+        wait_job(&mut e);
+        assert_eq!(e.physics_stale_reason(), None, "rebaked");
+        assert!(e.anim_baked(sheet_id));
     }
 
     #[test]

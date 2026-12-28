@@ -174,10 +174,34 @@ const LAYERS: [(Layer, &[u8], [f32; 2]); 6] = [
     (Layer::Tree, include_bytes!("../assets/intro/tree.webp"), [733.0, 9.0]),
     (Layer::Meadow, include_bytes!("../assets/intro/meadow.webp"), [0.0, 490.0]),
     (Layer::Bloom, include_bytes!("../assets/intro/bloom.webp"), [665.0, 199.0]),
-    (Layer::Bird, include_bytes!("../assets/intro/bird.webp"), [346.0, 32.0]),
+    (Layer::Bird, include_bytes!("../assets/intro/bird.webp"), [235.0, 107.0]),
     (Layer::ButterflyA, include_bytes!("../assets/intro/bfly_a.webp"), [638.0, 108.0]),
     (Layer::ButterflyB, include_bytes!("../assets/intro/bfly_b.webp"), [378.0, 568.0]),
 ];
+
+/// The hummingbird layer is a grid of `BIRD_FRAMES` frames of one wing stroke (`BIRD_COLUMNS`
+/// a row), rendered with the studio site's hovering figure-eight and motion smear.
+const BIRD_FRAMES: usize = 8;
+const BIRD_COLUMNS: usize = 4;
+/// Wing beats per second: far faster than the eye can follow, like a real hummingbird.
+const WING_BEATS: f32 = 19.0;
+
+/// The wing-stroke frame to draw at `t`, the frame just before it (drawn faintly over it so
+/// the stroke reads as a blur at any frame rate), and that ghost's opacity.
+fn bird_frames(t: f32) -> (usize, usize, f32) {
+    let at = (t.max(0.0) * WING_BEATS * BIRD_FRAMES as f32).rem_euclid(BIRD_FRAMES as f32);
+    let frame = (at as usize).min(BIRD_FRAMES - 1);
+    let ghost = (frame + BIRD_FRAMES - 1) % BIRD_FRAMES;
+    (frame, ghost, 0.45 * (1.0 - at.fract()) + 0.15)
+}
+
+/// The texture coordinates of wing-stroke frame `i` in the bird grid.
+fn bird_uv(i: usize) -> Rect {
+    let rows = BIRD_FRAMES.div_ceil(BIRD_COLUMNS);
+    let (w, h) = (1.0 / BIRD_COLUMNS as f32, 1.0 / rows as f32);
+    let (c, r) = ((i % BIRD_COLUMNS) as f32, (i / BIRD_COLUMNS) as f32);
+    Rect::from_min_size(pos2(c * w, r * h), vec2(w, h))
+}
 
 /// Where the art frame goes in the picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -744,14 +768,20 @@ fn paint_scene(
     // The scene's layers: each fades and drifts into place, then a slow parallax sway.
     let pan = -18.0 * (t * std::f32::consts::PI / 5.8).cos();
     for ((layer, _, at), tex) in LAYERS.iter().zip(layers) {
-        let size = tex.size_vec2();
+        let size = if *layer == Layer::Bird {
+            // One frame of the grid.
+            tex.size_vec2() / vec2(BIRD_COLUMNS as f32, BIRD_FRAMES.div_ceil(BIRD_COLUMNS) as f32)
+        } else {
+            tex.size_vec2()
+        };
         // Where it is, how opaque, how large and how squashed (wing beats) at this moment.
         let (offset, alpha, scale, squash) = match layer {
             Layer::Tree => (vec2(pan * 0.3, (1.0 - ease_out((t - 0.3) / 1.6)) * 30.0), ramp(t, 0.3, 1.3), 1.0, 1.0),
             Layer::Meadow => (vec2(pan * 0.6, (1.0 - ease_out((t - 0.5) / 1.6)) * 90.0), ramp(t, 0.5, 1.2), 1.0, 1.0),
             Layer::Bloom => (vec2(pan, 0.0), ramp(t, 1.1, 1.0), 0.9 + 0.1 * ease_out((t - 1.1) / 1.4), 1.0),
             Layer::Bird => {
-                // The hummingbird glides in from the left on a gentle arc, then hovers.
+                // The hummingbird glides in from the left on a gentle arc, then hovers, its wings
+                // beating all the while (the frames are picked below).
                 let k = ease_out((t - 1.4) / 1.9);
                 let hover = (t * 5.5).sin() * 6.0 * k + (t * 0.7).sin() * 10.0 * k;
                 let offset = vec2(
@@ -785,6 +815,14 @@ fn paint_scene(
         );
         let tint = Color32::from_white_alpha((alpha * 255.0) as u8);
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        if *layer == Layer::Bird {
+            // Fast wing beats: this moment of the stroke, with the one before it as a faint
+            // trail so the wings smear like the site's hummingbird.
+            let (frame, ghost, trail) = bird_frames(t);
+            painter.image(tex.id(), rect, bird_uv(frame), tint);
+            painter.image(tex.id(), rect, bird_uv(ghost), Color32::from_white_alpha((alpha * trail * 255.0) as u8));
+            continue;
+        }
         painter.image(tex.id(), rect, uv, tint);
         if *layer == Layer::Meadow {
             // Repeat the meadow, mirrored so the joins match, out to the picture's sides.
@@ -953,6 +991,43 @@ mod tests {
         }
         let total: usize = LAYERS.iter().map(|(_, b, _)| b.len()).sum();
         assert!(total < 1_000_000, "splash layers stay small: {total} bytes");
+        // The bird is a grid of wing-stroke frames, each with the bird in it, and they differ.
+        let bird = &images[LAYERS.iter().position(|(l, ..)| *l == Layer::Bird).unwrap()];
+        let rows = BIRD_FRAMES.div_ceil(BIRD_COLUMNS);
+        let (w, h) = (bird.size[0] / BIRD_COLUMNS, bird.size[1] / rows);
+        assert!(bird.size[0] <= 2048 && bird.size[1] <= 2048, "fits small GPUs: {:?}", bird.size);
+        let cell = |i: usize| -> Vec<u8> {
+            let (x0, y0) = ((i % BIRD_COLUMNS) * w, (i / BIRD_COLUMNS) * h);
+            (y0..y0 + h).flat_map(|y| (x0..x0 + w).map(move |x| bird.pixels[y * bird.size[0] + x].a())).collect()
+        };
+        let cells: Vec<_> = (0..BIRD_FRAMES).map(cell).collect();
+        for (i, c) in cells.iter().enumerate() {
+            assert!(c.iter().filter(|a| **a > 200).count() > 2_000, "frame {i} has the bird");
+            let next = &cells[(i + 1) % BIRD_FRAMES];
+            let differ = c.iter().zip(next).filter(|(a, b)| a.abs_diff(**b) > 80).count();
+            assert!(differ > 1_500, "the wings move between frames {i} and the next: {differ} pixels");
+        }
+    }
+
+    #[test]
+    fn the_wings_beat_fast_while_the_bird_glides_in_and_hovers() {
+        // At 60 frames a second the stroke moves on every frame, and it cycles many times a second.
+        let mut changes = 0;
+        let mut seen = std::collections::BTreeSet::new();
+        for k in 0..60 {
+            let (a, ghost, trail) = bird_frames(1.5 + k as f32 / 60.0);
+            let (b, ..) = bird_frames(1.5 + (k + 1) as f32 / 60.0);
+            changes += usize::from(a != b);
+            seen.insert(a);
+            assert_eq!(ghost, (a + BIRD_FRAMES - 1) % BIRD_FRAMES);
+            assert!((0.1..=0.65).contains(&trail));
+        }
+        assert!(changes >= 55, "the wings change on almost every frame: {changes}");
+        assert!(seen.len() >= BIRD_FRAMES - 1, "every part of the stroke shows: {seen:?}");
+        for i in 0..BIRD_FRAMES {
+            let uv = bird_uv(i);
+            assert!(uv.min.x >= 0.0 && uv.max.x <= 1.0001 && uv.min.y >= 0.0 && uv.max.y <= 1.0001);
+        }
     }
 
     /// One frame of the app's UI with just the splash, with `events`.

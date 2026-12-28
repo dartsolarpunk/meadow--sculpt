@@ -261,7 +261,7 @@ pub(crate) fn viewport_setup(ed: &Editor) -> Option<&Setup<u64>> {
         || ed.oxymorph_preview_pair().is_some()
         || ed.oxymorph_comparison().is_some()
         || ed.cloth_piece().is_some()
-        || ed.drape_piece().is_some()
+        || ed.anim_showing()
         || ed.tube.is_some()
         || ed.spheres.is_some()
         || ed.primitive_edit.is_some()

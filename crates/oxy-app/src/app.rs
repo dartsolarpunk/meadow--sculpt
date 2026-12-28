@@ -2582,15 +2582,15 @@ impl App {
     }
 
     fn run_demo(&mut self) {
-        // MEADOW_DEMO_PHYSICS=clothesline|hair[:frame]: a baked physics scene on the timeline.
+        // MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked[:frame]: a physics scene on the timeline.
         if let Ok(spec) = std::env::var("MEADOW_DEMO_PHYSICS") {
             let (kind, frame) = spec.split_once(':').map_or((spec.as_str(), None), |(k, f)| (k, f.parse().ok()));
             self.editor.demo_physics(kind, frame);
             return;
         }
-        // MEADOW_DEMO_DRAPE=window|result: a Drape garment scene for screenshots instead.
+        // MEADOW_DEMO_DRAPE=window|result|stale: a Drape garment scene for screenshots instead.
         if let Ok(mode) = std::env::var("MEADOW_DEMO_DRAPE") {
-            self.editor.demo_drape(mode == "result");
+            self.editor.demo_drape(&mode);
             return;
         }
         // MEADOW_DEMO_UI=plain|hidden|folded|open|open-scrolled: screenshots of the interface

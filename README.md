@@ -15,7 +15,8 @@ What Meadow Sculpt adds:
   other OxyBrush looks are all still there.
 - **A night-meadow welcome.** Tapping the icon opens on the Dark Meadow backdrop with the icon in the middle (no white
   flash), then goes straight into the app with a start splash over it: a card where the icon's meadow, tree,
-  mantis, hummingbird and butterflies come to life under the wordmark and version, with a new sculpt from a base
+  mantis, hummingbird (its wings beating in a fast figure-eight blur, like the studio site's) and butterflies come
+  to life under the wordmark and version, with a new sculpt from a base
   shape, Open, Import, recovery of unsaved work, recent files and help links. Tap or click beside it (or press
   Esc / Back) to close it; it comes back each start until you tick **Don't show this again** at its bottom left,
   and **Help > Show splash screen** opens it any time. Switching back to the running app returns straight to it.
@@ -40,17 +41,22 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   keeping the current groom (0) to letting long fur hang freely (1). One undo step.
 - **Cloth Filter → Fabric** sets stretch and bend resistance from the Tessera garment presets:
   Silk, Cotton, Denim, Leather and Cape.
-- **Tools → Drape garment…** runs the full cloth simulation on a real garment: the active piece
-  (any imported shirt, skirt, cape or plane) falls under gravity onto the other visible pieces,
-  or the ones you tick, as bodies. Choose a fabric preset or your own stretch and bend
-  stiffness, quality, gravity direction, contact thickness and friction, a number of frames or
-  "until settled", pins (masked vertices, everything above a height, or a face group), wind and
-  optional self-collision; **Single piece** simulates the garment alone with gravity and pins.
-  It runs in the background with progress, Stop and a live preview; **Apply** keeps the shape
-  as one undo step, Cancel leaves the piece as it was. Garments over 60,000 vertices are
-  simulated on a decimated proxy whose motion is carried back to every vertex. Only vertices
-  collide with the bodies, so keep the thickness at least a third of the garment's edge length
-  (the default does this).
+- **Tools → Drape garment…** is the quick way into the cloth simulation, with the play bar: the
+  active piece (any imported shirt, skirt, cape or plane) falls under gravity onto the other
+  visible pieces, or the ones you tick, as bodies. Choose a fabric preset (with its stiffness and
+  friction, or your own), contact thickness, pins (masked vertices, everything above a height, or
+  a face group) and self-collision; **Single piece** simulates the garment alone. The scene part
+  of the window (frame range, frame rate, quality, gravity, wind and floor) is the same setting
+  as in Physics & animation: there is one set of settings, and the window just shows the ones a
+  drape needs. **Simulate** makes the garment a Cloth piece and the ticked pieces Colliders (one
+  undo step), then bakes the frame range onto the timeline in the background, the viewport
+  following the bake; it ends on the last frame, and the play bar plays and scrubs it. **Apply
+  frame** keeps the frame on screen as the garment's shape (one undo step). To try other
+  settings, change them here or in Physics & animation: the bake is marked **Settings changed**
+  and an orange **Rebake** button appears in both windows and on the play bar, one tap away.
+  Garments over 60,000 vertices are simulated on a decimated proxy whose motion is carried back
+  to every vertex. Only vertices collide with the bodies, so keep the thickness at least a
+  third of the garment's edge length (Auto does this).
 - **Tools → Physics & animation…** turns the solvers into animation. Set the scene's
   environment (gravity on or off with strength and direction; wind direction, speed, gusts,
   turbulence and a seed so the same settings always give the same motion, with an optional wind
@@ -60,11 +66,14 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   roots ride the surface; the rest of the coat follows its guides as it does when you comb),
   **Collider** (the default) or **None**. **Bake** simulates the range in the background (Stop
   keeps the frames done), then the play bar at the bottom of the viewport plays it at the scene's
-  frame rate: play/pause, step, first/last, stop (back to the rest pose), loop, the current frame,
+  frame rate. Like Blender's timeline, the play bar always plays, steps and scrubs the whole range
+  (1–120 at 30 fps by default), baked or not; frames with no baked data show the rest pose. Its
+  controls: play/pause, step, first/last, stop (back to the rest pose), loop, the current frame,
   the range, and a scrub track showing what is baked. Playback only changes what the viewport
   draws, never the pieces, so it makes no undo steps and saves nothing posed; **Apply frame** keeps
   the shown frame as the new shape in one undo step. Editing a simulated piece or a setting marks
-  the bake out of date until you bake again. The settings are saved in the project (`PHYS`),
+  the bake out of date (**Settings changed** or **Pieces changed**, with an orange **Rebake**) and
+  the rest pose shows until you rebake. The settings are saved in the project (`PHYS`),
   and so is the bake (`PBAK`, compact: 16 bits per axis per point a frame for cloth, one heading
   per fur guide a frame, then LZ4), so a reopened project plays straight away. A bake saved
   after edits, or that no longer matches its pieces, opens as out of date.

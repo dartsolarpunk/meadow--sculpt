@@ -46,11 +46,24 @@ pub struct ClothRole {
     /// Gap kept from bodies in scene units; 0 picks one from the piece's size.
     pub thickness: f32,
     pub self_collision: bool,
+    /// Friction against the bodies, 0 (slides freely) to 1 (sticks); None uses the fabric's.
+    pub friction: Option<f32>,
+    /// Multiplies the fabric's stretch and bend stiffness; None is the fabric as it comes.
+    pub stiffness: Option<f32>,
 }
 
 impl Default for ClothRole {
     fn default() -> Self {
-        Self { preset: 1, pin_mask: true, pin_above: None, pin_group: None, thickness: 0.0, self_collision: false }
+        Self {
+            preset: 1,
+            pin_mask: true,
+            pin_above: None,
+            pin_group: None,
+            thickness: 0.0,
+            self_collision: false,
+            friction: None,
+            stiffness: None,
+        }
     }
 }
 
@@ -223,6 +236,8 @@ impl<P: Copy + PartialEq> Physics<P> {
                     c.preset = c.preset.min(4);
                     c.pin_above = c.pin_above.filter(|h| h.is_finite()).map(|h| h.clamp(0.0, 1.0));
                     c.thickness = f(c.thickness, 0.0, 1e4, 0.0);
+                    c.friction = c.friction.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
+                    c.stiffness = c.stiffness.filter(|v| v.is_finite()).map(|v| v.clamp(0.05, 20.0));
                 }
                 Role::Hair(h) => {
                     h.stiffness = f(h.stiffness, 0.0, 1.0, 0.35);
@@ -241,7 +256,10 @@ const VERSION: u8 = 1;
 /// speed, gust, gust rate, turbulence, turbulence scale, air drag, floor height, zone centre
 /// xyz, zone radius, zone inner, three reserved zeros), then the u32 role count.
 const HEADER: usize = 5 + 12 + 22 * 4 + 4;
-/// piece u32, kind u8, flags u8, preset u8, pad u8, four f32, u32 group.
+/// piece u32, kind u8, flags u8, preset u8, pad u8, four f32, u32 group. Cloth: flags 1 pin mask,
+/// 2 self-collision, 4 pin above (f32 0), 8 friction (f32 2), 16 stiffness (f32 3); f32 1 is the
+/// thickness. Friction and stiffness came later in version 1: older files have neither flag
+/// and zeros there, and older readers ignore both.
 const ROLE_BYTES: usize = 4 + 4 + 16 + 4;
 const NO_GROUP: u32 = u32::MAX;
 
@@ -292,9 +310,13 @@ impl Physics<u32> {
                 Role::Collider => (1, 0, 0, [0.0; 4], NO_GROUP),
                 Role::Cloth(c) => (
                     2,
-                    u8::from(c.pin_mask) | u8::from(c.self_collision) << 1 | u8::from(c.pin_above.is_some()) << 2,
+                    u8::from(c.pin_mask)
+                        | u8::from(c.self_collision) << 1
+                        | u8::from(c.pin_above.is_some()) << 2
+                        | u8::from(c.friction.is_some()) << 3
+                        | u8::from(c.stiffness.is_some()) << 4,
                     c.preset,
-                    [c.pin_above.unwrap_or(0.0), c.thickness, 0.0, 0.0],
+                    [c.pin_above.unwrap_or(0.0), c.thickness, c.friction.unwrap_or(0.0), c.stiffness.unwrap_or(0.0)],
                     c.pin_group.unwrap_or(NO_GROUP),
                 ),
                 Role::Hair(h) => (3, u8::from(h.collide), 0, [h.stiffness, h.damping, h.wind_response, 0.0], NO_GROUP),
@@ -340,6 +362,8 @@ impl Physics<u32> {
                     pin_above: (bits & 4 != 0).then(|| v(0)),
                     thickness: v(1),
                     pin_group: (group != NO_GROUP).then_some(group),
+                    friction: (bits & 8 != 0).then(|| v(2)),
+                    stiffness: (bits & 16 != 0).then(|| v(3)),
                 }),
                 3 => {
                     Role::Hair(HairRole { stiffness: v(0), damping: v(1), wind_response: v(2), collide: bits & 1 != 0 })
@@ -402,7 +426,14 @@ mod tests {
         };
         p.set_role(
             scene.pieces[1].id,
-            Role::Cloth(ClothRole { preset: 4, pin_above: Some(0.9), pin_group: Some(3), ..Default::default() }),
+            Role::Cloth(ClothRole {
+                preset: 4,
+                pin_above: Some(0.9),
+                pin_group: Some(3),
+                friction: Some(0.6),
+                stiffness: Some(2.5),
+                ..Default::default()
+            }),
         );
         p.set_role(scene.pieces[0].id, Role::Hair(HairRole { stiffness: 0.2, ..Default::default() }));
         p.set_role(scene.pieces[2].id, Role::None);
@@ -429,13 +460,25 @@ mod tests {
         let got = reopened.physics.as_ref().unwrap();
         assert_eq!(got.wind_zone, physics.wind_zone);
         assert_eq!((got.fps, got.start, got.end, got.seed), (24, 10, 90, 42));
-        assert!(
-            matches!(got.role_of(reopened.pieces[1].id), Role::Cloth(c) if c.preset == 4 && c.pin_group == Some(3))
-        );
+        assert!(matches!(got.role_of(reopened.pieces[1].id), Role::Cloth(c) if c.preset == 4 && c.pin_group == Some(3)
+                && c.friction == Some(0.6) && c.stiffness == Some(2.5)));
         assert!(matches!(got.role_of(reopened.pieces[0].id), Role::Hair(h) if h.stiffness == 0.2));
         assert_eq!(got.role_of(reopened.pieces[2].id), Role::None);
         assert_ne!(reopened.pieces[1].id, towel, "ids are new; roles follow the piece order");
         assert_eq!(reopened.to_data().physics, data.physics);
+    }
+
+    #[test]
+    fn cloth_rows_without_friction_or_stiffness_read_as_the_fabric_defaults() {
+        // A cloth row as written before friction and stiffness existed: flags 1 (pin mask),
+        // zeros in the two spare values.
+        let mut p = Physics::<u32>::default();
+        p.set_role(0, Role::Cloth(ClothRole::default()));
+        let raw = p.encode(1);
+        let got = Physics::<u32>::decode(&raw, 1).unwrap();
+        let Role::Cloth(c) = got.role_of(0) else { panic!("cloth") };
+        assert_eq!((c.friction, c.stiffness), (None, None));
+        assert_eq!(raw[HEADER + 5] & !7, 0, "no new flags are written for a plain cloth row");
     }
 
     #[test]
