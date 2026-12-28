@@ -6325,10 +6325,8 @@ fn help_menu(ui: &mut Ui, ed: &mut Editor) {
     if tips::button(ui, "Welcome screen", Cmd::Welcome).clicked() {
         ed.show_welcome = true;
     }
-    if tips::hover(ui.button("Play intro again"), "Show the night-meadow intro from the first start once more.")
-        .clicked()
-    {
-        ed.start_intro();
+    if tips::hover(ui.button("Show splash screen"), plain::SPLASH).clicked() {
+        ed.open_splash();
         ui.close();
     }
     if tips::button_km(ui, &ed.keymap, "Shortcuts", Cmd::Shortcuts).clicked() {
@@ -9540,7 +9538,13 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
         hold_offer_window(&ctx, ed);
     }
     toast(&ctx, ed);
-    if ed.show_welcome && ed.pending.is_none() && ed.recoverable.is_empty() && ed.svg_draft.is_none() {
+    // The welcome window waits until the start splash is closed.
+    if ed.show_welcome
+        && ed.splash.is_none()
+        && ed.pending.is_none()
+        && ed.recoverable.is_empty()
+        && ed.svg_draft.is_none()
+    {
         welcome(&ctx, ed, action);
     }
 

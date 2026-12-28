@@ -1018,6 +1018,7 @@ pub mod plain {
     pub const OPEN_LOG: &str = "Show the folder that contains the log file.";
     pub const TESTING_GUIDE: &str = "Open the testing guide on the web.";
     pub const CHANGELOG: &str = "Open the changelog on the web.";
+    pub const SPLASH: &str = "Open the start splash: the night meadow, new sculpt shapes, recent files and help links.";
     pub const ABOUT: &str = "Version, license, and the computer Meadow Sculpt is running on.";
     pub const CHECK_NOW: &str = "Look for a new version now.";
     pub const SKIP_VERSION: &str = "Do not offer this version again.";
@@ -1194,6 +1195,7 @@ pub mod plain {
         OPEN_LOG,
         TESTING_GUIDE,
         CHANGELOG,
+        SPLASH,
         ABOUT,
         CHECK_NOW,
         SKIP_VERSION,

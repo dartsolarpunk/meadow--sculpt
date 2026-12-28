@@ -594,9 +594,9 @@ pub struct Settings {
     /// True when the settings file named `slim_touch`; an older file gets the slim
     /// layout's narrow shelf and closed settings panel once. Not saved.
     pub slim_touch_known: bool,
-    /// The first-run intro (the night meadow from the icon) has been shown; Help > Play intro
-    /// again shows it once more.
-    pub intro_seen: bool,
+    /// Show the start splash (the night meadow card with ways to begin) each time the app starts.
+    /// Its "Don't show this again" box turns it off; Help > Show splash screen still opens it.
+    pub show_splash: bool,
     /// The settings panel (inspector) is shown; Shift+Tab or the view
     /// strip's button hides it on its own (#260).
     pub settings_panel: bool,
@@ -1397,7 +1397,7 @@ impl Default for Settings {
             narrow_shelf: false,
             slim_touch: true,
             slim_touch_known: true,
-            intro_seen: false,
+            show_splash: true,
             settings_panel: true,
             shelf_collapsed: false,
             quick_bar_collapsed: false,
@@ -1618,7 +1618,7 @@ impl Settings {
             + &format!("brush_names = {}\n", self.show_brush_names)
             + &format!("narrow_shelf = {}\n", self.narrow_shelf)
             + &format!("slim_touch = {}\n", self.slim_touch)
-            + &format!("intro_seen = {}\n", self.intro_seen)
+            + &format!("show_splash = {}\n", self.show_splash)
             + &format!(
                 "shelf_collapsed = {}\nquick_bar_collapsed = {}\n",
                 self.shelf_collapsed, self.quick_bar_collapsed
@@ -2063,7 +2063,10 @@ impl Settings {
                     s.slim_touch = v.parse().unwrap_or(s.slim_touch);
                     s.slim_touch_known = true;
                 }
-                "intro_seen" => s.intro_seen = v.parse().unwrap_or(s.intro_seen),
+                "show_splash" => s.show_splash = v.parse().unwrap_or(s.show_splash),
+                // The first-run intro's "seen" flag (before the start splash) means nothing now:
+                // the splash shows until its own "Don't show this again" box is ticked.
+                "intro_seen" => {}
                 "settings_panel" => s.settings_panel = v.parse().unwrap_or(s.settings_panel),
                 "shelf_collapsed" => s.shelf_collapsed = v.parse().unwrap_or(s.shelf_collapsed),
                 "quick_bar_collapsed" => s.quick_bar_collapsed = v.parse().unwrap_or(s.quick_bar_collapsed),
@@ -2176,14 +2179,18 @@ mod tests {
     }
 
     #[test]
-    fn intro_seen_round_trips_and_a_fresh_file_has_not_seen_it() {
-        assert!(!Settings::default().intro_seen, "a fresh install shows the intro");
-        assert!(!Settings::from_text("").intro_seen, "so does a settings file from before the intro");
-        let s = Settings { intro_seen: true, ..Settings::default() };
-        assert!(s.to_text().contains("intro_seen = true\n"));
-        assert!(Settings::from_text(&s.to_text()).intro_seen);
-        assert!(!Settings::from_text(&Settings::default().to_text()).intro_seen);
-        assert!(!Settings::from_text("intro_seen = maybe\n").intro_seen, "junk keeps the default");
+    fn show_splash_round_trips_and_the_old_intro_flag_doesnt_hide_it() {
+        assert!(Settings::default().show_splash, "a fresh install shows the splash");
+        assert!(Settings::from_text("").show_splash, "so does a settings file from before the splash");
+        // Someone who saw the old first-run intro still gets the splash until they opt out.
+        assert!(Settings::from_text("intro_seen = true\n").show_splash);
+        let s = Settings { show_splash: false, ..Settings::default() };
+        assert!(s.to_text().contains("show_splash = false\n"));
+        assert!(!s.to_text().contains("intro_seen"), "the old key isn't written again");
+        assert!(!Settings::from_text(&s.to_text()).show_splash);
+        assert!(Settings::from_text(&Settings::default().to_text()).show_splash);
+        assert!(!Settings::from_text("show_splash = false\nintro_seen = false\n").show_splash);
+        assert!(Settings::from_text("show_splash = maybe\n").show_splash, "junk keeps the default");
     }
 
     #[test]
@@ -2470,7 +2477,7 @@ mod tests {
             narrow_shelf: true,
             slim_touch: false,
             slim_touch_known: true,
-            intro_seen: true,
+            show_splash: false,
             settings_panel: false,
             shelf_collapsed: true,
             quick_bar_collapsed: true,

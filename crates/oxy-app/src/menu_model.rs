@@ -77,6 +77,7 @@ pub enum MenuId {
     OpenLogFolder,
     TestingGuide,
     Changelog,
+    Splash,
     About,
     CustomizeMenus,
     WorkspaceProfiles,
@@ -737,6 +738,7 @@ fn help_menu(ed: &Editor) -> Vec<Node> {
         cmd(Cmd::Guide, "Guide"),
         cmd(Cmd::Palette, "Command palette"),
         cmd(Cmd::Welcome, "Welcome screen"),
+        item(MenuId::Splash, "Show splash screen"),
         cmd(Cmd::Shortcuts, "Shortcuts"),
         Node::Separator,
         item(MenuId::ReportBug, "Report a bug…"),
@@ -832,6 +834,7 @@ pub fn activate(ed: &mut Editor, ctx: &egui::Context, id: MenuId) -> Option<UiAc
         }
         MenuId::TestingGuide => open(format!("{REPO_URL}/blob/main/docs/TESTING_GUIDE.md")),
         MenuId::Changelog => open(format!("{REPO_URL}/blob/main/CHANGELOG.md")),
+        MenuId::Splash => ed.open_splash(),
         MenuId::About => ed.show_about = true,
         MenuId::CustomizeMenus => ed.show_custom_menus = true,
         MenuId::WorkspaceProfiles => crate::workspace_profiles::open(ctx, ed),

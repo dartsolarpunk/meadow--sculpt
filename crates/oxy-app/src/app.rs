@@ -47,8 +47,9 @@ pub struct AutoRun {
     pub open_keymap: Option<crate::keymap::Preset>,
     /// Capture desktop navigation timings for the local performance report.
     pub profile_navigation: bool,
-    /// Show the first-run intro held at this many seconds (`--intro-at`, for screenshots).
-    pub intro_at: Option<f32>,
+    /// Show the start splash with its scene held at this many seconds (`--splash-at`, for
+    /// screenshots; automated runs otherwise never show it).
+    pub splash_at: Option<f32>,
 }
 
 type AppliedThemeKey = (
@@ -358,11 +359,11 @@ impl App {
                     e.show_welcome = false;
                     e.show_keymap = true;
                 }
-                // The night-meadow intro, once after install; it isn't replayed when Android
+                // The start splash, each start while it's wanted; it isn't reopened when Android
                 // brings the running app back, since the editor lives on across that.
-                e.startup_intro(settings_path.is_some() && auto.open_keymap.is_none());
-                if let Some(t) = auto.intro_at {
-                    e.intro = Some(crate::intro::Intro::frozen_at(t));
+                e.startup_splash(settings_path.is_some() && auto.open_keymap.is_none());
+                if let Some(t) = auto.splash_at {
+                    e.splash = Some(crate::splash::Splash::frozen_at(t));
                 }
                 log::info!(
                     "layout {:?}, welcome window {}",
@@ -893,7 +894,9 @@ impl App {
         let mut out = self.egui_ctx.run_ui(raw, |ui| {
             (action, canvas) = ui::draw(ui, ed);
             crate::dialogs::ui(ui.ctx());
-            crate::intro::draw(ui.ctx(), ed);
+            if let Some(a) = crate::splash::draw(ui.ctx(), ed) {
+                action = Some(a);
+            }
         });
         if let Some(request) = ed.window_request.take() {
             use crate::title_bar::WindowRequest as W;
@@ -2876,12 +2879,15 @@ impl ApplicationHandler for App {
         if new_input {
             self.editor.finish_released_stroke();
         }
-        // Any key during the intro fades it into the app; the key does nothing else.
+        // While the start splash is open, Esc (Back on Android) closes it and other keys do
+        // nothing, so a shortcut can't change the hidden scene.
         if let WindowEvent::KeyboardInput { event: key, is_synthetic: false, .. } = &event
-            && let Some(intro) = self.editor.intro.as_mut()
+            && self.editor.splash.is_some()
         {
-            if key.state == ElementState::Pressed {
-                intro.skip();
+            if key.state == ElementState::Pressed
+                && matches!(key.logical_key, Key::Named(NamedKey::Escape | NamedKey::BrowserBack | NamedKey::GoBack))
+            {
+                self.editor.close_splash();
             }
             if let Some(g) = &self.gfx {
                 g.window.request_redraw();

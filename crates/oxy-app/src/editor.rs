@@ -1579,10 +1579,11 @@ pub struct Editor {
     /// The slim touch layout: menus in one ☰ button, no tab or status bar, a button that tucks
     /// every panel away (Preferences > Interface; used with the Touch layout).
     pub slim_touch: bool,
-    /// The first-run intro has been shown (saved; Help > Play intro again replays it).
-    pub intro_seen: bool,
-    /// The intro overlay while it plays (`crate::intro::draw`).
-    pub intro: Option<crate::intro::Intro>,
+    /// Show the start splash each time the app starts (saved; its "Don't show this again"
+    /// box turns it off, Help > Show splash screen opens it any time).
+    pub show_splash: bool,
+    /// The start splash while it is open (`crate::splash::draw`).
+    pub splash: Option<crate::splash::Splash>,
     /// When dragging empty panel space scrolls it (Preferences > Pen & tablet).
     pub panel_drag_scroll: crate::settings::PanelDragScroll,
     pub decimate_percent: f32,
@@ -2036,8 +2037,8 @@ impl Default for Editor {
             show_brush_names: true,
             narrow_shelf: false,
             slim_touch: true,
-            intro_seen: false,
-            intro: None,
+            show_splash: true,
+            splash: None,
             panel_drag_scroll: crate::settings::PanelDragScroll::Pen,
             decimate_percent: 25.0,
             project_detail_color: false,
@@ -2675,7 +2676,7 @@ impl Editor {
             narrow_shelf: self.narrow_shelf,
             slim_touch: self.slim_touch,
             slim_touch_known: true,
-            intro_seen: self.intro_seen,
+            show_splash: self.show_splash,
             recipe_box: self.show_parts_bin,
             settings_panel: self.show_inspector,
             shelf_collapsed: self.shelf_collapsed,
@@ -3033,7 +3034,7 @@ impl Editor {
         self.show_brush_names = s.show_brush_names;
         self.narrow_shelf = s.narrow_shelf;
         self.slim_touch = s.slim_touch;
-        self.intro_seen = s.intro_seen;
+        self.show_splash = s.show_splash;
         self.show_parts_bin = s.recipe_box;
         self.show_inspector = s.settings_panel;
         self.shelf_collapsed = s.shelf_collapsed;
@@ -21694,28 +21695,43 @@ mod tests {
     }
 
     #[test]
-    fn the_intro_plays_on_the_first_start_only_and_help_replays_it() {
+    fn the_splash_opens_at_every_start_until_turned_off_and_help_opens_it() {
         use crate::settings::Settings;
-        // A fresh install: no settings file yet.
-        let mut first = Editor::default();
-        first.apply_settings(&Settings::from_text(""));
-        first.startup_intro(true);
-        assert!(first.intro.is_some(), "the first start plays the intro");
-        assert!(first.settings().intro_seen, "and the saved settings remember it");
-        // The next start reads those settings and goes straight into the app.
-        let saved = first.settings().to_text();
+        // A fresh install, and a user who saw the old first-run intro: both get the splash.
+        for text in ["", "intro_seen = true\n"] {
+            let mut e = Editor::default();
+            e.apply_settings(&Settings::from_text(text));
+            e.startup_splash(true);
+            assert!(e.splash.as_ref().is_some_and(|s| s.t == 0.0 && !s.frozen), "{text:?}");
+            // Closing it doesn't turn it off: the next start shows it again.
+            e.close_splash();
+            let mut next = Editor::default();
+            next.apply_settings(&Settings::from_text(&e.settings().to_text()));
+            next.startup_splash(true);
+            assert!(next.splash.is_some(), "it comes back every start");
+        }
+        // "Don't show this again" is saved, and the next start goes straight into the app.
+        let mut e = Editor::default();
+        e.show_splash = false;
+        let saved = e.settings().to_text();
         let mut next = Editor::default();
         next.apply_settings(&Settings::from_text(&saved));
-        next.startup_intro(true);
-        assert!(next.intro.is_none(), "no intro after intro_seen");
+        assert!(!next.show_splash);
+        next.startup_splash(true);
+        assert!(next.splash.is_none(), "no splash once turned off");
         // Automated runs (screenshots) that don't use the settings file never show it.
         let mut automated = Editor::default();
-        automated.startup_intro(false);
-        assert!(automated.intro.is_none());
-        // Help > Play intro again.
-        next.start_intro();
-        assert!(next.intro.as_ref().is_some_and(|i| i.t == 0.0 && !i.frozen));
-        assert!(next.intro_seen);
+        automated.startup_splash(false);
+        assert!(automated.splash.is_none());
+        // Help > Show splash screen opens it any time, without changing the setting.
+        next.open_splash();
+        assert!(next.splash.is_some());
+        assert!(!next.show_splash);
+        let mut via_menu = Editor::default();
+        via_menu.show_splash = false;
+        let ctx = egui::Context::default();
+        crate::menu_model::activate(&mut via_menu, &ctx, crate::menu_model::MenuId::Splash);
+        assert!(via_menu.splash.is_some(), "the Help menu item opens it");
     }
 
     #[test]
