@@ -282,6 +282,7 @@ mod tests {
             vdm_base: None,
             live_boolean: None,
             physics: None,
+            physics_bake: None,
         };
         let mut scene = scene;
         let mut cutter = scene.pieces[0].clone();
@@ -358,6 +359,7 @@ mod tests {
             vdm_base: None,
             live_boolean: None,
             physics: None,
+            physics_bake: None,
         };
 
         let p1 = a.path_for(1).unwrap();
@@ -437,6 +439,7 @@ mod tests {
             vdm_base: None,
             live_boolean: None,
             physics: None,
+            physics_bake: None,
         };
         let origin = PathBuf::from("/tmp/project_one.oxb");
         a.start_for(7, scene.clone(), Some(origin.clone()));

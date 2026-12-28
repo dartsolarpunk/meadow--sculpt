@@ -6,6 +6,7 @@
 //! [`autosave`]).
 
 pub mod autosave;
+pub mod bake;
 pub mod cameras;
 pub mod format;
 pub mod live_boolean;
@@ -894,6 +895,8 @@ pub struct SceneData {
     pub matcap_color: viewport::MatcapColor,
     /// Scene physics for animation, with roles by piece index (the `PHYS` section).
     pub physics: Option<physics::Physics<u32>>,
+    /// Baked physics frames (the `PBAK` section); pieces by index.
+    pub physics_bake: Option<bake::SavedBake>,
 }
 
 /// An unfinished OxyMorph mix, indexed by the saved pieces and their
@@ -1193,6 +1196,7 @@ impl Scene {
                 .physics
                 .as_ref()
                 .map(|physics| physics.map_pieces(|id| u32::try_from(self.index_of(id)?).ok())),
+            physics_bake: None,
         }
     }
 

@@ -351,6 +351,7 @@ fn save(pieces: &[Piece], out: &Path, input: &Path, opts: oxy_io::ExportOptions)
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         format::save(&scene, out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -398,6 +399,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         format::save(&scene, &dir.join("in.oxb")).unwrap();

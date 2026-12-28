@@ -137,6 +137,9 @@
 //!   and bits 5–6 hold horizontal and vertical flips. Earlier readers ignore
 //!   those bits.
 //! - `RROT` (optional): f32 fine rotation in radians for the immediately preceding REFI.
+//! - `PBAK` (optional, after `PHYS`): baked physics frames with a stamp of the scene they
+//!   were baked from; see [`crate::bake`] for the layout. A stamp that doesn't match the
+//!   file's own pieces and `PHYS` loads the bake as stale. Older readers skip it.
 //! - `LBOL` (optional): a Live Boolean setup and its ordered tool references.
 //! - `VDMB` (optional): the captured VDM plane and its target's topology/UV signature.
 //! - `OMPH` (optional): OxyMorph source indices, saved vertex correspondence,
@@ -612,6 +615,9 @@ pub fn encode(scene: &SceneData) -> Vec<u8> {
     }
     if let Some(physics) = &scene.physics {
         sections.push((*b"PHYS", physics.encode(scene.pieces.len())));
+    }
+    if let Some(bake) = &scene.physics_bake {
+        sections.push((*b"PBAK", bake.encode(bake_stamp(scene))));
     }
     if let Some(base) = &scene.vdm_base
         && scene.pieces.get(base.piece as usize).is_some_and(|piece| base.matches(&piece.mesh))
@@ -1411,6 +1417,7 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
     let mut rotation_target = None;
     let mut live_boolean = None;
     let mut has_matcap_colors = false;
+    let mut bake_stamp_read = None;
     for _ in 0..count {
         let tag: [u8; 4] = r.take(4)?.try_into().expect("4 bytes");
         let target = rotation_target.take();
@@ -1433,7 +1440,9 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         let viewport_appearance = &tag == b"VAPP";
         let matcap_colors = &tag == b"MCOL";
         let physics = &tag == b"PHYS";
+        let physics_bake = &tag == b"PBAK";
         let optional = physics
+            || physics_bake
             || morph
             || render_material
             || render_texture
@@ -1466,6 +1475,10 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         }
         if physics && (raw_len > crate::physics::MAX_BYTES as u64 || scene.physics.is_some()) {
             log::warn!("ignoring oversized or repeated scene physics");
+            continue;
+        }
+        if physics_bake && (raw_len > crate::bake::MAX_BYTES || scene.physics_bake.is_some()) {
+            log::warn!("ignoring oversized or repeated physics bake");
             continue;
         }
         if boolean && (raw_len > crate::live_boolean::MAX_BYTES as u64 || live_boolean.is_some()) {
@@ -2104,6 +2117,13 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
                 Some(saved) => scene.physics = Some(saved),
                 None => log::warn!("ignoring unsupported or damaged scene physics"),
             },
+            b"PBAK" => match crate::bake::SavedBake::decode(&raw, scene.pieces.len()) {
+                Some((saved, stamp)) => {
+                    bake_stamp_read = Some(stamp);
+                    scene.physics_bake = Some(saved);
+                }
+                None => log::warn!("ignoring unsupported or damaged physics bake"),
+            },
             b"CAMR" => match decode_cameras(&raw) {
                 Some(saved) => scene.cameras = saved,
                 None => log::warn!("ignoring unsupported or damaged presentation cameras"),
@@ -2125,8 +2145,49 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         log::warn!("ignoring VDM bake reference that does not match its saved target");
         scene.vdm_base = None;
     }
+    if let (Some(stamp), Some(bake)) = (bake_stamp_read, scene.physics_bake.as_ref())
+        && stamp != bake_stamp(&scene)
+        && !bake.stale
+    {
+        log::warn!("the saved physics bake no longer matches its scene: loading it as out of date");
+        scene.physics_bake.as_mut().expect("bake").stale = true;
+    }
     // No `PIEC` sections is an empty scene, not a damaged file.
     Ok(scene)
+}
+
+/// A 64-bit stamp of what a physics bake depends on: the scene physics (`PHYS`) and every
+/// piece's mesh, mask, groups, hidden faces, visibility and fur (coat, groom and edited
+/// lengths), as saved. Two CRC-32s with different seeds over the same bytes.
+pub fn bake_stamp(scene: &SceneData) -> u64 {
+    let mut a = crc32fast::Hasher::new();
+    let mut b = crc32fast::Hasher::new_with_initial(0x9E37_79B9);
+    let mut feed = |bytes: &[u8]| {
+        a.update(&(bytes.len() as u64).to_le_bytes());
+        a.update(bytes);
+        b.update(bytes);
+        b.update(&(bytes.len() as u64).to_le_bytes());
+    };
+    match &scene.physics {
+        Some(physics) => feed(&physics.encode(scene.pieces.len())),
+        None => feed(b"no physics"),
+    }
+    for p in &scene.pieces {
+        feed(&encode_piece(p));
+        match &p.fur {
+            Some(coat) => {
+                feed(&encode_fur(coat));
+                if let Some(groom) = coat.groom.as_ref().filter(|groom| groom.is_combed()) {
+                    feed(&encode_groom(groom));
+                }
+                if let Some(lengths) = &coat.lengths {
+                    feed(&lengths.iter().flat_map(|l| l.to_le_bytes()).collect::<Vec<_>>());
+                }
+            }
+            None => feed(b"no fur"),
+        }
+    }
+    (u64::from(a.finalize()) << 32) | u64::from(b.finalize())
 }
 
 /// `STRK`: a piece's editable strokes. Point numbers are the preceding
@@ -4340,6 +4401,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         }
     }
@@ -4407,6 +4469,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         let bytes = encode(&data);
@@ -4461,6 +4524,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PLYC").count(), 1);
@@ -4500,6 +4564,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PLYC").count(), 0);
@@ -4576,6 +4641,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"STRK").count(), 1);
@@ -4653,6 +4719,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"CRSE").count(), 1);
@@ -4706,6 +4773,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PINS").count(), 1);
@@ -4732,6 +4800,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PINS").count(), 0);
@@ -4859,6 +4928,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBE").count(), 1);
@@ -4915,6 +4985,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBX").count(), 1);
@@ -4978,6 +5049,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBC").count(), 1);
@@ -5013,6 +5085,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert!(!bytes.windows(4).any(|w| w == b"TUBC"));
@@ -5063,6 +5136,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBP").count(), 1);
@@ -5133,6 +5207,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TPRC").count(), 1);
@@ -5162,6 +5237,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert!(!bytes.windows(4).any(|w| w == b"TPRC"));
@@ -5298,6 +5374,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5341,6 +5418,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         let mut reopened = decode(&bytes).unwrap().pieces.remove(0).into_piece();
@@ -5385,6 +5463,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5433,6 +5512,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5502,6 +5582,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         let points_at_theirs = |p: &Piece| {
@@ -5526,6 +5607,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         let bytes = encode(&saved);
@@ -5588,6 +5670,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"MATL").count(), 1);
@@ -5749,6 +5832,7 @@ mod tests {
             oxymorph: None,
             vdm_base: None,
             physics: None,
+            physics_bake: None,
             live_boolean: None,
         };
         let bytes = encode(&scene);
