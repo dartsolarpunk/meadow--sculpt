@@ -76,6 +76,7 @@ mod svg_ui;
 mod text_geometry_ui;
 mod tips;
 mod title_bar;
+mod touch_input;
 mod tube;
 mod tube_ui;
 mod ui;

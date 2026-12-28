@@ -3562,13 +3562,13 @@ fn toolbar(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bo
                 }
                 let response = response
                     .on_hover_text("Menus: File, Edit, Pieces, Mesh, Tools, Groups, Mask, View, Plugins and Help");
-                egui::Popup::menu(&response)
-                    .id(egui::Id::unique("slim_main_menu"))
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .show(|ui| {
-                        ui.set_min_width(200.0);
-                        main_menus(ui, ed, action, busy);
-                    });
+                // egui's default: a command closes the whole menu, a submenu
+                // opens on tap. (Close-on-click-outside would be inherited by
+                // every submenu, leaving the menu open after each command.)
+                egui::Popup::menu(&response).id(egui::Id::unique("slim_main_menu")).show(|ui| {
+                    ui.set_min_width(200.0);
+                    main_menus(ui, ed, action, busy);
+                });
                 ui.separator();
             }
             history_controls(ui, ed);
@@ -8377,6 +8377,7 @@ fn presets_popup(ui: &mut Ui, ed: &mut Editor) {
     ui.horizontal(|ui| {
         if tips::hover(ui.button("Import file…"), plain::PRESET_IMPORT).clicked() {
             ed.request_import_preset = true;
+            ui.close();
         }
         if ed.stroke_mode == StrokeMode::VdmStamp {
             if tips::hover(ui.button("Export current…"), plain::PRESET_EXPORT).clicked() {
@@ -8401,6 +8402,8 @@ fn presets_popup(ui: &mut Ui, ed: &mut Editor) {
     });
     if let Some(p) = apply {
         ed.apply_preset(&p);
+        // Choosing a preset is the popup's job done.
+        ui.close();
     }
     if let Some(n) = delete {
         ed.delete_preset(&n);

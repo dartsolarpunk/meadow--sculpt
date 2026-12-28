@@ -95,6 +95,9 @@ pub struct App {
     /// title bar, RFC 0028). The system keeps the button release, so egui
     /// is told the button went up on the next frame.
     release_after_window_drag: bool,
+    /// A touch lifted last frame: its `PointerGone` waits until this frame
+    /// (see `touch_input::defer_pointer_gone`).
+    pointer_gone_next: bool,
     /// The macOS menu bar (RFC 0028).
     #[cfg(target_os = "macos")]
     native_menu: Option<crate::native_menu::NativeMenu>,
@@ -128,11 +131,9 @@ pub struct App {
     plugin_inbox: Option<crate::agent::Inbox>,
     /// When egui requested a delayed repaint (e.g. for hover tooltips).
     egui_repaint_at: Option<Instant>,
-    /// Active multi-touch points for gestures and tablet input.
-    touches: std::collections::HashMap<u64, TouchPoint>,
-    touch_two_finger_start: Option<Instant>,
-    touch_prev_dist: Option<f32>,
-    touch_prev_mid: Option<Vec2>,
+    /// Fingers and pen contacts down, each owned by the interface or the
+    /// viewport from the moment it touched (see `touch_input`).
+    touches: crate::touch_input::Touches,
     dialog_rx: std::sync::mpsc::Receiver<DialogReply>,
     dialog_tx: std::sync::mpsc::Sender<DialogReply>,
     dialog_active: bool,
@@ -214,23 +215,6 @@ enum DialogReply {
     },
     RunScript(Option<PathBuf>),
     InstallAddon(Option<PathBuf>),
-}
-
-#[derive(Debug, Clone, Copy)]
-struct TouchPoint {
-    start_pos: Vec2,
-    pos: Vec2,
-    _start_time: Instant,
-    force: Option<f32>,
-}
-
-impl TouchPoint {
-    /// Some pen drivers omit force in individual movement events. Keep
-    /// the last measured force for this contact, including a valid zero.
-    fn pressure(&mut self, force: Option<f32>) -> Option<f32> {
-        self.force = force.or(self.force);
-        self.force
-    }
 }
 
 /// A paired pressure event can arrive shortly before the button press.
@@ -383,6 +367,7 @@ impl App {
             applied_theme: None,
             applied_title: String::new(),
             release_after_window_drag: false,
+            pointer_gone_next: false,
             #[cfg(target_os = "macos")]
             native_menu: None,
             last_frame: Instant::now(),
@@ -407,10 +392,7 @@ impl App {
             plugin_process: None,
             plugin_inbox: None,
             egui_repaint_at: None,
-            touches: std::collections::HashMap::new(),
-            touch_two_finger_start: None,
-            touch_prev_dist: None,
-            touch_prev_mid: None,
+            touches: Default::default(),
             dialog_rx,
             dialog_tx,
             dialog_active: false,
@@ -876,6 +858,9 @@ impl App {
         #[cfg(not(target_os = "macos"))]
         let menu_action: Option<UiAction> = None;
         let mut raw = g.egui_state.take_egui_input(&g.window);
+        if crate::touch_input::defer_pointer_gone(&mut raw.events, &mut self.pointer_gone_next) {
+            self.egui_ctx.request_repaint();
+        }
         if std::mem::take(&mut self.release_after_window_drag) {
             let (pos, modifiers) = self.egui_ctx.input(|i| (i.pointer.latest_pos().unwrap_or_default(), i.modifiers));
             raw.events.push(egui::Event::PointerButton {
@@ -3043,7 +3028,7 @@ impl ApplicationHandler for App {
                     // pen pressure reaches OxyBrush at all.
                     log::info!("pen pressure is coming in (first reading {pressure:.3})");
                 }
-                if self.touches.is_empty() {
+                if !self.touches.viewport_active() {
                     self.editor.set_pointer_pressure(Some(pressure));
                 }
                 self.editor.pen_seen = true;
@@ -3099,8 +3084,15 @@ impl ApplicationHandler for App {
                 }
                 if let Some(b) = b {
                     match state {
-                        ElementState::Pressed if !over_egui && self.editor.pointer_in_full_canvas() => {
-                            if b == PointerButton::Primary && self.touches.is_empty() {
+                        // egui's own hover can be a frame old: hit-test the press too.
+                        ElementState::Pressed
+                            if !over_egui
+                                && self.editor.pointer_in_full_canvas()
+                                && !self.editor.pointer.is_some_and(|p| {
+                                    crate::touch_input::ui_owns_press(&self.egui_ctx, p, self.editor.canvas_full)
+                                }) =>
+                        {
+                            if b == PointerButton::Primary && !self.touches.viewport_active() {
                                 self.editor
                                     .set_pointer_pressure(pointer_start_pressure(self.last_pressure, Instant::now()));
                             }
@@ -3121,87 +3113,11 @@ impl ApplicationHandler for App {
                 if force_pressure.is_some() {
                     self.editor.pen_seen = true;
                 }
-                match t.phase {
-                    TouchPhase::Started => {
-                        let mut contact = TouchPoint { start_pos: pos, pos, _start_time: Instant::now(), force: None };
-                        let pressure = contact.pressure(force_pressure);
-                        self.touches.insert(t.id, contact);
-                        if self.touches.len() == 1 {
-                            self.editor.set_pointer_pressure(pressure);
-                            self.editor.pointer = Some(pos);
-                            if !over_egui && self.editor.pointer_in_full_canvas() {
-                                self.editor.pointer_down(PointerButton::Primary);
-                            }
-                        } else if self.touches.len() == 2 {
-                            if self.editor.is_stroking() {
-                                self.editor.pointer_up();
-                            }
-                            self.touch_two_finger_start = Some(Instant::now());
-                            let pts: Vec<Vec2> = self.touches.values().map(|tp| tp.pos).collect();
-                            if pts.len() >= 2 {
-                                self.touch_prev_dist = Some(pts[0].distance(pts[1]));
-                                self.touch_prev_mid = Some((pts[0] + pts[1]) * 0.5);
-                            }
-                        }
-                    }
-                    TouchPhase::Moved => {
-                        let pressure = self.touches.get_mut(&t.id).map(|contact| {
-                            contact.pos = pos;
-                            contact.pressure(force_pressure)
-                        });
-                        if self.touches.is_empty() {
-                            // A pen hovering above the tablet: on Windows,
-                            // winit reports it as touch moves with no touch
-                            // started (and no mouse moves), so the brush
-                            // cursor must follow these or it stays where the
-                            // pen last touched.
-                            self.editor.pointer_moved(pos);
-                        } else if self.touches.len() == 1 {
-                            if let Some(pressure) = pressure {
-                                self.editor.set_pointer_pressure(pressure);
-                                self.editor.pointer_moved(pos);
-                            }
-                        } else if self.touches.len() == 2 {
-                            let pts: Vec<Vec2> = self.touches.values().map(|tp| tp.pos).collect();
-                            if pts.len() >= 2 {
-                                let d = pts[0].distance(pts[1]);
-                                let m = (pts[0] + pts[1]) * 0.5;
-                                if let (Some(prev_d), Some(prev_m)) = (self.touch_prev_dist, self.touch_prev_mid) {
-                                    // Two fingers: pinch dollies in and out, dragging
-                                    // trucks the view (one finger on empty space orbits).
-                                    let zoom_delta = (d - prev_d) / 40.0;
-                                    if zoom_delta.abs() > 0.01 {
-                                        self.editor.zoom_camera(zoom_delta * 4.0);
-                                    }
-                                    let pan_delta = m - prev_m;
-                                    if pan_delta.length() > 0.5 {
-                                        self.editor.pan_by(pan_delta);
-                                    }
-                                }
-                                self.touch_prev_dist = Some(d);
-                                self.touch_prev_mid = Some(m);
-                            }
-                        }
-                    }
-                    TouchPhase::Ended | TouchPhase::Cancelled => {
-                        if self.touches.len() == 2 && self.touch_two_finger_start.is_some() {
-                            let start_time = self.touch_two_finger_start.take().unwrap();
-                            let elapsed = start_time.elapsed();
-                            let moved_far = self.touches.values().any(|tp| tp.start_pos.distance(tp.pos) > 15.0);
-                            if elapsed.as_millis() <= 300 && !moved_far {
-                                self.editor.undo();
-                                self.editor.status = "Two-finger tap: Undo".into();
-                            }
-                        }
-                        self.touches.remove(&t.id);
-                        if self.touches.is_empty() {
-                            self.touch_two_finger_start = None;
-                            self.touch_prev_dist = None;
-                            self.touch_prev_mid = None;
-                            self.editor.pointer_released();
-                        }
-                    }
-                }
+                let ctx = &self.egui_ctx;
+                let canvas_full = self.editor.canvas_full;
+                self.touches.handle(&mut self.editor, t.id, t.phase, pos, force_pressure, |p| {
+                    crate::touch_input::ui_owns_press(ctx, p, canvas_full)
+                });
                 redraw = true;
             }
             WindowEvent::MouseWheel { delta, .. } if !over_egui => {
@@ -3508,9 +3424,7 @@ fn needs_intel_dx12(backend: wgpu::Backend, vendor: u32, device: u32, explicit_b
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        PEN_HOLD, PenPress, TouchPoint, frame_dimensions, note_held_key, pointer_start_pressure, valid_pressure,
-    };
+    use super::{PEN_HOLD, PenPress, frame_dimensions, note_held_key, pointer_start_pressure};
     use glam::Vec2;
     use std::time::{Duration, Instant};
     use winit::dpi::PhysicalSize;
@@ -3576,18 +3490,6 @@ mod tests {
         assert_eq!(pointer_start_pressure(Some((at, 0.0)), at + Duration::from_millis(5)), Some(0.0));
         assert_eq!(pointer_start_pressure(Some((at, 0.04)), at + Duration::from_secs(2)), None);
         assert_eq!(pointer_start_pressure(None, at), None);
-    }
-
-    #[test]
-    fn a_contact_keeps_its_force_when_a_pen_packet_drops_it() {
-        let mut contact =
-            TouchPoint { start_pos: Vec2::ZERO, pos: Vec2::ZERO, _start_time: Instant::now(), force: None };
-        assert_eq!(contact.pressure(None), None, "a missing reading stays distinct from measured force");
-        assert_eq!(contact.pressure(valid_pressure(0.08)), Some(0.08));
-        assert_eq!(contact.pressure(None), Some(0.08));
-        assert_eq!(contact.pressure(valid_pressure(f32::NAN)), Some(0.08));
-        assert_eq!(contact.pressure(valid_pressure(0.0)), Some(0.0));
-        assert_eq!(contact.pressure(None), Some(0.0));
     }
 
     #[test]
