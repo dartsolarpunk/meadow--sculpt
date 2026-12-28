@@ -1,4 +1,4 @@
-<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a chrome DART Meadow M and an orange leaf in front of a sphere draped in deep-blue satin, on a dark matte glass tile"></p>
+<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a chrome DART Meadow M and an orange leaf in front of a sphere draped in matte navy, teal, emerald and violet velvet, on a dark matte glass tile"></p>
 <h1 align="center">Meadow Sculpt</h1>
 <p align="center">Digital sculpting for Android, Windows, macOS and Linux, by DART Meadow.<br>Built on <a href="https://github.com/crisprintsstuff/OxyBrush">OxyBrush</a>.</p>
 

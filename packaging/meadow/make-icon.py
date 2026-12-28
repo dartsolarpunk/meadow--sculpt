@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Meadow Sculpt icon generator.
 
-The icon: a deep-blue satin cloth draped over a sphere (a nod to the cloth simulation), the DART Meadow logo M
+The icon: a matte multi-tone velvet cloth (navy, electric blue, teal, emerald, violet) draped over a sphere (a nod to the cloth simulation), the DART Meadow logo M
 in polished chrome in front of it and an orange leaf growing from the M's right shoulder, on a dark matte
 frosted-glass tile. It is rendered in 3D by packaging/meadow/render/ (three.js in headless Chrome):
 

@@ -11,7 +11,7 @@ All notable changes to OxyBrush. The format is based on [Keep a Changelog](https
 
 ### Changed
 
-- **New Meadow Sculpt icon.** A deep-blue satin cloth draped over a sphere (a nod to the cloth simulation), the DART Meadow logo **M** in polished chrome in front of it and an orange leaf growing from the M's shoulder, on a dark matte frosted-glass tile. It replaces the night-meadow scene on the desktop window and Windows icon, the title-bar logo, the Android launcher (an adaptive icon with a themed monochrome layer on Android 13+, plus a round icon) and the Android launch splash. It is rendered in 3D with three.js by `packaging/meadow/render/` (masters in `packaging/meadow/render/masters/`), and `packaging/meadow/make-icon.py` makes every size from those masters.
+- **New Meadow Sculpt icon.** A matte, multi-tone velvet cloth (deep navy, electric blue, teal, emerald and violet) draped over a sphere (a nod to the cloth simulation), the DART Meadow logo **M** in polished chrome in front of it and an orange leaf growing from the M's shoulder, on a dark matte frosted-glass tile. It replaces the night-meadow scene on the desktop window and Windows icon, the title-bar logo, the Android launcher (an adaptive icon with a themed monochrome layer on Android 13+, plus a round icon) and the Android launch splash. It is rendered in 3D with three.js by `packaging/meadow/render/` (masters in `packaging/meadow/render/masters/`), and `packaging/meadow/make-icon.py` makes every size from those masters.
 
 ## [6.0.0] - 2026-12-25
 
