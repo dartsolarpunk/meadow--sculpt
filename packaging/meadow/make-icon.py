@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Meadow Sculpt icon generator.
 
-The mark: a steel-blue clay sphere with an "M" carved into it and a single gold leaf sprouting from the M's
+The mark: a steel-blue clay sphere with the DART Meadow wordmark "M" carved into it and a single gold leaf sprouting from the M's
 right shoulder, on a dark graphite tile (the Dark Meadow theme). Writes the master SVG
 (packaging/meadow/meadow-sculpt-icon.svg) and every raster the app uses:
 
@@ -23,7 +23,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 MEADOW = os.path.join(ROOT, "packaging", "meadow")
 RES = os.path.join(ROOT, "android", "app", "src", "main", "res")
 
-DEFS = """<defs>
+DEFS_TEMPLATE = """<defs>
   <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#2B3038"/><stop offset="0.55" stop-color="#16191E"/><stop offset="1" stop-color="#0C0E11"/>
   </linearGradient>
@@ -46,34 +46,63 @@ DEFS = """<defs>
     <feComponentTransfer><feFuncA type="linear" slope="0.55"/></feComponentTransfer>
     <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
   </filter>
+  <linearGradient id="inlay" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#F2F6FA"/><stop offset="1" stop-color="#B9C7D5"/>
+  </linearGradient>
   <mask id="mono" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
     <rect width="1024" height="1024" fill="#000"/>
     <circle cx="512" cy="560" r="250" fill="#fff"/>
-    <path d="M372 650 L 372 480 L 512 600 L 652 480 L 652 650" stroke="#000" stroke-width="58"
-          stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    <path d="M652 470 C 640 380 690 300 800 262 C 810 370 750 440 652 470 Z" stroke="#000" stroke-width="44"
-          stroke-linejoin="round" fill="#000"/>
-    <path d="M652 470 C 640 380 690 300 800 262 C 810 370 750 440 652 470 Z" fill="#fff"/>
+    <path d="{M}" fill="#000" stroke="#000" stroke-width="18" stroke-linejoin="miter"/>
+    <path d="{LEAF}" stroke="#000" stroke-width="44" stroke-linejoin="round" fill="#000"/>
+    <path d="{LEAF}" fill="#fff"/>
   </mask>
 </defs>"""
 
-GROOVE = "M372 650 L 372 480 L 512 600 L 652 480 L 652 650"
+# The M is a hand-traced vector of the M in the DART Meadow wordmark: a wide, forward-slanted (about 12 degrees)
+# geometric M with straight stems and a centre V that reaches the baseline with a flat-cut point. The outline is
+# drawn here from measured proportions (no font outlines are used). Units: unslanted, 0 = cap top, 186 = baseline.
+M_UNITS = [(30, 186), (30, 0), (78, 0), (129, 121), (180, 0), (228, 0), (228, 186), (189, 186), (189, 80),
+           (144, 186), (114, 186), (69, 80), (69, 186)]
+M_SLANT = 0.21          # horizontal shift per unit of height (forward italic)
+M_CX, M_CY = 506, 572   # centre of the M on the sphere, 1024 frame
+M_WIDTH = 300           # slanted width of the M in the 1024 frame
+
+
+def m_points(width=M_WIDTH, cx=M_CX, cy=M_CY):
+    pts = [(x + M_SLANT * (186 - y), y) for x, y in M_UNITS]
+    xs = [p[0] for p in pts]
+    k = width / (max(xs) - min(xs))
+    ox = (max(xs) + min(xs)) / 2
+    return [(cx + (x - ox) * k, cy + (y - 93) * k) for x, y in pts]
+
+
+def m_path(**kw):
+    return "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in m_points(**kw)) + " Z"
+
+
+M = m_path()
+# The gold leaf grows from the M's top-right corner (its right shoulder).
+_TR = m_points()[5]
+_LEAF_BASE = (652, 470)
+_dx, _dy = _TR[0] - 6 - _LEAF_BASE[0], _TR[1] + 8 - _LEAF_BASE[1]
+LEAF_T = f"translate({_dx:.1f} {_dy:.1f})"
 LEAF = "M652 470 C 640 380 690 300 800 262 C 810 370 750 440 652 470 Z"
+DEFS = DEFS_TEMPLATE.replace("{M}", M).replace('d="{LEAF}"', f'transform="{LEAF_T}" d="{LEAF}"')
 # Bounding centre and size of the mark (sphere + leaf) in the 1024 frame.
 MARK_CX, MARK_CY, MARK_SIZE = 533, 536, 560
 
 
 def mark(bold=False):
-    """The full-colour mark in the 1024 frame. bold thickens the M for 16-32 px renders."""
-    dark, light = (78, 44) if bold else (58, 30)
+    """The full-colour mark in the 1024 frame. bold enlarges the M and deepens its cut for 16-32 px renders."""
+    m = m_path(width=336, cy=574) if bold else M
+    wall = 26 if bold else 16
     return f"""
 <g filter="url(#shadow)"><circle cx="512" cy="560" r="250" fill="url(#sphere)"/></g>
 <circle cx="512" cy="560" r="250" fill="url(#rim)"/>
-<path d="{GROOVE}" stroke="#14202C" stroke-opacity="0.75" stroke-width="{dark}" stroke-linecap="round"
-      stroke-linejoin="round" fill="none"/>
-<path d="{GROOVE}" transform="translate(0,-7)" stroke="#E6EEF6" stroke-opacity="0.85" stroke-width="{light}"
-      stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-<g filter="url(#shadow)">
+<path d="{m}" transform="translate(0,6)" fill="#14202C" fill-opacity="0.8" stroke="#14202C" stroke-opacity="0.8"
+      stroke-width="{wall}" stroke-linejoin="miter"/>
+<path d="{m}" fill="url(#inlay)" fill-opacity="0.95"/>
+<g filter="url(#shadow)" transform="{LEAF_T}">
   <path d="{LEAF}" fill="url(#gold)"/>
   <path d="M652 470 C 690 410 730 360 780 290" stroke="#92400E" stroke-opacity="0.6" stroke-width="8"
         stroke-linecap="round" fill="none"/>
@@ -155,8 +184,8 @@ def main():
         save_png(raster(mono, layer), os.path.join(folder, "ic_launcher_monochrome.png"))
 
     # Launch splash: 288 dp at xxxhdpi (1152 px); the Android 12+ splash keeps the central 192 dp circle,
-    # so the mark (a 140 dp box, leaf tip included) stays inside it. Transparent, over the Dark Meadow backdrop colour.
-    splash = raster(svg(placed(mark(), 1024 * 140 / 288)), 1152)
+    # so the mark (a 132 dp box, leaf tip included) stays inside it. Transparent, over the Dark Meadow backdrop colour.
+    splash = raster(svg(placed(mark(), 1024 * 132 / 288)), 1152)
     splash.save(os.path.join(RES, "drawable-xxxhdpi", "splash_icon.webp"), lossless=True, quality=100)
     print("icons written")
 

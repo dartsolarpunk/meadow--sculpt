@@ -11,7 +11,7 @@ All notable changes to OxyBrush. The format is based on [Keep a Changelog](https
 
 ### Changed
 
-- **New Meadow Sculpt icon.** A simpler, dark icon set: a steel-blue clay sphere with a carved **M** and one gold leaf on a graphite tile, matching the Dark Meadow theme and legible down to 16 px. It replaces the night-meadow scene on the desktop window and Windows icon, the title-bar logo, the Android launcher (now an adaptive icon with a themed monochrome layer on Android 13+, plus a round icon) and the Android launch splash. The master is `packaging/meadow/meadow-sculpt-icon.svg`; `packaging/meadow/make-icon.py` regenerates every size.
+- **New Meadow Sculpt icon.** A simpler, dark icon set: a steel-blue clay sphere with the DART Meadow wordmark **M** carved into it and one gold leaf on a graphite tile, matching the Dark Meadow theme and legible down to 16 px. It replaces the night-meadow scene on the desktop window and Windows icon, the title-bar logo, the Android launcher (now an adaptive icon with a themed monochrome layer on Android 13+, plus a round icon) and the Android launch splash. The master is `packaging/meadow/meadow-sculpt-icon.svg`; `packaging/meadow/make-icon.py` regenerates every size.
 
 ## [6.0.0] - 2026-12-25
 
