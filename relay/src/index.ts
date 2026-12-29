@@ -9,7 +9,7 @@
 // typing it binds the grant to that one device. There are no user accounts.
 
 import { Directory } from "./directory";
-import { DeviceRelay, type McpReply, type OAuthResult } from "./device";
+import { DeviceRelay, type OAuthResult } from "./device";
 import { consentPage } from "./page";
 import { base64url, base64urlDecode, hmac, parseToken, randomHex, redirectAllowed, redirectMatches, safeEqual } from "./util";
 
@@ -347,13 +347,11 @@ async function mcp(request: Request, env: Env): Promise<Response> {
     // No server-initiated stream: every answer comes back on its POST.
     return new Response(null, { status: 405, headers: { Allow: "POST", ...CORS } });
   }
-  const reply: McpReply = await device(env, parsed.device).mcp(m[1], await request.text(), `${base}/mcp`);
-  if (reply.invalidToken) return unauthorized(base, true);
-  if (reply.status === 202) return new Response(null, { status: 202, headers: CORS });
-  return new Response(reply.body, {
-    status: reply.status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...CORS },
-  });
+  const reply = await device(env, parsed.device).mcp(m[1], await request.text(), `${base}/mcp`);
+  if (reply.status === 401) return unauthorized(base, true);
+  const headers: Record<string, string> = { "Cache-Control": "no-store", ...CORS };
+  if (reply.status !== 202) headers["Content-Type"] = "application/json";
+  return new Response(reply.body, { status: reply.status, headers });
 }
 
 async function deviceSocket(request: Request, env: Env): Promise<Response> {

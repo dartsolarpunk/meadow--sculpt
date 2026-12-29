@@ -210,14 +210,31 @@ designed but not in this build).
   activity feed (what's loaded, operations as they run, their results).
 - Nothing goes to Meadow Sculpt's servers. Automated runs never connect.
 
+### From your own Claude app (remote connector)
+
+You can also drive Meadow Sculpt from the Claude you already use (claude.ai, the Claude desktop and mobile apps, or
+Claude Code) with your own Claude account, no API key needed. It goes through a small relay that whoever builds the
+app deploys for free on Cloudflare ([relay/](relay/README.md)).
+
+1. In Meadow Sculpt: **Tools > Claude… > Claude app**, check the relay address and tick *Let my Claude app control
+   Meadow Sculpt*. A pairing code appears.
+2. In Claude: **Settings > Connectors > Add custom connector**, URL `https://<relay>/mcp`, then **Connect** and type the
+   code. In Claude Code: `claude mcp add --transport http meadow-sculpt https://<relay>/mcp`, then authenticate from
+   `/mcp`.
+
+While a Claude app is connected a badge on the viewport says so, with **Disconnect**. Claude gets the same tools and
+limits as the panel (pictures only while Share view is on), every change is an undo step labelled **Claude:**, and the
+app only ever connects out. The switch is off by default and never on in automated runs.
+
 The same tools are on the local MCP server for Claude Desktop, Claude Code and other agents on your computer
-([docs/mcp.md](docs/mcp.md)). Design, voice and the plan to add Meadow Sculpt to the Claude app's connector list:
+([docs/mcp.md](docs/mcp.md)). Design, voice, the relay and its free-tier limits:
 [RFC 0092](docs/rfcs/0092-claude-connector.md).
 
 ## Build it yourself
 
 ```sh
-# Desktop (any OS): the same as OxyBrush; add --features claude for the Claude panel's network access
+# Desktop (any OS): the same as OxyBrush; add --features claude,connector for the Claude panel's and the remote
+# connector's network access (MEADOW_RELAY_URL=https://… bakes in a relay address)
 cargo run --release -p oxy-app
 
 # Android: Rust 1.99.1, the NDK, cargo-ndk, Java 17 and Gradle 8.9+

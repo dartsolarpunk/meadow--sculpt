@@ -64,8 +64,6 @@ export type OAuthResult = { ok: true; tokens: TokenSet } | { ok: false; error: s
 export interface McpReply {
   status: number;
   body: string;
-  /** Set on 401: the token was missing, wrong or expired. */
-  invalidToken?: boolean;
 }
 
 type Waiter = { resolve: (body: unknown) => void; timer: ReturnType<typeof setTimeout> };
@@ -374,11 +372,17 @@ export class DeviceRelay extends DurableObject<Env> {
     return safeEqual(g.accessHash, await sha256Hex(raw));
   }
 
-  async mcp(token: string, body: string, resource: string): Promise<McpReply> {
-    if (!(await this.authorize(token, resource))) {
-      return { status: 401, body: JSON.stringify({ error: "invalid_token" }), invalidToken: true };
-    }
-    return handleRpc(body, (msg) => this.forward(msg));
+  /**
+   * Answer one MCP POST. Returned as a `Response` so a large answer (a
+   * viewport picture) streams back through the Worker instead of being
+   * copied, which keeps the Worker well inside the free plan's CPU time.
+   * A 401 carries no body; the Worker adds the OAuth challenge.
+   */
+  async mcp(token: string, body: string, resource: string): Promise<Response> {
+    if (!(await this.authorize(token, resource))) return new Response(null, { status: 401 });
+    const reply: McpReply = await handleRpc(body, (msg) => this.forward(msg));
+    if (reply.status === 202) return new Response(null, { status: 202 });
+    return new Response(reply.body, { status: reply.status, headers: { "Content-Type": "application/json" } });
   }
 
   /** Send one JSON-RPC request to the app; resolves with its response. */

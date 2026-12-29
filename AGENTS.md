@@ -28,10 +28,12 @@ crates/
   oxy-update   opt-in update checks: release choice, verification, HTTPS, signing (no GPU)
   oxy-mcp      local MCP server for an on-machine AI agent (stdio and 127.0.0.1 only, no GPU)
   oxy-claude   Claude panel engine: Messages API requests, streaming, tool loop, key store (HTTPS behind `network`, no GPU)
-  oxy-relay    protocol core of the planned Claude connector relay (not in the app, no network code, no GPU)
+  oxy-connector remote Claude connector, app side: WebSocket client to the relay, pairing, token store (wss behind `network`, no GPU)
+  oxy-relay    Rust model of the relay's pairing/token rules (not in the app, no network code, no GPU; the deployed relay is relay/)
   oxy-plugin   sandboxed in-app WebAssembly plugins: manifest, runtime, host API (no GPU)
   oxy-render   wgpu matcap renderer, camera
   oxy-app      winit + egui desktop app, binary `oxybrush`
+relay/         the Claude connector relay: a Cloudflare Worker in TypeScript, outside the Cargo workspace, never in the app
 docs/          ROADMAP.md, rfcs/, formats/zbrush/, releases/<tag>.md, images/
 packaging/     icons/ (generated), windows/ (Inno Setup), flatpak/, macos/ (app bundle + DMG)
 scripts/       check_corpus_ip.py (CI guard)
@@ -115,7 +117,7 @@ alone don't show visual regressions.
   UI or docs. Use generic names: voxel remesh, auto-retopology, armature
   spheres, pieces, vertex color. Naming ZBrush only to identify its file
   format or to compare features is fine.
-- **No telemetry. No network calls**, except three opt-in features, all off
+- **No telemetry. No network calls**, except four opt-in features, all off
   by default, and all disabled in automated runs (`--screenshot`):
   - the updater in `oxy-update` ([RFC 0002](docs/rfcs/0002-updates.md)):
     contacts only GitHub releases, sends nothing but a version User-Agent;
@@ -133,6 +135,17 @@ alone don't show visual regressions.
     results and, while the user's *Share view with Claude* switch is on (off at
     every launch, badge on the viewport), viewport pictures. Edits are labelled
     `Claude:` in the undo history.
+  - the remote connector in `oxy-connector` / `oxy-app` (`connector` feature,
+    [RFC 0092 §6](docs/rfcs/0092-claude-connector.md#6-remote-connector-meadow-sculpt-in-the-claude-apps-connector-list)):
+    only after the user ticks *Let my Claude app control Meadow Sculpt*, the
+    app dials **out** over `wss://` to the relay address in its settings
+    (plain `ws://` only to this machine, for testing). It never listens. It
+    sends only answers to the tool calls of the Claude app the user paired
+    with the code it shows (the same tools as the Claude panel, pictures only
+    while *Share view* is on); a viewport badge shows while it is connected,
+    and the user can disconnect every Claude app or forget the device. The
+    device token lives in its own file (mode 0600). Edits are labelled
+    `Claude:`.
   Don't add any other network access.
 - **Performance is a feature.** Don't add work to the per-dab or per-frame
   path without measuring (`dab_timing`). Report numbers when you touch hot

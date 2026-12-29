@@ -5,8 +5,9 @@
 //! keeps an outbound socket to the relay; the relay forwards each call to the
 //! paired device and returns its answer. This crate is the part that decides
 //! who may talk to which device, with no network code at all, so it can be
-//! tested here and wrapped by whatever HTTP host is chosen later. It is not a
-//! dependency of the app and is not deployed.
+//! tested here. It is not a dependency of the app and is not deployed: the
+//! relay that runs is `relay/` (a Cloudflare Worker in TypeScript), which
+//! follows the same rules.
 //!
 //! Secrets (device tokens, access and refresh tokens) are stored only as
 //! SHA-256 hashes; what the relay hands out it can't read back.
