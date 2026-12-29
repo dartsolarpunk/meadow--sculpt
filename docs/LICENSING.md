@@ -25,9 +25,9 @@ means for those copies.
 | Class | Files |
 |---|---:|
 | OxyBrush | 721 |
-| Meadow | 161 |
+| Meadow | 165 |
 | Mixed | 62 |
-| **All** | 944 |
+| **All** | 948 |
 
 ## Crates
 
@@ -140,7 +140,7 @@ LICENSE-MEADOW (and are not published).
 
 ## Meadow Sculpt's own files (LICENSE-MEADOW)
 
-161 files, by folder.
+165 files, by folder.
 
 - **`./`** (2): `LICENSE-MEADOW`, `NOTICE`
 - **`.github/workflows/`** (2): `android.yml`, `relay.yml`
@@ -179,13 +179,14 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-relay/src/`** (1): `lib.rs`
 - **`crates/oxy-topo/examples/`** (1): `tessera_timing.rs`
 - **`crates/oxy-topo/src/tessera/`** (8): `analysis.rs`, `boolean.rs`, `bvh.rs`, `mod.rs`, `pairing.rs`, `remesh.rs`, `symmetry.rs`, `tests.rs`
-- **`docs/`** (1): `LICENSING.md`
+- **`docs/`** (2): `LICENSING.md`, `connector-directory.md`
 - **`docs/formats/`** (2): `blend-export.md`, `meadow-tessera-gltf.md`
 - **`docs/rfcs/`** (1): `0092-claude-connector.md`
 - **`packaging/meadow/`** (14): `icon-scene.html`, `make-icon.py`, `meadow-sculpt-1024.png`, `meadow-sculpt-128.png`, `meadow-sculpt-16.png`, `meadow-sculpt-24.png`, `meadow-sculpt-256.png`, `meadow-sculpt-32.png`, `meadow-sculpt-48.png`, `meadow-sculpt-512.png`, `meadow-sculpt-64.png`, `meadow-sculpt-icon.svg`, `meadow-sculpt-wordmark.png`, `meadow-sculpt.ico`
 - **`packaging/meadow/intro/`** (3): `encode-intro-layers.py`, `intro-layers.html`, `render-intro-layers.js`
 - **`relay/`** (8): `.gitignore`, `.npmrc`, `README.md`, `package-lock.json`, `package.json`, `tsconfig.json`, `vitest.config.ts`, `wrangler.toml`
-- **`relay/src/`** (6): `device.ts`, `directory.ts`, `index.ts`, `mcp.ts`, `page.ts`, `util.ts`
+- **`relay/scripts/`** (1): `icon-module.mjs`
+- **`relay/src/`** (8): `device.ts`, `directory.ts`, `icon.ts`, `index.ts`, `mcp.ts`, `page.ts`, `pages.ts`, `util.ts`
 - **`relay/test/`** (3): `e2e.mjs`, `env.d.ts`, `relay.test.ts`
 - **`scripts/`** (3): `blender_blend_check.py`, `license_record.py`, `third_party_notices.py`
 
