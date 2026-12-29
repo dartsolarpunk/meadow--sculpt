@@ -1003,6 +1003,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::deform_ui::deform_window(ui.ctx(), ed);
     crate::decimate_ui::window(ui.ctx(), ed);
     crate::subdivide_project_ui::window(ui.ctx(), ed);
+    crate::tessera_ui::window(ui.ctx(), ed);
     crate::measure_ui::window(ui.ctx(), ed);
     crate::brush_shelves::window(ui.ctx(), ed);
     crate::live_boolean_ui::window(ui.ctx(), ed);
@@ -6815,6 +6816,7 @@ fn mesh_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     if tips::button_on(ui, !busy, "Decimate…", Cmd::Decimate).clicked() {
         crate::decimate_ui::open(ed);
     }
+    crate::tessera_ui::menu_entries(ui, ed, busy);
     if tips::button_on(ui, !busy, "Project detail", Cmd::ProjectDetail).clicked() {
         ed.project_detail();
     }
@@ -8470,6 +8472,14 @@ fn boolean_row(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                 ed.boolean_operation(with, op);
             }
         }
+        if tips::hover(
+            ui.add_enabled(!busy, egui::Button::new("Boolean Projection…")),
+            "Tessera: a Boolean with exact surfaces and a crisp seam, optionally retessellated into quads.",
+        )
+        .clicked()
+        {
+            crate::tessera_ui::open_boolean(ed, with);
+        }
     });
     ui.horizontal(|ui| {
         tips::hover(ui.label("Seam blend"), plain::BOOLEAN_BLEND);
@@ -9627,6 +9637,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     if tips::button_on(ui, !busy, "OxyRemesh", Cmd::OxyRemesh).clicked() {
         ed.oxyremesh_active();
     }
+    crate::tessera_ui::menu_entries(ui, ed, busy);
     ui.label(RichText::new("Project detail and Decimate stay under Mesh and the command palette.").weak().small());
 }
 

@@ -10,6 +10,7 @@ pub mod print3d;
 pub mod quad_skin;
 pub mod remesh;
 pub mod skin;
+pub mod tessera;
 pub mod transfer;
 pub mod uv_cut;
 pub mod uv_seams;
@@ -31,4 +32,7 @@ pub use remesh::{
     regular_grid_remesh, vdb_remesh, voxel_remesh,
 };
 pub use skin::{SkinOptions, skin_armature};
+pub use tessera::{
+    BoolOp, BooleanProjectionSettings, ProjectionRemeshSettings, TesseraError, boolean_projection, projection_remesh,
+};
 pub use transfer::{SurfaceProjector, transfer_attributes};
