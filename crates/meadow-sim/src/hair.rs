@@ -127,6 +127,29 @@ impl Hair {
         self.prev[a] = rest[0];
     }
 
+    /// The dynamic state: point positions and the previous substep's positions, which carry
+    /// the velocity.
+    pub fn state(&self) -> (Vec<Vec3>, Vec<Vec3>) {
+        (self.x.clone(), self.prev.clone())
+    }
+
+    /// Continue from `state` (same point count), e.g. after a rebuild with new settings. The
+    /// roots stay on their surface.
+    ///
+    /// PRECONDITION: both slices have `point_count()` entries; otherwise nothing changes.
+    pub fn set_state(&mut self, x: &[Vec3], prev: &[Vec3]) {
+        if x.len() != self.x.len() || prev.len() != self.prev.len() {
+            return;
+        }
+        for i in 0..self.x.len() {
+            if self.is_root(i) {
+                continue;
+            }
+            self.x[i] = x[i];
+            self.prev[i] = prev[i];
+        }
+    }
+
     /// Remove all colliders (before adding the ones for this frame).
     pub fn clear_colliders(&mut self) {
         self.colliders.clear();
@@ -386,5 +409,25 @@ mod tests {
             hair.step(1.0 / 60.0);
         }
         assert!(hair.x.iter().all(|p| p.y > 0.005), "{:?}", hair.x);
+    }
+
+    #[test]
+    fn hair_state_carries_into_a_rebuilt_solver() {
+        let strand = upright(Vec3::ZERO, 0.1, 6);
+        let params = HairParams { rest_shape: 0.05, ..Default::default() };
+        let mut a = Hair::new(std::slice::from_ref(&strand), params);
+        a.params.wind = Vec3::X * 4.0;
+        for _ in 0..10 {
+            a.step(1.0 / 60.0);
+        }
+        let mut b = Hair::new(std::slice::from_ref(&strand), params);
+        b.params.wind = Vec3::X * 4.0;
+        let (x, prev) = a.state();
+        b.set_state(&x, &prev);
+        a.step(1.0 / 60.0);
+        b.step(1.0 / 60.0);
+        let worst = a.x.iter().zip(&b.x).map(|(p, q)| p.distance(*q)).fold(0.0f32, f32::max);
+        assert!(worst < 1e-6, "same state, same next step ({worst})");
+        assert_eq!(b.x[0], strand[0], "the root stays on its surface");
     }
 }

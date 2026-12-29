@@ -2582,7 +2582,7 @@ impl App {
     }
 
     fn run_demo(&mut self) {
-        // MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked[:frame]: a physics scene on the timeline.
+        // MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked|live[:frame]: a physics scene on the timeline.
         if let Ok(spec) = std::env::var("MEADOW_DEMO_PHYSICS") {
             let (kind, frame) = spec.split_once(':').map_or((spec.as_str(), None), |(k, f)| (k, f.parse().ok()));
             self.editor.demo_physics(kind, frame);

@@ -77,6 +77,16 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   and so is the bake (`PBAK`, compact: 16 bits per axis per point a frame for cloth, one heading
   per fur guide a frame, then LZ4), so a reopened project plays straight away. A bake saved
   after edits, or that no longer matches its pieces, opens as out of date.
+- **Live physics:** the **Live** switch on the play bar makes play simulate cloth and hair in real
+  time instead of playing a bake. The solver runs a few frames ahead of the playhead on its own
+  thread, and every frame it makes is kept, so you can scrub back, **Apply frame**, save the
+  project or export to Blender exactly as with a bake. Change a setting, move or sculpt a
+  collider while it plays (or while paused on a frame) and the simulation carries on from the
+  frame on screen with the change: earlier frames stay, later ones are simulated again. Scrubbing
+  ahead of the solver makes it catch up to the playhead. Playback waits for the solver rather than
+  skipping frames (the dot on the switch turns amber and the bar says **Simulating…**), and on a
+  slow device the solve gets lighter in steps to keep up (**Lighter**); a **Bake** still gives the
+  full quality. Turning Live off keeps the frames simulated so far.
 
 ## Blender: send scenes with physics, open .blend files
 

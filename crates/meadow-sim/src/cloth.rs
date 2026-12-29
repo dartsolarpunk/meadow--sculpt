@@ -280,6 +280,30 @@ impl Cloth {
         self.v.iter().zip(&self.pinned).filter(|(_, pinned)| !**pinned).map(|(v, _)| v.length()).fold(0.0, f32::max)
     }
 
+    /// Continue from another run's positions and velocities (same vertex count), e.g. after
+    /// the settings or colliders change mid-simulation and the solver is rebuilt. Pinned
+    /// vertices stay at their pin targets.
+    ///
+    /// PRECONDITION: `x.len() == v.len() == self.x.len()`; otherwise nothing changes.
+    pub fn set_state(&mut self, x: &[Vec3], v: &[Vec3]) {
+        if x.len() != self.x.len() || v.len() != self.v.len() {
+            return;
+        }
+        for i in 0..self.x.len() {
+            if self.pinned[i] {
+                continue;
+            }
+            self.x[i] = x[i];
+            self.v[i] = v[i];
+        }
+        self.prev.copy_from_slice(&self.x);
+    }
+
+    /// Remove all colliders (before adding moved ones).
+    pub fn clear_colliders(&mut self) {
+        self.colliders.clear();
+    }
+
     pub fn add_collider(&mut self, collider: Collider) {
         if !collider.is_empty() {
             self.colliders.push(collider);
@@ -846,5 +870,30 @@ mod tests {
         assert!(drop(&pinned, 15) < drop(&free, 15) * 0.5, "a half-masked vertex sags less");
         assert!(drop(&pinned, 95) > 0.3, "free vertices still fall, dropped {}", drop(&pinned, 95));
         assert!(pinned.max_speed_now().is_finite());
+    }
+
+    #[test]
+    fn a_rebuilt_cloth_continues_from_the_carried_state() {
+        let (p, t) = grid(8, 8, 0.6, 0.6, Vec3::new(0.0, 1.0, 0.0));
+        let mut a = Cloth::new(p.clone(), t.clone(), Preset::Cotton.fabric(), Quality::REALTIME);
+        for i in 0..8 {
+            a.pin(i, true);
+        }
+        for _ in 0..20 {
+            a.step(1.0 / 60.0);
+        }
+        let mut b = Cloth::new(p, t, Preset::Cotton.fabric(), Quality::REALTIME);
+        for i in 0..8 {
+            b.pin(i, true);
+        }
+        b.set_state(&a.x, &a.v);
+        a.step(1.0 / 60.0);
+        b.step(1.0 / 60.0);
+        let worst = a.x.iter().zip(&b.x).map(|(p, q)| p.distance(*q)).fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "same state, same next step ({worst})");
+        // A state of the wrong size is ignored.
+        let before = b.x.clone();
+        b.set_state(&a.x[..3], &a.v[..3]);
+        assert_eq!(b.x, before);
     }
 }
