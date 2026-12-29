@@ -142,6 +142,13 @@ fn call_tool(host: &mut dyn Host, id: &Value, params: &Value) -> String {
 }
 
 fn tool_result(id: &Value, result: ToolResult) -> String {
+    rpc_result(id, call_result(result))
+}
+
+/// The MCP `tools/call` result for `result`: a text block, then the PNG as
+/// an image block when there is one. Shared with the remote connector so a
+/// call answers the same whichever way it came in.
+pub fn call_result(result: ToolResult) -> Value {
     let mut content = vec![json!({ "type": "text", "text": result.text })];
     if let Some(png) = result.image_png {
         content.push(json!({
@@ -150,7 +157,7 @@ fn tool_result(id: &Value, result: ToolResult) -> String {
             "mimeType": "image/png",
         }));
     }
-    rpc_result(id, json!({ "content": content, "isError": result.is_error }))
+    json!({ "content": content, "isError": result.is_error })
 }
 
 fn rpc_result(id: &Value, result: Value) -> String {

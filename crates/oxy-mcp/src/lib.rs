@@ -25,7 +25,7 @@ pub trait Host: Send {
     fn call_tool(&mut self, name: &str, arguments: &serde_json::Value) -> tools::ToolResult;
 }
 
-pub use protocol::{Identity, ServerState, handle_message};
+pub use protocol::{Identity, ServerState, call_result, handle_message};
 pub use session::HeadlessSession;
 pub use stroke::{MaskOp, Space, StrokeParams, apply_samples, build_samples, primitive};
 pub use strokes::{StrokeOp, parse_stroke_op};

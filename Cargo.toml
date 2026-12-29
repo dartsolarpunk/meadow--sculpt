@@ -25,6 +25,7 @@ oxy-update = { path = "crates/oxy-update", default-features = false }
 oxy-mcp = { path = "crates/oxy-mcp" }
 oxy-plugin = { path = "crates/oxy-plugin" }
 oxy-claude = { path = "crates/oxy-claude" }
+oxy-connector = { path = "crates/oxy-connector" }
 meadow-sim = { path = "crates/meadow-sim" }
 
 glam = { version = "0.34", features = ["bytemuck"] }
