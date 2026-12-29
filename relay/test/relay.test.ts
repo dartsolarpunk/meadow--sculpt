@@ -397,8 +397,18 @@ describe("MCP forwarding", () => {
     ).json()) as any;
     expect(call.result.isError).toBe(true);
     expect(call.result.content[0].text).toContain("isn't connected");
+    // The status tool is answered by the relay, as a normal result.
+    const status = (await (
+      await rpc(tokens.access_token, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "meadow_status", arguments: {} } })
+    ).json()) as any;
+    expect(status.result.isError).toBe(false);
+    expect(status.result.content[0].text).toContain("isn't connected right now");
     // The app comes back with its saved token and the grant still works.
     const back = await FakeDevice.connect(device.token);
+    const online = (await (
+      await rpc(tokens.access_token, { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "meadow_status", arguments: {} } })
+    ).json()) as any;
+    expect(online.result).toEqual({ content: [{ type: "text", text: "Meadow Sculpt is open and connected." }], isError: false });
     const again = (await (await rpc(tokens.access_token, { jsonrpc: "2.0", id: 3, method: "tools/list" })).json()) as any;
     expect(again.result.tools[0].name).toBe("scene_summary");
     expect(back.calls).toHaveLength(1);

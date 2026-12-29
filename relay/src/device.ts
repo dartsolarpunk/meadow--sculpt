@@ -380,7 +380,11 @@ export class DeviceRelay extends DurableObject<Env> {
    */
   async mcp(token: string, body: string, resource: string): Promise<Response> {
     if (!(await this.authorize(token, resource))) return new Response(null, { status: 401 });
-    const reply: McpReply = await handleRpc(body, (msg) => this.forward(msg));
+    const reply: McpReply = await handleRpc(
+      body,
+      (msg) => this.forward(msg),
+      () => this.socket() !== undefined,
+    );
     if (reply.status === 202) return new Response(null, { status: 202 });
     return new Response(reply.body, { status: reply.status, headers: { "Content-Type": "application/json" } });
   }
