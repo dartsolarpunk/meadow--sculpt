@@ -1,8 +1,8 @@
 # RFC 0092: Claude in Meadow Sculpt — chat panel, full app control, and a remote connector
 
-- **Status:** Phase 1 (in-app panel, tool layer, activity feed, gated snapshots) implemented; voice and the remote connector designed, not built
+- **Status:** Phase 1 (in-app panel, tool layer, activity feed, gated snapshots) implemented; remote connector (relay + app side) implemented and tested locally, not yet deployed; voice designed, not built
 - **Requested by:** Justin (DART Meadow), Dec 2026
-- **Changes:** AGENTS.md "No network calls" list gains a third opt-in feature (the Claude panel)
+- **Changes:** AGENTS.md "No network calls" list gains a third opt-in feature (the Claude panel) and a fourth (the remote connector)
 - **Builds on:** [RFC 0003](0003-mcp.md) (local MCP server)
 
 ## Problem
@@ -34,7 +34,7 @@ parses, `oxy-app/src/agent.rs` executes on the UI thread):
 |---|---|---|
 | A local MCP client (Claude Desktop, Claude Code, Cursor) | loopback HTTP / stdio (RFC 0003) | `Agent:` |
 | The in-app Claude panel | in-process channel (`Inbox::in_process`), no socket | `Claude:` |
-| A future remote connector (below) | the app dials out to a relay | `Claude:` |
+| The user's own Claude app through the remote connector (§6) | the app dials out to a relay | `Claude:` |
 
 New **control tools** (`oxy-mcp/src/control.rs`, executed in
 `oxy-app/src/agent_control.rs`):
@@ -150,7 +150,8 @@ organization from claude.ai Settings › Billing; that is the user's step.) The
 way to use a claude.ai account *as such* is the remote connector below, where
 Claude runs in the user's own Claude app and calls into Meadow Sculpt.
 
-Nothing goes to Meadow Sculpt's servers; there are none in this phase.
+Nothing goes to Meadow Sculpt's servers from the panel. (The remote connector
+in §6 uses a relay the owner deploys; it stores no conversation content.)
 
 #### Network rules
 
@@ -190,80 +191,237 @@ works in the text box.
 
 ### 6. Remote connector: Meadow Sculpt in the Claude app's connector list
 
-Goal: in the user's Claude app (claude.ai, desktop, mobile), **Settings ›
-Connectors › Add custom connector**, paste a URL, sign in, and Claude can
-drive Meadow Sculpt on their tablet with **their own Claude subscription**.
+**Built** (Dec 2026, branch `job/connector`): the relay in `relay/`, the
+app side in `crates/oxy-connector` and `crates/oxy-app/src/claude_remote.rs`.
+Not yet deployed anywhere; see [Deploying the relay](#deploying-the-relay).
 
-A tablet app can't be reached by Claude's servers (no public address, NAT,
-sleeps). So a small **relay** sits in between and the app **dials out** to it.
+Goal: people use Meadow Sculpt from **their own** Claude, with their own
+Claude account and plan: claude.ai on the web, the Claude desktop and mobile
+apps (Settings › Connectors › Add custom connector), and Claude Code
+(`claude mcp add --transport http …`). The same connector works in all of
+them, because they share one connector system.
+
+A tablet can't be reached by Claude's servers (no public address, NAT,
+sleeps), so a small **relay** sits in between and the app **dials out** to it:
 
 ```
-Claude (user's account) ──HTTPS MCP (Streamable HTTP, OAuth bearer)──▶ Relay
-                                                                         ▲
-Meadow Sculpt on the tablet ──WSS, outbound only, device token────────────┘
+Claude (the user's account) ──HTTPS, MCP Streamable HTTP, OAuth bearer──▶ relay /mcp
+                                                                              ▲
+Meadow Sculpt on the device ──WSS, outbound only, device token──────────────┘ relay /device
 ```
 
-**Relay** (a small stateless-ish service):
+#### The relay (`relay/`, Cloudflare Workers + Durable Objects)
 
-- `POST /mcp` — Streamable HTTP MCP endpoint. `tools/list` and `tools/call`
-  are forwarded over the paired device's socket and answered with its reply
-  (time-out 120 s; long operations return "started" and Claude polls
-  `activity`). If no device is online: a clear tool error ("Meadow Sculpt
-  isn't open").
-- OAuth 2.1 authorization server per the MCP authorization spec:
-  `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`,
-  dynamic client registration (`/register`), `/authorize` with PKCE (S256),
-  `/token` with short-lived access tokens (1 h) and rotating refresh tokens.
-- `/authorize` doesn't need user accounts of its own: it **is** the pairing
-  step. It shows "Enter the code shown in Meadow Sculpt", and the access
-  token it issues is bound to that device.
-- `GET /device` (WebSocket): the app connects with its device token.
+A TypeScript Worker, outside the Cargo workspace and never part of the app.
+It fits the **Workers Free plan**: SQLite-backed Durable Objects (the only
+kind the free plan has), the WebSocket hibernation API (an idle connection
+costs nothing), no paid features, no secrets to configure.
 
-**Pairing:** in the app, Claude panel › Connect to Claude app → the app
-generates a device key pair, registers with the relay (gets a device id and
-token), and shows a 8-character one-time code (10 min). The user adds the
-connector in Claude, the OAuth window asks for that code, and the relay binds
-the OAuth grant to the device. The app lists paired connectors and can revoke
-each (the relay drops the grant at once).
+- **One `DeviceRelay` Durable Object per device.** It holds the app's
+  WebSocket, the device token hash, the device's OAuth grants (hashes only)
+  and short-lived authorization codes. It forwards each MCP call down the
+  socket and waits up to 120 s for the answer, in memory.
+- **One `Directory` Durable Object** for the whole relay: live pairing codes
+  (code → device, 10 minutes), the key that signs OAuth client ids, and
+  rate-limit counters.
+- **MCP** at `POST /mcp`: Streamable HTTP with plain JSON responses
+  (protocol versions 2025-11-25, 2025-06-18, 2025-03-26). The relay answers
+  `initialize` and `ping` itself (so Claude can connect while the tablet
+  sleeps) and forwards `tools/list` and `tools/call`. With the app away,
+  `tools/list` offers one `meadow_status` tool and calls return a tool error
+  saying "Meadow Sculpt isn't connected right now…". `GET /mcp` answers 405
+  (no server-initiated stream). Image content (view snapshots) passes
+  through unchanged.
+- **OAuth 2.1 authorization server**, per the MCP authorization spec and
+  Claude's connector requirements:
+  - `401` with `WWW-Authenticate: Bearer resource_metadata="…", scope="meadow"`;
+  - protected resource metadata (RFC 9728) at
+    `/.well-known/oauth-protected-resource` (and `…/mcp`), `resource` =
+    `https://<relay>/mcp`, the relay first in `authorization_servers`;
+  - authorization server metadata (RFC 8414) at
+    `/.well-known/oauth-authorization-server`: `code` only, `S256` only,
+    public clients (`none`), `offline_access` listed so Claude asks for a
+    refresh token;
+  - dynamic client registration (RFC 7591) at `/register`. Claude registers
+    on every fresh connection, so client ids are **stateless**: the redirect
+    URIs are signed into the id (HMAC with a key the Directory makes on first
+    use). Nothing is stored per client, and registration spam costs nothing.
+    Redirects allowed: `https://claude.ai/api/mcp/auth_callback` exactly, and
+    loopback `http://localhost/…` / `http://127.0.0.1/…` on any port (Claude
+    Code, RFC 8252). More exact URIs can be allowed with `EXTRA_REDIRECT_URIS`;
+  - `/authorize` is the **pairing page** (below); PKCE S256 is required;
+    `resource` (RFC 8707) must be this relay's `/mcp`;
+  - `/token` (form-encoded): authorization code (single use, 60 s, PKCE
+    checked, same client, redirect and resource) and refresh. Access tokens
+    last **1 hour**; refresh tokens 30 days and **rotate** on every use; a
+    replayed (already used) refresh token ends the grant. Errors are
+    `invalid_grant` as Claude expects;
+  - `/revoke` (RFC 7009).
+  - Tokens are bound to **one device and one resource**: every token carries
+    its device id in clear (so the Worker routes it with no lookup) plus 256
+    random bits; only SHA-256 hashes are stored.
+- **The pairing page** (`GET/POST /authorize`): "Connect Claude to Meadow
+  Sculpt". It names the client and, prominently, **where access is sent**
+  (the redirect host), with a warning for loopback or non-Claude addresses,
+  as the MCP spec asks. The user types the 8-character code the app shows
+  (alphabet without 0/O/1/I/L; case, spaces and the dash don't matter).
+  Strict CSP (`form-action` only itself and the redirect origin,
+  `frame-ancestors 'none'`), no-store, no referrer.
+- **Rate limits:** 10 pairing attempts per address per 10 minutes, 500
+  wrong codes relay-wide per 10 minutes, 5 new devices per address per 10
+  minutes. Codes are single use and last 10 minutes (31⁸ ≈ 8.5 × 10¹¹
+  possibilities).
+- **Device socket** at `GET /device` (WebSocket). Without a token the relay
+  registers a new device and sends its token once; with `Authorization:
+  Bearer msd_…` it checks the hash. One app per device (a newer connection
+  closes the older with code 4000). Keep-alive pings are answered by the
+  runtime without waking the object. An unpaired device that stays away 30
+  days is forgotten.
+- **Stored:** device token hashes, grant hashes, pending authorization codes
+  (60 s), pairing codes (10 min), rate-limit counters, the client-id key.
+  **Not stored or logged:** tool arguments, results, pictures, prompts.
+  `observability` is off in `wrangler.toml` and the code logs nothing.
 
-**Security:**
+Envelope on the device socket:
 
-- Outbound only from the app (no listening socket, no port forwarding).
-- Per-device, revocable grants; tokens stored hashed on the relay; the
-  device token lives in the app's private storage like the API key.
-- The relay stores **no** scene data, prompts, tool arguments or images:
-  messages pass through memory only; logs carry ids, sizes and timings, never
-  bodies. (TLS terminates at the relay, so it *could* read traffic in
-  transit; Claude itself needs plaintext tool results, so end-to-end
-  encryption to Claude isn't possible. Publish the relay's source so this is
-  checkable.)
-- The same app-side gates apply: the Share view switch, the badge, undo
-  labels, file-chooser and outside-code refusals. The app shows "Claude app
-  connected" while a remote session is active, with Disconnect.
-- Rate limits per device and per grant; message size caps (snapshots ≤ 5 MB).
-- Origin/redirect allow-list for OAuth (Claude's documented callback URLs).
+```text
+relay → app  {"t":"registered","device":ID,"device_token":TOKEN}   first connection only
+             {"t":"hello","device":ID,"grants":N,"protocol":1}
+             {"t":"pairing","code":"ABCD-EFGH","expires_in":600}   (code null when cancelled)
+             {"t":"grants","count":N}                             a Claude app paired or was removed
+             {"t":"call","cid":N,"body":{JSON-RPC request}}
+app → relay  {"t":"reply","cid":N,"body":{JSON-RPC response}}
+             {"t":"pair"} {"t":"unpair"} {"t":"revoke"} {"t":"forget"} {"t":"ping"}
+```
 
-**Hosting (estimates, Dec 2026 list prices; verify before choosing):**
+The relay always puts Claude's own JSON-RPC id back on the answer, whatever
+the app sends.
 
-| Option | Fit | Cost |
+#### The app (`oxy-connector`, `claude_remote.rs`)
+
+- **Claude panel › Claude app**: *Let my Claude app control Meadow Sculpt*
+  (off by default, saved in `claude.txt`, **forced off in automated runs**),
+  the relay address, the status, the **pairing code** with its countdown
+  (asked for automatically when nothing is paired yet; *Get pairing code*
+  after that), *Disconnect all Claude apps* (ends every grant at the relay at
+  once) and *Forget this device*. The panel shows the exact URL to add in
+  Claude and the `claude mcp add` line.
+- **Always-visible indicator**: while connected, a viewport badge says
+  "Claude app connected", "Claude app is working" (a call in the last
+  minute) or "Remote Claude on, not paired", with **Disconnect**.
+- **Same tool layer**: calls go through the Claude panel's own in-process
+  inbox and `run_tool`, so a Claude app gets exactly the panel's tools and
+  rules: raw-geometry tools hidden, pictures only while *Share view with
+  Claude* is on (and scaled the same way), file-chooser and outside-code
+  refusals, and every edit an undo step labelled **`Claude:`**. The
+  activity feed shows each call.
+- **Network**: `oxy-connector` has a small RFC 6455 client over any
+  `Read + Write` stream and, behind its `network` feature, a dialer with
+  rustls (ring provider, `webpki-roots`), the same stack as the updater and
+  the panel. `wss://` only; plain `ws://` only to this machine for testing.
+  It reconnects with backoff (1 s doubling to 60 s), pings every 25 s, and
+  re-registers once if the relay no longer knows its token. The app feature is
+  `connector` (on in `meadow-android`).
+- **Device token**: in `claude_connector_device` beside the settings, mode
+  0600 (the app's private storage on Android), tied to the relay address it
+  came from; never in `settings.txt`, never logged.
+- A relay address can be baked into a build with
+  `MEADOW_RELAY_URL=https://… cargo build …`; users can still change it.
+
+#### Security notes
+
+- Outbound only from the app: no listening socket, no port forwarding.
+- Per-device, revocable grants; the pairing code is the only way to bind a
+  Claude account to a device, and it is shown only on the device.
+- TLS terminates at the relay, so the relay *could* read traffic in transit
+  (Claude itself needs plaintext tool results, so end-to-end encryption to
+  Claude isn't possible). The relay's source is in this repository so this
+  is checkable, and it keeps nothing.
+- The user's own Claude decides what to call; the app-side gates above
+  (Share view, badge, undo labels, refusals) apply exactly as in the panel.
+
+#### Deploying the relay
+
+What the owner does once (free; the Workers Free plan asked for no payment method at the time of writing):
+
+1. **Create a Cloudflare account** at dash.cloudflare.com (sign up, verify
+   the email). Choose a `workers.dev` subdomain when asked (Workers & Pages ›
+   your subdomain), e.g. `dartmeadow` → `*.dartmeadow.workers.dev`.
+2. **Install Node.js 20 or later** on any computer (on Android, Termux:
+   `pkg install nodejs-lts`).
+3. In this repository:
+   ```sh
+   cd relay
+   npm install            # dev tools only (wrangler, vitest)
+   npx wrangler login     # opens the browser to authorise wrangler
+   npx wrangler deploy
+   ```
+   Wrangler prints the address, e.g.
+   `https://meadow-sculpt-relay.dartmeadow.workers.dev`. The first deploy
+   creates both Durable Object classes (migration `v1`).
+4. **Check it**: open `https://<relay>/.well-known/oauth-authorization-server`
+   in a browser; it shows JSON. `https://<relay>/` says what to add in
+   Claude.
+5. **Point the app at it**: in Meadow Sculpt, Tools › Claude… › **Claude
+   app**, paste the address into **Relay** and tick *Let my Claude app
+   control Meadow Sculpt*. Or bake it into the APK:
+   `MEADOW_RELAY_URL=https://meadow-sculpt-relay.dartmeadow.workers.dev cargo ndk … build --release -p meadow-android`.
+6. Optional: a custom domain (e.g. `connect.radicaldeepscale.com`) in the
+   Cloudflare dashboard (Workers › the worker › Settings › Domains & Routes);
+   the domain must use Cloudflare DNS. Then use that address everywhere.
+
+Updating later is `npx wrangler deploy` again. `npx wrangler tail` shows
+live request lines (method, path, status) if something goes wrong; the
+relay writes no logs of its own.
+
+#### Adding it in Claude
+
+- **claude.ai, Claude desktop or mobile**: Settings › Connectors › **Add
+  custom connector** (on Team/Enterprise an owner may have to allow custom
+  connectors). Name: Meadow Sculpt. URL: `https://<relay>/mcp`. Leave the
+  OAuth client fields empty (Claude registers itself). Click **Connect**: a
+  page asks for the code; in Meadow Sculpt open Claude › Claude app, tick
+  the switch, and type the code shown. Then enable the connector in a chat
+  (the tools menu) and ask, e.g., "What's in my Meadow Sculpt scene?".
+- **Claude Code**:
+  ```sh
+  claude mcp add --transport http meadow-sculpt https://<relay>/mcp
+  ```
+  then `/mcp` in Claude Code, choose meadow-sculpt › Authenticate; the
+  browser opens the same pairing page (its redirect is `localhost`, which
+  the page says).
+- Each Claude app pairs separately (a new code each time, up to 20 per
+  device). *Disconnect all Claude apps* in Meadow Sculpt ends them all.
+
+#### Free-tier limits (Cloudflare, Dec 2026; check before relying on them)
+
+| Limit (Workers Free) | Amount | What it means here |
 |---|---|---|
-| Cloudflare Workers + one Durable Object per device (WebSocket hibernation) | Best fit: holds sockets cheaply, global, no server to patch | Workers Paid plan ≈ $5/month base covers a small user base |
-| Fly.io / Railway small VM running a Rust binary (axum or tiny-http + tungstenite) | Simple, same language as the app | ≈ $2–7/month for one shared-CPU VM |
-| GitHub Pages | Can't: static files only, no WebSocket or server code | — |
+| Worker requests | 100,000 / day | each MCP call, OAuth step or socket connect is one |
+| Worker CPU | 10 ms / request | the relay does hashing and JSON only; waiting on the device doesn't count |
+| Durable Object requests | 100,000 / day | each forwarded call ≈ 2; incoming WebSocket messages count 20:1 |
+| Durable Object duration | 13,000 GB-s / day | hibernating sockets are free; awake time while calls are in flight |
+| Durable Object storage | 5 GB, 100,000 rows written / day, 5 M read / day | a few small rows per device and grant |
+| WebSocket message size | 32 MiB received | snapshots are capped well below (8 MiB per frame) |
 
-A custom domain (e.g. `connect.radicaldeepscale.com`) needs TLS, which both
-options provide. Traffic is small (JSON plus occasional snapshots).
+A heavy user making 2,000 tool calls a day uses about 2–3 % of the daily
+request allowance, so the free plan covers a small community. Past the
+limits, requests fail until 00:00 UTC (they don't bill). The Workers Paid
+plan (from $5/month at the time of writing) raises them if ever needed.
+Nothing in the relay requires it.
 
-**What it needs from Justin:** pick a host and create the account; a domain
-or subdomain; review the OAuth consent wording; confirm current requirements
-for custom connectors in the Claude apps (plans that allow them, required
-OAuth endpoints, callback URLs) against Anthropic's connector docs at build
-time — they change.
+#### What needs the owner
 
-`crates/oxy-relay` holds the relay's protocol core (pairing codes, PKCE
-check, grant binding, request routing) as a plain library with tests; it is
-not a dependency of the app or the APK, has no network code, and is not
-deployed.
+- Create the Cloudflare account and run `wrangler login` / `wrangler deploy`
+  (an agent here can't create accounts or deploy).
+- Choose the address (workers.dev subdomain or a custom domain) and either
+  bake it into the APK or tell users to paste it.
+- Try it from claude.ai, the mobile app and Claude Code once deployed (not
+  possible from this environment).
+- Read the pairing page wording (`relay/src/page.ts`).
+
+`crates/oxy-relay` remains as a Rust model of the same pairing and token
+rules, with tests; it is not deployed.
 
 ## Alternatives considered
 
@@ -290,6 +448,39 @@ deployed.
   edits/undo/remesh jobs, transforms with undo, piece edits, physics
   settings/roles with undo, panel transcript building, Setup gating, and that
   automated runs never start a chat.
-- Headless screenshots of the panel (`MEADOW_DEMO_CLAUDE=chat|running|setup`).
+- Headless screenshots of the panel (`MEADOW_DEMO_CLAUDE=chat|running|setup|remote|pairing`).
+- Remote connector:
+  - `relay/`: `npm test` runs 19 tests inside the Workers runtime
+    (Miniflare): metadata, 401 challenge, DCR (signed ids, refused
+    redirects, tampering), the pairing page (CSP, unregistered redirects,
+    non-S256), PKCE, single-use codes and pairing codes, another client or
+    resource refused, per-address rate limits, code expiry, refresh rotation
+    and replay detection, loopback redirects on any port, forwarding with a
+    fake device (ids restored, image content intact, unknown methods kept
+    local), offline answers and reconnecting with the saved token, revoke
+    and forget from the app, wrong device tokens, one app per device, RFC
+    7009 revocation, registration rate limits. `npx tsc --noEmit` clean;
+    `wrangler deploy --dry-run` bundles (42 KiB).
+  - `oxy-connector`: WebSocket framing against an in-memory socket (RFC 6455
+    accept key, frames split 3 bytes at a time, fragmentation, pings, close,
+    masked/oversized/invalid frames, refused upgrades, header injection),
+    the envelope protocol, the URL rules, the 0600 token store, and the
+    reconnect loop (register, save token, pair, answer, reconnect with token,
+    forget, re-register after a refused token, prompt stop).
+  - `oxy-app`: a scripted relay drives the real `Editor` through the panel's
+    inbox (tool list without raw geometry, an edit labelled `Claude:`, the
+    snapshot gate, hidden tools refused, revoke, switching off); automated
+    runs and bad addresses never connect.
+  - **End to end, all local** (`node relay/test/e2e.mjs`): `wrangler dev` +
+    the Rust connector with its real network code + a script doing what
+    Claude does (401 → metadata → DCR → pairing page → code → PKCE token
+    exchange → initialize → tools/list → tools/call → refresh → revoke →
+    offline): 23/23. `--tls` serves the relay over https with a throwaway CA
+    so the device's `wss://` rustls path connects: 23/23. `--app` uses the
+    real app (`Editor`, Claude panel tool layer) as the device: 17/17,
+    ending with "Claude: Add Cube" in its undo history.
 - **Not verified:** a call to the real API (no key in this environment), the
-  panel on an Android tablet, the on-screen keyboard on a device.
+  panel on an Android tablet, the on-screen keyboard on a device; the relay
+  on real Cloudflare (not deployed), and connecting from a real Claude app
+  (claude.ai, desktop, mobile or Claude Code), which needs a public
+  deployment; the connector on an Android device or behind a mobile network.

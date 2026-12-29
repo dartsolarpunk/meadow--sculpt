@@ -1,6 +1,6 @@
 [package]
 name = "oxy-relay"
-description = "Protocol core of the Claude connector relay (RFC 0092): pairing, OAuth PKCE grants, request routing. No network code; not part of the app."
+description = "Rust model of the Claude connector relay's rules (RFC 0092): pairing, OAuth PKCE grants, request routing. No network code; not part of the app. The deployed relay is relay/ (TypeScript)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

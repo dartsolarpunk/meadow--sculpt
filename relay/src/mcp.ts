@@ -1,0 +1,103 @@
+// The MCP side of the relay (Streamable HTTP, plain JSON responses).
+//
+// The relay answers `initialize` and `ping` itself, so Claude can connect
+// even while the tablet is asleep, and forwards `tools/list` and
+// `tools/call` to the app. While the app is away, `tools/list` offers one
+// status tool that says so, and a call answers with a tool error in words.
+
+export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
+export const MAX_REQUEST_BYTES = 1024 * 1024;
+
+export type RpcMessage = { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown> };
+
+const INSTRUCTIONS =
+  "You are connected to Meadow Sculpt, a sculpting app running on the user's own device. " +
+  "Start with scene_summary, then use list_commands/run_command or the typed tools. " +
+  "Use activity to follow what is happening; view_snapshot works only while the user has 'Share view with Claude' on. " +
+  "Every change you make is one undo step labelled 'Claude:' that the user can undo. " +
+  "If a tool says Meadow Sculpt isn't open, ask the user to open it and turn on Connect to Claude (remote).";
+
+const OFFLINE_TEXT =
+  "Meadow Sculpt isn't connected right now. Ask the user to open Meadow Sculpt on their device and turn on " +
+  "Claude > Connect to Claude (remote); the tools appear once it is connected (start a new chat if they don't).";
+
+const STATUS_TOOL = {
+  name: "meadow_status",
+  title: "Meadow Sculpt connection status",
+  description: "Says whether Meadow Sculpt is open and connected. Shown only while the app is away.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true },
+};
+
+function result(id: unknown, value: unknown) {
+  return { jsonrpc: "2.0", id, result: value };
+}
+
+function error(id: unknown, code: number, message: string) {
+  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+}
+
+type Forward = (msg: RpcMessage) => Promise<unknown>;
+
+/** One JSON-RPC message; `null` for a notification or a response. */
+async function handleOne(msg: unknown, forward: Forward): Promise<unknown | null> {
+  if (typeof msg !== "object" || msg === null || Array.isArray(msg)) return error(null, -32600, "invalid request");
+  const m = msg as RpcMessage;
+  const hasId = m.id !== undefined && m.id !== null;
+  if (typeof m.method !== "string") {
+    // A response to a server request (we never send any) or garbage.
+    return hasId && !("result" in m || "error" in m) ? error(m.id, -32600, "missing method") : null;
+  }
+  if (!hasId) return null; // notifications: initialized, cancelled, ...
+  switch (m.method) {
+    case "initialize": {
+      const asked = m.params?.protocolVersion;
+      const version = typeof asked === "string" && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0];
+      return result(m.id, {
+        protocolVersion: version,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "meadow-sculpt", title: "Meadow Sculpt", version: "1.0.0" },
+        instructions: INSTRUCTIONS,
+      });
+    }
+    case "ping":
+      return result(m.id, {});
+    case "tools/list":
+    case "tools/call": {
+      const reply = (await forward({ jsonrpc: "2.0", id: m.id, method: m.method, params: m.params ?? {} })) as
+        | Record<string, unknown>
+        | null;
+      if (!reply || typeof reply !== "object" || "__relayOffline" in reply || "__relayError" in reply) {
+        const why = reply && "__relayError" in reply ? String(reply.__relayError) : OFFLINE_TEXT;
+        if (m.method === "tools/list") return result(m.id, { tools: [STATUS_TOOL] });
+        return result(m.id, { content: [{ type: "text", text: why }], isError: true });
+      }
+      // The app's answer, with Claude's own id (never trust the app's).
+      if ("error" in reply) return { jsonrpc: "2.0", id: m.id, error: reply.error };
+      return { jsonrpc: "2.0", id: m.id, result: reply.result ?? {} };
+    }
+    default:
+      return error(m.id, -32601, `method not found: ${m.method}`);
+  }
+}
+
+/** A Streamable HTTP POST body: status and JSON to answer with. */
+export async function handleRpc(body: string, forward: Forward): Promise<{ status: number; body: string }> {
+  if (body.length > MAX_REQUEST_BYTES) return { status: 413, body: JSON.stringify(error(null, -32600, "request too large")) };
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return { status: 400, body: JSON.stringify(error(null, -32700, "parse error")) };
+  }
+  if (Array.isArray(value)) {
+    const out = [];
+    for (const msg of value) {
+      const r = await handleOne(msg, forward);
+      if (r) out.push(r);
+    }
+    return out.length ? { status: 200, body: JSON.stringify(out) } : { status: 202, body: "" };
+  }
+  const r = await handleOne(value, forward);
+  return r ? { status: 200, body: JSON.stringify(r) } : { status: 202, body: "" };
+}

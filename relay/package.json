@@ -1,0 +1,22 @@
+{
+  "name": "meadow-sculpt-relay",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Remote MCP connector relay for Meadow Sculpt (RFC 0092): OAuth 2.1 + Streamable HTTP for Claude, outbound WebSocket for the app.",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "e2e": "node test/e2e.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -13,6 +13,7 @@ mod brush_looks;
 mod brush_shelves;
 mod claude_host;
 mod claude_panel;
+mod claude_remote;
 mod cloth_ui;
 mod color_filter_ui;
 mod custom_layout;
