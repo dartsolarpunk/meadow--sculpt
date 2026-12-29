@@ -31,6 +31,32 @@ What Meadow Sculpt adds:
 Projects you save go to **Documents/Meadow Sculpt** (or the app's own files folder if the system doesn't allow that).
 To open a mesh or project, copy it into that folder first; the Open window lists what's there.
 
+## Remesh and Booleans from Tessera
+
+Projection Remesh and Boolean Projection are Rust ports of the two topology tools of the
+Tessera Projection Blender add-on (`oxy_topo::tessera`), so they run on the tablet without Blender:
+
+- **Mesh → Projection Remesh (Tessera)…** (also next to OxyRemesh in the retopology panel) opens
+  the Tessera window. Projection Remesh turns the active piece into quads and projects every new
+  vertex back onto the original surface, so the shape doesn't drift: triangles are paired into
+  quads, then the vertices are relaxed toward creases, small features and tight curves (the Arc
+  Edge curvature scale) and put back on the surface. **Resolution** 1 keeps about the same
+  detail, below 1 reduces (the piece is decimated first), above 1 adds detail in whole
+  subdivision steps; **All quads** leaves no triangles. **Keep sharp edges** and **Keep open
+  borders** hold those vertices in place. **Symmetry** can find the mirror plane on its own (any
+  position or rotation) or use X, Y or Z, then make the untrusted side match the trusted one.
+  Vertex color, mask and face groups follow; UVs are not carried over yet. One undo step.
+- **Boolean Projection** (same window, or **Boolean Projection…** next to the Boolean buttons in
+  the Pieces panel) adds, subtracts or keeps the overlap of the active piece and another one
+  through a volume, then projects every vertex back onto the exact surfaces of both pieces, with
+  the vertices along the seam pulled onto the line where the surfaces cross, so the seam is
+  crisp instead of rounded. **Retessellate** runs Projection Remesh on the result. The other
+  piece is used up unless **Keep the other piece** is ticked. One undo step.
+- Measured on a 200,000-triangle sculpt (4 shared desktop cores; a tablet will be slower):
+  Projection Remesh about 1.2 s at resolution 1, 0.7 s at 0.25, 2.3 s at 2; a Boolean
+  Projection union of two 100,000-triangle pieces about 1.5 s, 4 s with retessellation.
+  `cargo run --release -p oxy-topo --example tessera_timing` repeats it.
+
 ## Physics from Tessera
 
 The `meadow-sim` crate is a pure-Rust port of the hair and cloth solvers from the Tessera

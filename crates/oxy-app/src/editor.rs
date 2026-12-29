@@ -1595,6 +1595,8 @@ pub struct Editor {
     /// Opt in to color transfer for both Project Detail commands this session.
     pub project_detail_color: bool,
     pub(crate) subdivide_project: Option<crate::subdivide_project_ui::Draft>,
+    /// The Tessera window (Projection Remesh, Boolean Projection) and its settings.
+    pub(crate) tessera: crate::tessera_ui::Panel,
     pub ui_scale: f32,
     /// The interface scale before it was last changed, until the
     /// Preferences window has been moved back to the same screen position.
@@ -2053,6 +2055,7 @@ impl Default for Editor {
             decimate_percent: 25.0,
             project_detail_color: false,
             subdivide_project: None,
+            tessera: Default::default(),
             ui_scale: 1.0,
             ui_scale_from: None,
             save_error: None,

@@ -6,6 +6,8 @@
 > Effort is part-time weeks for one experienced contributor and is an
 > estimate, not a promise.
 >
+> Meadow Sculpt: Tessera [Projection Remesh and Boolean Projection](../README.md#remesh-and-booleans-from-tessera) ported to Rust (`oxy_topo::tessera`, Tessera window, one undo step each). Last updated 2026-12-29.
+>
 > Meadow Sculpt: Drape garment bakes onto the timeline (one set of physics settings, Rebake prompt), the play bar plays its range with nothing baked, splash hummingbird wing beats; physics bakes saved in projects (`PBAK`), [physics & animation in glTF for Blender's Tessera add-on](formats/meadow-tessera-gltf.md) (export and import), and `.blend` mesh import. Last updated 2026-12-28.
 >
 > [Curved text, surface placement and edge finishes](rfcs/0074-text-and-svg-geometry.md#placement-and-edge-finishes) on Stable. Last updated 2026-12-24.
@@ -82,6 +84,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ planned · 🔬 research
 
 ## Completed
 
+- ✅ **Projection Remesh and Boolean Projection (Tessera)** in Meadow Sculpt: ported from the Tessera Projection add-on by its author (`crates/oxy-topo/src/tessera`, Tessera window). Quad pairing, density-weighted relaxation projected onto the source, resolution by decimation or whole subdivision steps, mirror-plane detection and symmetrize (positions); Booleans through the voxel CSG with every vertex projected onto the exact inputs and the seam onto their intersection curve, optionally retessellated. Not yet: UV transfer, an exact half-mesh mirror, edge-flow alignment. Last updated 2026-12-29.
 - ✅ **[Render materials](rfcs/0066-path-traced-presentation.md#render-materials)** on Stable. Per-piece surfaces, optional viewport glass and embedded base color and metallic-roughness maps. Last updated 2026-12-24.
 - ✅ **[Presentation rendering](rfcs/0066-path-traced-presentation.md#render-a-saved-shot)** on Stable. Progressive CPU and GPU previews, saved lens and lighting controls, background full-resolution CPU rendering, cancellation and PNG/HDR export. Last updated 2026-12-24.
 - ✅ **Saved cameras.** Orbit, pan and zoom a named shot with **Move camera**, undo each drag, reopen the shot and export a framed viewport PNG through **View > Saved cameras…**. Last updated 2026-12-24. [RFC 0066](rfcs/0066-path-traced-presentation.md)
