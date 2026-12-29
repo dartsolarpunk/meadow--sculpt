@@ -9,6 +9,7 @@ pub mod autosave;
 pub mod bake;
 pub mod cameras;
 pub mod format;
+pub mod groups;
 pub mod live_boolean;
 pub mod physics;
 pub mod vdm;
@@ -897,6 +898,8 @@ pub struct SceneData {
     pub physics: Option<physics::Physics<u32>>,
     /// Baked physics frames (the `PBAK` section); pieces by index.
     pub physics_bake: Option<bake::SavedBake>,
+    /// Groups in the Pieces list (the `GRPS` section); pieces by index.
+    pub groups: groups::SavedGroups,
 }
 
 /// An unfinished OxyMorph mix, indexed by the saved pieces and their
@@ -974,6 +977,8 @@ pub struct Scene {
     /// Scene physics for animation (environment, frame range, piece roles).
     pub physics: Option<physics::Physics<u64>>,
     solo_visibility: Option<std::collections::HashMap<u64, bool>>,
+    /// Groups in the Pieces list and which pieces are in them.
+    pub groups: groups::Groups,
 }
 
 impl Scene {
@@ -987,6 +992,7 @@ impl Scene {
             physics: None,
             solo_visibility: None,
             matcap_color: Default::default(),
+            groups: Default::default(),
         }
     }
 
@@ -1002,6 +1008,7 @@ impl Scene {
             physics: None,
             solo_visibility: None,
             matcap_color: Default::default(),
+            groups: Default::default(),
         }
     }
 
@@ -1157,6 +1164,34 @@ impl Scene {
         }
     }
 
+    /// The piece at the top of `id`'s parent chain (itself when it has no parent).
+    pub fn root_piece(&self, id: u64) -> u64 {
+        self.ancestors_of(id).last().copied().unwrap_or(id)
+    }
+
+    /// The group piece `id` is in: its own, or for a piece parented under
+    /// another, the group of the piece at the top of the chain.
+    pub fn group_of(&self, id: u64) -> Option<u64> {
+        self.groups.member_of(self.root_piece(id))
+    }
+
+    /// Group names from the outermost down, for piece `id` (empty: no group).
+    pub fn group_path(&self, id: u64) -> Vec<String> {
+        self.group_of(id).map(|g| self.groups.path(g)).unwrap_or_default()
+    }
+
+    /// Every piece in group `group` or a group inside it, in list order.
+    pub fn pieces_in_group(&self, group: u64) -> Vec<u64> {
+        let mut inside = self.groups.descendants(group);
+        inside.push(group);
+        self.pieces.iter().filter(|p| self.group_of(p.id).is_some_and(|g| inside.contains(&g))).map(|p| p.id).collect()
+    }
+
+    /// Whether piece `id` is in a locked group (it can't be changed).
+    pub fn piece_locked(&self, id: u64) -> bool {
+        self.group_of(id).is_some_and(|g| self.groups.locked(g))
+    }
+
     pub fn to_data(&self) -> SceneData {
         let mut pieces: Vec<PieceData> = self.pieces.iter().map(Piece::to_data).collect();
         for (data, p) in pieces.iter_mut().zip(&self.pieces) {
@@ -1197,6 +1232,7 @@ impl Scene {
                 .as_ref()
                 .map(|physics| physics.map_pieces(|id| u32::try_from(self.index_of(id)?).ok())),
             physics_bake: None,
+            groups: self.groups.to_saved(|id| u32::try_from(self.index_of(id)?).ok()),
         }
     }
 
@@ -1209,6 +1245,7 @@ impl Scene {
                 matcap_color: data.matcap_color,
                 live_boolean: data.live_boolean.map(|setup| setup.map_pieces(|_| None)),
                 physics: data.physics.map(|physics| physics.map_pieces(|_| None)),
+                groups: groups::Groups::from_saved(&data.groups, |_| None),
                 ..Self::empty()
             });
         }
@@ -1223,6 +1260,7 @@ impl Scene {
         let live_boolean =
             data.live_boolean.map(|setup| setup.map_pieces(|index| pieces.get(index as usize).map(|p| p.id)));
         let physics = data.physics.map(|physics| physics.map_pieces(|index| pieces.get(index as usize).map(|p| p.id)));
+        let groups = groups::Groups::from_saved(&data.groups, |index| pieces.get(index as usize).map(|p| p.id));
         // A mesh saved with the spheres it was made from (4.0.0-beta.23.3)
         // gets them back as an OxySpheres piece, at the end so the saved
         // places of the other pieces still hold.
@@ -1291,6 +1329,7 @@ impl Scene {
             physics: None,
             solo_visibility: None,
             matcap_color: Default::default(),
+            groups: Default::default(),
         };
         let mut safe_parents = Vec::new();
         for p in &temp_scene.pieces {
@@ -1317,6 +1356,7 @@ impl Scene {
             physics,
             solo_visibility: None,
             matcap_color: data.matcap_color,
+            groups,
         })
     }
 }

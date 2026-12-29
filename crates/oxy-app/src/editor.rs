@@ -1166,6 +1166,8 @@ struct LoadedImport {
     parts: Vec<ImportedPart>,
     /// Physics and baked animation from a glTF file's `MEADOW_tessera_physics` extension.
     physics: Option<oxy_io::tessera::TesseraScene>,
+    /// The groups the file's pieces were in (glTF group nodes, OBJ `g` lines).
+    groups: Vec<(String, Vec<String>)>,
 }
 
 struct ImportedPart {
@@ -1804,6 +1806,13 @@ pub struct Editor {
     /// Snap gizmo drags to steps (also while Shift is held).
     pub gizmo_snap: bool,
     pub gizmo_snap_steps: pose::Snap,
+    /// Which of move, rotate and scale snap while Snap is on (Shift snaps all three).
+    pub gizmo_snap_kinds: [bool; 3],
+    /// Decimal places shown in the gizmo's typed-value fields.
+    pub gizmo_decimals: u8,
+    /// Size of the gizmo's handles and how far from them a press still
+    /// grabs them (1 = mouse size; larger for fingers on a tablet).
+    pub gizmo_handle_scale: f32,
     /// Maximum visible height of the scrollable Pieces outliner box in the inspector.
     pub pieces_box_height: f32,
     /// Command palette / brush picker, while open.
@@ -2174,6 +2183,9 @@ impl Default for Editor {
             request_load_matcap: false,
             gizmo_snap: false,
             gizmo_snap_steps: pose::Snap::DEFAULT,
+            gizmo_snap_kinds: [true; 3],
+            gizmo_decimals: 3,
+            gizmo_handle_scale: crate::gizmo_ops::SnapSettings::default().handle_scale,
             pieces_box_height: 240.0,
             palette: None,
             guide: Default::default(),
@@ -2666,6 +2678,7 @@ impl Editor {
             brush_looks: if self.remember_brushes { self.brush_looks_to_save() } else { Vec::new() },
             undo_per_piece: self.undo_per_piece,
             gizmo_done_reverts: self.gizmo_done_reverts,
+            gizmo_snap: self.snap_settings(),
             gizmo_pivot_follows: self.gizmo_pivot_follows,
             orbit_around: self.orbit_around,
             units: self.units,
@@ -3023,6 +3036,7 @@ impl Editor {
         self.remember_brushes = s.remember_brushes;
         self.undo_per_piece = s.undo_per_piece;
         self.gizmo_done_reverts = s.gizmo_done_reverts;
+        self.set_snap_settings(s.gizmo_snap);
         self.gizmo_pivot_follows = s.gizmo_pivot_follows;
         self.orbit_around = s.orbit_around;
         self.units = s.units;
@@ -3600,6 +3614,13 @@ impl Editor {
         // A linked copy takes its shape from its original (#327).
         if let Some(original) = self.active_link_source() {
             self.status = format!("This is a linked copy of {original}: sculpt {original}, or Unlink this copy first");
+            self.drag = Drag::Orbit;
+            return;
+        }
+        // A piece in a locked group can't be changed (groups, Pieces list).
+        if let Some(id) = self.scene.try_active().map(|p| p.id)
+            && self.refuse_locked(id)
+        {
             self.drag = Drag::Orbit;
             return;
         }
@@ -5012,7 +5033,7 @@ impl Editor {
 
     /// Apply pointer position to the active gizmo drag.
     pub fn gizmo_to(&mut self, pos: Vec2) -> bool {
-        let snap = (self.gizmo_snap || self.modifiers.shift).then_some(self.gizmo_snap_steps);
+        let snap = self.gizmo_drag_snap();
         let (mode, right, up, forward) = match &self.drag {
             Drag::Gizmo(g) => (
                 g.mode,
@@ -7434,7 +7455,10 @@ impl Editor {
         let mut steps = Vec::new();
         let mut findings = Vec::new();
         let mut physics_imports = Vec::new();
-        for LoadedImport { path, parts, physics } in loaded {
+        let groups_before = self.scene.groups.clone();
+        let mut grouped = 0;
+        for LoadedImport { path, parts, physics, groups } in loaded {
+            let mut added = Vec::new();
             if let Some(p) = physics {
                 physics_imports.push((self.scene.pieces.len(), parts.len(), p));
             }
@@ -7453,9 +7477,15 @@ impl Editor {
                 if inspection.has_findings() {
                     findings.push((index, piece.id, inspection));
                 }
+                added.push(piece.id);
                 self.scene.pieces.push(piece);
                 steps.push(Step::Inserted { index });
             }
+            // The file's groups come back as groups in the Pieces list.
+            grouped += self.apply_imported_groups(&added, &groups);
+        }
+        if grouped > 0 {
+            steps.push(Step::Groups { previous: groups_before });
         }
         if steps.is_empty() {
             self.status = format!("Could not import any file: {}", format_import_failures(&failed));
@@ -7557,6 +7587,7 @@ impl Editor {
     /// Undo brings back the original, symmetry centre included.
     fn scale_pieces(&mut self, first: usize, factor: f32) {
         let mut steps = Vec::new();
+        let mut groups = None;
         for index in first..self.scene.pieces.len() {
             let original = &self.scene.pieces[index];
             let mut mesh = original.mesh.clone();
@@ -7566,9 +7597,18 @@ impl Editor {
             let symmetry_center = original.symmetry_center.map(|c| c * factor);
             let symmetry = original.symmetry;
             let scaled = Piece { symmetry_center, symmetry, ..Piece::new(original.name.clone(), mesh) };
+            let new_id = scaled.id;
             let original = std::mem::replace(&mut self.scene.pieces[index], scaled);
+            // The scaled copy stays in the original's group.
+            if let Some(g) = self.scene.groups.member_of(original.id) {
+                groups.get_or_insert_with(|| self.scene.groups.clone());
+                self.scene.groups.members.insert(new_id, g);
+            }
             steps.push(Step::Removed { index, piece: Box::new(original) });
             steps.push(Step::Inserted { index });
+        }
+        if let Some(previous) = groups {
+            steps.push(Step::Groups { previous });
         }
         self.history.record_compound("Fit import to scene", steps);
     }
@@ -7932,6 +7972,9 @@ impl Editor {
                 }
                 None => oxy_io::ExportPiece::new(&p.name, &p.mesh),
             })
+            // Groups in the Pieces list go along (glTF nodes, OBJ `g` lines).
+            .zip(&visible)
+            .map(|(e, p)| oxy_io::ExportPiece { group_path: self.export_group_path(p.id), ..e })
             .collect();
         if gltf
             && (self.export_physics || self.export_format == ExportFormat::BlenderGlb)
@@ -10649,6 +10692,7 @@ impl Editor {
         let parts: Vec<MeshData> = order.map(|i| self.scene.pieces[i].mesh.to_data()).collect();
         let levels = joined.iter().any(|&i| self.scene.pieces[i].multires.is_some());
         let first = &self.scene.pieces[active];
+        let first_id = first.id;
         let piece = Piece {
             parent: first.parent,
             symmetry_center: first.symmetry_center,
@@ -10667,6 +10711,14 @@ impl Editor {
         }
         if let Some(i) = self.scene.index_of(id) {
             self.scene.set_active(i);
+        }
+        // The joined piece stays in the active piece's group.
+        if let Some(group) = steps.iter().find_map(|s| match s {
+            Step::Removed { piece, .. } if piece.id == first_id => self.scene.groups.member_of(first_id),
+            _ => None,
+        }) {
+            steps.push(Step::Groups { previous: self.scene.groups.clone() });
+            self.scene.groups.members.insert(id, group);
         }
         self.history.record_compound(format!("{label} {} pieces", joined.len()), steps);
         self.status = format!(
@@ -11359,7 +11411,7 @@ impl Editor {
     pub(crate) fn gizmo_layout_at(&self, mode: GizmoMode, pivot: Vec3, rot: Mat3) -> Option<pose::Layout> {
         let size = self.canvas_size();
         let center = self.camera.project(pivot, size)?;
-        let length = pose::HANDLE_PT * self.pixels_per_point * self.camera.world_per_pixel(pivot, size.y);
+        let length = self.gizmo_handle_px() * self.camera.world_per_pixel(pivot, size.y);
         let axis_dirs = [rot * Vec3::X, rot * Vec3::Y, rot * Vec3::Z];
         let ends = axis_dirs.map(|a| self.camera.project(pivot + a * length, size));
         let axes = ends.map(|e| e.filter(|e| e.distance(center) > 12.0 * self.pixels_per_point));
@@ -11413,7 +11465,7 @@ impl Editor {
             let (p0, t0) = ring(0);
             let (p1, t1) = ring(1);
             let (p2, t2) = ring(2);
-            let length_px = pose::HANDLE_PT * self.pixels_per_point;
+            let length_px = self.gizmo_handle_px();
             pose::Rings { points: [p0, p1, p2], tangents: [t0, t1, t2], view_radius: length_px * 1.25 }
         });
         let (axes, planes) = if mode == GizmoMode::Rotate { ([None; 3], [None; 3]) } else { (axes, planes) };
@@ -11425,7 +11477,7 @@ impl Editor {
             }
             self.camera.project(pivot + axis_dirs[a] * length * pose::CUBE_AT, size)
         });
-        let scale_ring = combined.then_some(pose::SCALE_RING_PT * self.pixels_per_point);
+        let scale_ring = combined.then_some(pose::SCALE_RING_PT * self.pixels_per_point * self.gizmo_handle_scale);
         Some(pose::Layout { pivot, center, axes, planes, axis_dirs, length, rings, cubes, scale_ring })
     }
 
@@ -11518,9 +11570,12 @@ impl Editor {
     fn start_gizmo_drag(&mut self, p: Vec2) -> bool {
         let Some(layout) = self.gizmo_layout() else { return false };
         let local = self.canvas_local(p);
-        let Some(handle) = layout.pick(local, pose::PICK_PT * self.pixels_per_point) else { return false };
+        let Some(handle) = layout.pick(local, self.gizmo_pick_px()) else { return false };
         if self.job_blocks_active() {
             self.status = "Wait for the background job to finish before transforming this piece".into();
+            return true;
+        }
+        if self.refuse_locked(self.scene.active().id) {
             return true;
         }
 
@@ -12561,7 +12616,8 @@ fn read_imports(paths: &[PathBuf]) -> ImportRead {
                         ImportedPart { name, mesh, inspection }
                     })
                     .collect();
-                loaded.push(LoadedImport { path: path.clone(), parts, physics });
+                let groups = oxy_io::read_group_paths(path).unwrap_or_default();
+                loaded.push(LoadedImport { path: path.clone(), parts, physics, groups });
             }
             Ok(_) => failed.push((path.clone(), "contains no pieces".into())),
             Err(e) => failed.push((path.clone(), e.to_string())),

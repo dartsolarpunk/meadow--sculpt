@@ -23,6 +23,7 @@ mod extrusion_profile;
 mod fbx_import;
 mod gltf;
 mod gltf_import;
+mod groups;
 mod meshopt;
 mod ply;
 mod scene;
@@ -34,6 +35,7 @@ mod threemf;
 pub use blend::{BlendHeader, BlendSummary, import_blend, inspect_blend};
 pub use gltf::GltfCompression;
 pub use gltf_import::import_gltf_with_physics;
+pub use groups::{group_paths_gltf, group_paths_obj, read_group_paths};
 pub use ply::{read_ply, write_ply};
 pub use scene::{
     ExportOptions, ExportPiece, ExportShape, ExportStats, export_animated_mix, export_obj_bytes, export_pieces,

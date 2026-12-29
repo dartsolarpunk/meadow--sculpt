@@ -552,6 +552,9 @@ pub struct Settings {
     /// Closing the transform gizmo (Done, another tool) puts back changes
     /// not applied with Apply. Off: closing keeps everything.
     pub gizmo_done_reverts: bool,
+    /// Transform gizmo snapping (on, per move/rotate/scale, steps), decimal
+    /// places in its fields and the size of its handles.
+    pub gizmo_snap: crate::gizmo_ops::SnapSettings,
     /// The gizmo pivot moves to the unmasked part after each change.
     pub gizmo_pivot_follows: bool,
     /// What orbiting turns around.
@@ -1383,6 +1386,7 @@ impl Default for Settings {
             progressive_viewport: false,
             undo_per_piece: false,
             gizmo_done_reverts: false,
+            gizmo_snap: crate::gizmo_ops::SnapSettings::default(),
             gizmo_pivot_follows: true,
             orbit_around: OrbitAround::Cursor,
             units: Units::Metric,
@@ -1589,6 +1593,7 @@ impl Settings {
             + &self.brush_looks.iter().map(|l| format!("brush_look = {}\n", l.to_code())).collect::<String>()
             + &format!("undo_per_piece = {}\n", self.undo_per_piece)
             + &format!("gizmo_done_reverts = {}\n", self.gizmo_done_reverts)
+            + &format!("gizmo_snap = {}\n", self.gizmo_snap.to_code())
             + &format!("gizmo_pivot_follows = {}\n", self.gizmo_pivot_follows)
             + &format!("orbit_around = {}\n", self.orbit_around.key())
             + &format!("units = {}\nscene_unit_mm = {}\n", self.units.key(), self.scene_unit_mm)
@@ -2029,6 +2034,7 @@ impl Settings {
                 }
                 "undo_per_piece" => s.undo_per_piece = v.parse().unwrap_or(s.undo_per_piece),
                 "gizmo_done_reverts" => s.gizmo_done_reverts = v.parse().unwrap_or(s.gizmo_done_reverts),
+                "gizmo_snap" => s.gizmo_snap = crate::gizmo_ops::SnapSettings::from_code(v).unwrap_or(s.gizmo_snap),
                 "gizmo_pivot_follows" => s.gizmo_pivot_follows = v.parse().unwrap_or(s.gizmo_pivot_follows),
                 "orbit_around" => s.orbit_around = OrbitAround::from_key(v).unwrap_or(s.orbit_around),
                 "units" => s.units = Units::from_key(v).unwrap_or(s.units),
@@ -2486,6 +2492,13 @@ mod tests {
             brush_looks: vec![oxy_sculpt::BrushPreset::new("Clay", BrushKind::Clay)],
             undo_per_piece: false,
             gizmo_done_reverts: true,
+            gizmo_snap: crate::gizmo_ops::SnapSettings {
+                on: true,
+                kinds: [true, false, true],
+                steps: crate::pose::Snap { step: 0.25, angle: 15f32.to_radians(), scale: 0.1 },
+                decimals: 2,
+                handle_scale: 1.5,
+            },
             gizmo_pivot_follows: false,
             orbit_around: OrbitAround::LastStroke,
             units: Units::Imperial,

@@ -88,6 +88,11 @@ mod viewport_image;
 mod wasm_plugins;
 mod widgets;
 mod workspace_profiles;
+// Transform gimbal, snapping, groups and Boolean tools (job gimbal).
+mod boolean_ops;
+mod gimbal_ui;
+mod groups_ops;
+mod groups_ui;
 
 use std::path::PathBuf;
 

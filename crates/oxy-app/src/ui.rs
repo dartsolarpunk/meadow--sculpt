@@ -5808,7 +5808,7 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
                         if poly {
                             ui.label(RichText::new("On what's picked · Shift+drag extrudes").weak().small());
                             ui.separator();
-                            tips::hover(ui.toggle_value(&mut ed.gizmo_snap, "Snap"), plain::GIZMO_SNAP);
+                            crate::gimbal_ui::snap_controls(ui, ed);
                             poly_gizmo_axes_menu(ui, ed);
                             if ed.poly_gizmo_customized() && ui.button("Reset pivot").clicked() {
                                 ed.poly_reset_gizmo();
@@ -5827,7 +5827,7 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
                                 plain::GIZMO_PIECES,
                             );
                             ui.separator();
-                            tips::hover(ui.toggle_value(&mut ed.gizmo_snap, "Snap"), plain::GIZMO_SNAP);
+                            crate::gimbal_ui::snap_controls(ui, ed);
                             if tips::hover(ui.button("One piece"), plain::GIZMO_ONE_PIECE).clicked() {
                                 ed.piece_pick.clear();
                             }
@@ -5845,7 +5845,7 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
                             );
                         }
                         ui.separator();
-                        tips::hover(ui.toggle_value(&mut ed.gizmo_snap, "Snap"), plain::GIZMO_SNAP);
+                        crate::gimbal_ui::snap_controls(ui, ed);
                         gizmo_pivot_menu(ui, ed);
                         gizmo_ops_menu(ui, ed);
                         if (ed.custom_gizmo_pivot.is_some() || ed.custom_gizmo_rotation.is_some())
@@ -5864,6 +5864,9 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
                     if ed.poly_edit.is_none() && ed.gizmo_pieces().len() < 2 {
                         gizmo_numeric_row(ui, ed, mode);
                         gizmo_absolute_row(ui, ed);
+                    } else if ed.poly_edit.is_none() {
+                        // Several pieces or a picked group: typed values for all of them.
+                        crate::gimbal_ui::multi_numeric_row(ui, ed);
                     }
                 });
         });
@@ -5881,10 +5884,10 @@ fn paint_transform_gizmo(
     let ppp = ed.pixels_per_point;
     let origin = Vec2::new(ed.canvas[0], ed.canvas[1]);
     let to_pt = |v: Vec2| egui::pos2((v.x + origin.x) / ppp, (v.y + origin.y) / ppp);
-    let hover = ed
-        .pointer
-        .and_then(|p| layout.pick(p - origin, crate::pose::PICK_PT * ppp))
-        .filter(|_| matches!(ed.drag, Drag::None));
+    let hover =
+        ed.pointer.and_then(|p| layout.pick(p - origin, ed.gizmo_pick_px())).filter(|_| matches!(ed.drag, Drag::None));
+    // Bigger handles for fingers (Snap > Steps > Handle size).
+    let k = ed.gizmo_handle_scale.clamp(0.75, 3.0);
     let painter = ctx
         .layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("transform_gizmo")))
         .with_clip_rect(canvas);
@@ -5927,16 +5930,16 @@ fn paint_transform_gizmo(
                 let d = (e - c).normalized();
                 let n = egui::vec2(-d.y, d.x);
                 painter.add(egui::Shape::convex_polygon(
-                    vec![e + d * 10.0, e + n * 6.0, e - n * 6.0],
+                    vec![e + d * 10.0 * k, e + n * 6.0 * k, e - n * 6.0 * k],
                     col,
                     EStroke::NONE,
                 ));
             }
             GizmoMode::Rotate => {
-                painter.circle_stroke(e, 8.0, EStroke::new(w, col));
+                painter.circle_stroke(e, 8.0 * k, EStroke::new(w, col));
             }
             GizmoMode::Scale => {
-                painter.rect_filled(egui::Rect::from_center_size(e, egui::vec2(11.0, 11.0)), 1.0, col);
+                painter.rect_filled(egui::Rect::from_center_size(e, egui::vec2(11.0, 11.0) * k), 1.0, col);
             }
         }
     }
@@ -5945,7 +5948,7 @@ fn paint_transform_gizmo(
         let Some(at) = at else { continue };
         let hot = hover == Some(Handle::ScaleAxis(i));
         let col = if hot { Color32::WHITE } else { AXIS_COLORS[i] };
-        let rect = egui::Rect::from_center_size(to_pt(*at), egui::vec2(10.0, 10.0));
+        let rect = egui::Rect::from_center_size(to_pt(*at), egui::vec2(10.0, 10.0) * k);
         painter.rect_filled(rect, 1.0, col);
         painter.rect_stroke(rect, 1.0, EStroke::new(1.0, Color32::from_black_alpha(150)), egui::StrokeKind::Outside);
     }
@@ -5955,7 +5958,7 @@ fn paint_transform_gizmo(
         let hot = hover == Some(Handle::Plane(i));
         let [r, g, b, _] = AXIS_COLORS[i].to_array();
         let fill = if hot { Color32::WHITE } else { Color32::from_rgba_unmultiplied(r, g, b, 150) };
-        let rect = egui::Rect::from_center_size(to_pt(*at), egui::vec2(12.0, 12.0));
+        let rect = egui::Rect::from_center_size(to_pt(*at), egui::vec2(12.0, 12.0) * k);
         painter.rect_filled(rect, widgets::rounding(1.5), fill);
         painter.rect_stroke(rect, 1.5, EStroke::new(1.0, AXIS_COLORS[i]), egui::StrokeKind::Inside);
     }
@@ -5971,10 +5974,10 @@ fn paint_transform_gizmo(
         let hot = hover == Some(Handle::Center);
         painter.circle_filled(
             c,
-            if hot { 8.0 } else { 6.5 },
+            (if hot { 8.0 } else { 6.5 }) * k,
             if hot { Color32::WHITE } else { Color32::from_gray(225) },
         );
-        painter.circle_stroke(c, 9.0, EStroke::new(1.5, Color32::from_black_alpha(140)));
+        painter.circle_stroke(c, 9.0 * k, EStroke::new(1.5, Color32::from_black_alpha(140)));
     }
     // Handles are drawn, not widgets. The same sentence shows while the pointer
     // rests on one (a finger held still on a touch screen, or a mouse hover).
@@ -6045,24 +6048,7 @@ fn gizmo_pivot_menu(ui: &mut Ui, ed: &mut Editor) {
         }
         ui.separator();
         ui.label(RichText::new("Snap steps (Snap on, or hold Shift while dragging)").strong());
-        egui::Grid::new("gizmo_snap_steps").num_columns(2).show(ui, |ui| {
-            let s = &mut ed.gizmo_snap_steps;
-            ui.label("Move");
-            ui.add(egui::DragValue::new(&mut s.step).speed(0.01).range(0.001..=100.0).suffix(" units"));
-            ui.end_row();
-            ui.label("Rotate");
-            let mut deg = s.angle.to_degrees();
-            if ui.add(egui::DragValue::new(&mut deg).speed(0.5).range(0.5..=180.0).suffix("°")).changed() {
-                s.angle = deg.to_radians();
-            }
-            ui.end_row();
-            ui.label("Scale");
-            let mut pct = s.scale * 100.0;
-            if ui.add(egui::DragValue::new(&mut pct).speed(0.5).range(1.0..=100.0).suffix(" %")).changed() {
-                s.scale = pct / 100.0;
-            }
-            ui.end_row();
-        });
+        crate::gimbal_ui::snap_steps_grid(ui, ed);
     });
 }
 
@@ -6111,12 +6097,13 @@ fn gizmo_numeric_row(ui: &mut Ui, ed: &mut Editor, mode: GizmoMode) {
         GizmoMode::Scale => &[GizmoMode::Scale],
     };
     let changes = ed.gizmo_has_changes();
+    let decimals = ed.gizmo_decimals as usize;
     for (k, &row) in rows.iter().enumerate() {
         ui.horizontal(|ui| {
             let n = &mut ed.gizmo_numeric;
             let mut field = |ui: &mut Ui, v: &mut f32, speed: f64, suffix: &str, label: &str, color: Color32| {
                 ui.label(RichText::new(label).color(color).strong());
-                let r = ui.add(egui::DragValue::new(v).speed(speed).max_decimals(3).suffix(suffix));
+                let r = ui.add(egui::DragValue::new(v).speed(speed).max_decimals(decimals).suffix(suffix));
                 any_editing |= r.has_focus() || r.dragged();
                 if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || r.drag_stopped() {
                     set = true;
@@ -7391,7 +7378,7 @@ fn capture_controls(ui: &mut Ui, ed: &mut Editor) {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct PieceDrag(usize);
+pub(crate) struct PieceDrag(pub(crate) usize);
 
 enum PieceDropAction {
     Parent { child_ids: Vec<u64>, parent_id: u64 },
@@ -7630,6 +7617,10 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     });
 
     let tree_rows = build_tree_rows(&ed.scene, &ed.folded_pieces, &ed.piece_filter);
+    // Groups (folders) and where the piece rows go among them.
+    let row_depths: Vec<(usize, usize)> = tree_rows.iter().map(|r| (r.index, r.depth)).collect();
+    let outliner = crate::groups_ui::arrange(&ed.scene, &row_depths, !ed.piece_filter.trim().is_empty());
+    let mut group_action = None;
     let nav_id = ui.scope_id().with(("piece row focus", ed.documents[ed.active_document].id));
     let focus = ui.data(|data| data.get_temp::<egui::Id>(nav_id));
     let keyboard_select = if let Some(id) = focus
@@ -7678,7 +7669,18 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
 
     outliner_frame.show(ui, |ui| {
         egui::ScrollArea::vertical().max_height(ed.pieces_box_height).auto_shrink([false, true]).show(ui, |ui| {
-            for row in &tree_rows {
+            for slot in &outliner {
+                let (row, extra) = match *slot {
+                    crate::groups_ui::Slot::Group { id, depth } => {
+                        if let Some(a) = crate::groups_ui::group_row(ui, ed, id, depth) {
+                            group_action = Some(a);
+                        }
+                        continue;
+                    }
+                    crate::groups_ui::Slot::Row { k, extra } => (&tree_rows[k], extra),
+                };
+                // Rows inside groups are indented one more level per group.
+                let depth = row.depth + extra;
                 let i = row.index;
                 let is_active = i == active;
                 let is_picked = picked[i];
@@ -7720,24 +7722,28 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     // Vector hierarchy guide lines for indented rows
-                                    if row.depth > 0 {
+                                    if depth > 0 {
                                         let indent_step = 16.0;
-                                        let indent_w = row.depth as f32 * indent_step;
+                                        let indent_w = depth as f32 * indent_step;
                                         let (indent_rect, _) =
                                             ui.allocate_exact_size(egui::vec2(indent_w, 20.0), egui::Sense::hover());
                                         let painter = ui.painter();
                                         let line_color = ui.visuals().text_color().linear_multiply(0.22);
                                         let line_stroke = EStroke::new(1.0, line_color);
 
-                                        for d in 0..row.depth {
+                                        for d in 0..depth {
                                             let x = (indent_rect.left() + d as f32 * indent_step + indent_step * 0.5)
                                                 .round();
                                             let top_y = indent_rect.top() - 1.0;
                                             let bot_y = indent_rect.bottom() + 1.0;
                                             let mid_y = indent_rect.center().y.round();
 
-                                            if d < row.depth - 1 {
-                                                if row.ancestor_continues.get(d).copied().unwrap_or(false) {
+                                            if d < depth - 1 {
+                                                if d.checked_sub(extra)
+                                                    .and_then(|d| row.ancestor_continues.get(d))
+                                                    .copied()
+                                                    .unwrap_or(false)
+                                                {
                                                     painter.line_segment(
                                                         [egui::pos2(x, top_y), egui::pos2(x, bot_y)],
                                                         line_stroke,
@@ -8070,6 +8076,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                             }
                         });
                     }
+                    crate::groups_ui::piece_group_menu(ui, &ed.scene, &context_ids, &mut group_action);
                     if has_children {
                         let fold_text = if is_folded { "Unfold children" } else { "Fold children" };
                         if ui.button(fold_text).clicked() {
@@ -8190,6 +8197,9 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     };
     p.rect_filled(grip_rect, widgets::rounding(1.5), grip_color);
 
+    if let Some(a) = group_action {
+        crate::groups_ui::apply(ed, a);
+    }
     if let Some(act) = drop_action {
         match act {
             PieceDropAction::Parent { child_ids, parent_id } => {
@@ -8321,6 +8331,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                 ed.request_import_svg = true;
             }
         });
+        crate::groups_ui::add_group_button(ui, ed);
         if tips::button_on(ui, ed.can_edit_tube(), "Edit tube…", Cmd::EditTube).clicked() {
             ed.edit_tube();
         }
@@ -8357,6 +8368,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
         }
     });
     boolean_row(ui, ed, busy);
+    crate::groups_ui::boolean_tools_row(ui, ed, busy);
 }
 
 /// Booleans in the Pieces panel: the piece to combine with, and what to

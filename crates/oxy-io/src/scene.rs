@@ -23,11 +23,15 @@ pub struct ExportPiece<'a> {
     /// them (OBJ, STL, PLY) get the shapes added at their weights instead,
     /// so every format shows the same surface.
     pub shapes: Vec<ExportShape>,
+    /// The groups the piece is in, outermost first (empty: not in a group).
+    /// glTF/GLB writes them as nested nodes, OBJ as `g` lines with the path
+    /// joined by `/`.
+    pub group_path: Vec<String>,
 }
 
 impl<'a> ExportPiece<'a> {
     pub fn new(name: &'a str, mesh: &'a Mesh) -> Self {
-        ExportPiece { name, mesh, shapes: Vec::new() }
+        ExportPiece { name, mesh, shapes: Vec::new(), group_path: Vec::new() }
     }
 }
 
@@ -62,6 +66,8 @@ pub(crate) struct Geometry {
     pub pins: Option<Vec<Vec3>>,
     /// The shapes are baked physics frames, played by a STEP animation.
     pub frame_targets: bool,
+    /// The groups the piece is in, outermost first.
+    pub group_path: Vec<String>,
 }
 
 pub(crate) fn visible_geometry(piece: &ExportPiece) -> Geometry {
@@ -93,6 +99,7 @@ pub(crate) fn visible_geometry_mapped(
         uvs: m.has_uvs().then(Vec::new),
         pins: None,
         frame_targets: false,
+        group_path: piece.group_path.clone(),
     };
     let mut tri_remap = vec![u32::MAX; m.triangles.len()];
     for (t, tri) in m.triangles.iter().enumerate() {
@@ -269,8 +276,15 @@ fn write_obj_objects(geoms: &[Geometry], w: &mut impl Write) -> io::Result<()> {
     writeln!(w, "# Exported by OxyBrush {}", env!("CARGO_PKG_VERSION"))?;
     let mut base = 1u32;
     let mut vt_base = 1u32;
+    let clean = |s: &str| s.replace(['\n', '\r'], " ");
     for g in geoms {
-        writeln!(w, "o {}", g.name.replace(['\n', '\r'], " "))?;
+        // The group path as a `g` line ("Body/Arms"), so importers that read
+        // groups (Blender, most DCC tools) keep the structure; `o` names the piece.
+        if !g.group_path.is_empty() {
+            let path: Vec<String> = g.group_path.iter().map(|n| clean(&n.replace('/', "-"))).collect();
+            writeln!(w, "g {}", path.join("/"))?;
+        }
+        writeln!(w, "o {}", clean(g.name.as_str()))?;
         match &g.colors {
             // The widely read "v x y z r g b" form (sRGB 0..=1).
             Some(c) => {

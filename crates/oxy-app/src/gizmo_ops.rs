@@ -72,6 +72,98 @@ fn clean(v: Vec3) -> Vec3 {
     v.map(|x| if x.abs() < 1e-4 { 0.0 } else { x })
 }
 
+/// Snapping for the transform gizmo, as kept in the settings: Snap on or
+/// off, which of move, rotate and scale snap, their steps, the decimal
+/// places the typed-value fields show and how big the handles are.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SnapSettings {
+    pub on: bool,
+    /// Move, rotate, scale.
+    pub kinds: [bool; 3],
+    pub steps: pose::Snap,
+    pub decimals: u8,
+    /// 1 is mouse size; tablets want 1.5 or more.
+    pub handle_scale: f32,
+}
+
+/// Handle sizes offered in the snap menu.
+pub const HANDLE_SCALES: [(f32, &str); 4] =
+    [(1.0, "Normal (mouse)"), (1.5, "Large (touch)"), (2.0, "Extra large"), (2.5, "Huge")];
+
+impl Default for SnapSettings {
+    fn default() -> Self {
+        SnapSettings {
+            on: false,
+            kinds: [true; 3],
+            steps: pose::Snap::DEFAULT,
+            decimals: 3,
+            // Fingers on the tablet build need bigger targets than a mouse.
+            handle_scale: if cfg!(target_os = "android") { 1.5 } else { 1.0 },
+        }
+    }
+}
+
+impl SnapSettings {
+    /// `on,move,rotate,scale,step,angle_degrees,scale_step,decimals,handle_scale`.
+    pub fn to_code(self) -> String {
+        let b = |x: bool| u8::from(x);
+        format!(
+            "{},{},{},{},{},{},{},{},{}",
+            b(self.on),
+            b(self.kinds[0]),
+            b(self.kinds[1]),
+            b(self.kinds[2]),
+            self.steps.step,
+            self.steps.angle.to_degrees(),
+            self.steps.scale,
+            self.decimals,
+            self.handle_scale
+        )
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let f: Vec<&str> = code.split(',').map(str::trim).collect();
+        if f.len() != 9 {
+            return None;
+        }
+        let flag = |s: &str| match s {
+            "1" | "true" => Some(true),
+            "0" | "false" => Some(false),
+            _ => None,
+        };
+        let num = |s: &str| s.parse::<f32>().ok().filter(|x| x.is_finite());
+        Some(SnapSettings {
+            on: flag(f[0])?,
+            kinds: [flag(f[1])?, flag(f[2])?, flag(f[3])?],
+            steps: pose::Snap {
+                step: num(f[4])?.clamp(1e-4, 1000.0),
+                angle: num(f[5])?.clamp(0.01, 180.0).to_radians(),
+                scale: num(f[6])?.clamp(1e-4, 100.0),
+            },
+            decimals: f[7].parse::<u8>().ok()?.min(6),
+            handle_scale: num(f[8])?.clamp(0.75, 3.0),
+        })
+    }
+
+    /// The steps a drag snaps to: every kind with Shift held, the chosen
+    /// kinds while Snap is on, none otherwise. A kind that doesn't snap has
+    /// a step of zero.
+    pub fn drag_snap(&self, shift: bool) -> Option<pose::Snap> {
+        if shift {
+            return Some(self.steps);
+        }
+        if !self.on || !self.kinds.iter().any(|&k| k) {
+            return None;
+        }
+        let pick = |on: bool, v: f32| if on { v } else { 0.0 };
+        Some(pose::Snap {
+            step: pick(self.kinds[0], self.steps.step),
+            angle: pick(self.kinds[1], self.steps.angle),
+            scale: pick(self.kinds[2], self.steps.scale),
+        })
+    }
+}
+
 /// Where the gizmo pivot goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PivotChoice {
@@ -119,6 +211,41 @@ pub fn basis_from_normal(normal: Vec3) -> Mat3 {
 }
 
 impl Editor {
+    /// The snap settings as kept in the settings file.
+    pub fn snap_settings(&self) -> SnapSettings {
+        SnapSettings {
+            on: self.gizmo_snap,
+            kinds: self.gizmo_snap_kinds,
+            steps: self.gizmo_snap_steps,
+            decimals: self.gizmo_decimals,
+            handle_scale: self.gizmo_handle_scale,
+        }
+    }
+
+    pub fn set_snap_settings(&mut self, s: SnapSettings) {
+        self.gizmo_snap = s.on;
+        self.gizmo_snap_kinds = s.kinds;
+        self.gizmo_snap_steps = s.steps;
+        self.gizmo_decimals = s.decimals;
+        self.gizmo_handle_scale = s.handle_scale;
+    }
+
+    /// The steps the drag in progress snaps to (Shift: all of them).
+    pub(crate) fn gizmo_drag_snap(&self) -> Option<pose::Snap> {
+        self.snap_settings().drag_snap(self.modifiers.shift || self.touch_modifiers.shift)
+    }
+
+    /// Length of a gizmo axis handle on screen, in physical pixels.
+    pub(crate) fn gizmo_handle_px(&self) -> f32 {
+        pose::HANDLE_PT * self.pixels_per_point * self.gizmo_handle_scale.clamp(0.75, 3.0)
+    }
+
+    /// How close a press must be to a gizmo handle to grab it, in physical
+    /// pixels: bigger handles are easier to hit with a finger.
+    pub(crate) fn gizmo_pick_px(&self) -> f32 {
+        pose::PICK_PT * self.pixels_per_point * self.gizmo_handle_scale.clamp(0.75, 3.0)
+    }
+
     /// The gizmo's axes as matrix columns.
     pub fn gizmo_basis(&self) -> Mat3 {
         self.custom_gizmo_rotation.unwrap_or(Mat3::IDENTITY)
@@ -244,6 +371,9 @@ impl Editor {
         }
         if self.job_blocks_active() {
             self.status = "Wait for the background job to finish before transforming this piece".into();
+            return false;
+        }
+        if self.refuse_locked(self.scene.active().id) {
             return false;
         }
         if !t.linear.is_finite() || !t.translate.is_finite() || t.linear.determinant().abs() < 1e-8 {
@@ -897,5 +1027,74 @@ mod tests {
         let dx = bounds(&e).min.x - b0.min.x;
         assert!(dx > 0.1, "{dx}");
         assert!(((dx / 0.25).round() * 0.25 - dx).abs() < 1e-4, "snapped to 0.25: {dx}");
+    }
+
+    #[test]
+    fn snap_settings_round_trip_and_snap_each_kind_on_its_own() {
+        let s = SnapSettings {
+            on: true,
+            kinds: [true, false, true],
+            steps: pose::Snap { step: 0.25, angle: 15f32.to_radians(), scale: 0.1 },
+            decimals: 2,
+            handle_scale: 1.5,
+        };
+        let back = SnapSettings::from_code(&s.to_code()).unwrap();
+        assert_eq!(back.kinds, s.kinds);
+        assert!((back.steps.angle - s.steps.angle).abs() < 1e-6 && back.steps.step == 0.25 && back.decimals == 2);
+        assert!(SnapSettings::from_code("1,2,3").is_none(), "damaged lines keep the old value");
+        // Rotate off: moves and scales snap, turns don't. Shift snaps all three.
+        let only = s.drag_snap(false).unwrap();
+        assert_eq!((only.step, only.angle, only.scale), (0.25, 0.0, 0.1));
+        assert_eq!(s.drag_snap(true), Some(s.steps));
+        assert_eq!(SnapSettings { on: false, ..s }.drag_snap(false), None);
+        // In a drag: a turn of 0.37 rad stays 0.37 with Rotate off.
+        let mut i = pose::DragInput {
+            mode: GizmoMode::Rotate,
+            handle: pose::Handle::Axis(2),
+            delta: Vec2::new(0.0, 37.0),
+            screen_axis: Some(Vec2::new(0.0, 100.0)),
+            screen_plane: None,
+            axis_dirs: pose::AXES,
+            length: 1.0,
+            right: Vec3::X,
+            up: Vec3::Y,
+            forward: -Vec3::Z,
+            world_per_px: 0.01,
+            snap: Some(only),
+        };
+        let v = pose::drag_transform(&i).linear * Vec3::X;
+        assert!((v.y.atan2(v.x).abs() - 0.37).abs() < 1e-3);
+        i.snap = s.drag_snap(true);
+        let v = pose::drag_transform(&i).linear * Vec3::X;
+        assert!((v.y.atan2(v.x).abs() - 15f32.to_radians() * 1.0).abs() < 1e-3, "Shift: 15° steps");
+    }
+
+    #[test]
+    fn snap_toggles_apply_to_drags_and_bigger_handles_are_easier_to_grab() {
+        let mut e = editor();
+        let b0 = bounds(&e);
+        e.gizmo_snap = true;
+        e.gizmo_snap_kinds = [true, false, false];
+        e.gizmo_snap_steps.step = 0.5;
+        let layout = e.gizmo_layout().unwrap();
+        let end = layout.axes[0].unwrap();
+        e.pointer = Some(end);
+        e.pointer_down(crate::editor::PointerButton::Primary);
+        e.pointer_moved(end + (end - layout.center) * 0.8);
+        e.pointer_up();
+        let dx = bounds(&e).min.x - b0.min.x;
+        assert!(dx > 0.2 && ((dx / 0.5).round() * 0.5 - dx).abs() < 1e-4, "snapped to 0.5: {dx}");
+        // Handles: 1.5× longer and grabbed from 1.5× farther away.
+        let normal = (e.gizmo_handle_px(), e.gizmo_pick_px());
+        e.gizmo_handle_scale = 1.5;
+        assert!((e.gizmo_handle_px() - normal.0 * 1.5).abs() < 1e-3);
+        assert!((e.gizmo_pick_px() - normal.1 * 1.5).abs() < 1e-3);
+        // Kept in the settings.
+        let saved = e.snap_settings();
+        let mut f = editor();
+        f.set_snap_settings(SnapSettings::from_code(&saved.to_code()).unwrap());
+        assert_eq!(f.gizmo_snap_kinds, [true, false, false]);
+        assert_eq!(f.gizmo_handle_scale, 1.5);
+        assert!(f.gizmo_snap);
     }
 }

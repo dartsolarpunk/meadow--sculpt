@@ -140,6 +140,11 @@
 //! - `PBAK` (optional, after `PHYS`): baked physics frames with a stamp of the scene they
 //!   were baked from; see [`crate::bake`] for the layout. A stamp that doesn't match the
 //!   file's own pieces and `PHYS` loads the bake as stale. Older readers skip it.
+//! - `GRPS` (optional): groups in the Pieces list (folders of pieces and
+//!   other groups) and which pieces are in them; see
+//!   [`crate::groups::SavedGroups::encode`] for the layout. Pieces by their
+//!   place among the file's pieces. Older readers skip it and open every
+//!   piece loose.
 //! - `LBOL` (optional): a Live Boolean setup and its ordered tool references.
 //! - `VDMB` (optional): the captured VDM plane and its target's topology/UV signature.
 //! - `OMPH` (optional): OxyMorph source indices, saved vertex correspondence,
@@ -618,6 +623,9 @@ pub fn encode(scene: &SceneData) -> Vec<u8> {
     }
     if let Some(bake) = &scene.physics_bake {
         sections.push((*b"PBAK", bake.encode(bake_stamp(scene))));
+    }
+    if !scene.groups.is_empty() {
+        sections.push((*b"GRPS", scene.groups.encode()));
     }
     if let Some(base) = &scene.vdm_base
         && scene.pieces.get(base.piece as usize).is_some_and(|piece| base.matches(&piece.mesh))
@@ -1418,6 +1426,7 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
     let mut live_boolean = None;
     let mut has_matcap_colors = false;
     let mut bake_stamp_read = None;
+    let mut groups = None;
     for _ in 0..count {
         let tag: [u8; 4] = r.take(4)?.try_into().expect("4 bytes");
         let target = rotation_target.take();
@@ -1441,7 +1450,9 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         let matcap_colors = &tag == b"MCOL";
         let physics = &tag == b"PHYS";
         let physics_bake = &tag == b"PBAK";
-        let optional = physics
+        let piece_groups = &tag == b"GRPS";
+        let optional = piece_groups
+            || physics
             || physics_bake
             || morph
             || render_material
@@ -1475,6 +1486,10 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         }
         if physics && (raw_len > crate::physics::MAX_BYTES as u64 || scene.physics.is_some()) {
             log::warn!("ignoring oversized or repeated scene physics");
+            continue;
+        }
+        if piece_groups && (raw_len > crate::groups::MAX_BYTES || groups.is_some()) {
+            log::warn!("ignoring oversized or repeated piece groups");
             continue;
         }
         if physics_bake && (raw_len > crate::bake::MAX_BYTES || scene.physics_bake.is_some()) {
@@ -2083,6 +2098,7 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
                 Err(e) => log::warn!("ignoring a damaged brush alpha: {e}"),
             },
             b"LBOL" => live_boolean = Some(raw),
+            b"GRPS" => groups = Some(raw),
             b"VDMB" => {
                 if let Some(base) = decode_vdm_base(&raw) {
                     scene.vdm_base = Some(base);
@@ -2129,6 +2145,12 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
                 None => log::warn!("ignoring unsupported or damaged presentation cameras"),
             },
             _ => log::warn!("skipping unknown section {:?}", String::from_utf8_lossy(&tag)),
+        }
+    }
+    if let Some(raw) = groups {
+        match crate::groups::SavedGroups::decode(&raw, scene.pieces.len()) {
+            Some(saved) => scene.groups = saved,
+            None => log::warn!("ignoring unsupported or damaged piece groups"),
         }
     }
     if let Some(raw) = live_boolean {
@@ -4402,6 +4424,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         }
     }
@@ -4470,6 +4493,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         let bytes = encode(&data);
@@ -4525,6 +4549,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PLYC").count(), 1);
@@ -4565,6 +4590,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PLYC").count(), 0);
@@ -4642,6 +4668,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"STRK").count(), 1);
@@ -4720,6 +4747,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"CRSE").count(), 1);
@@ -4774,6 +4802,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PINS").count(), 1);
@@ -4801,6 +4830,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"PINS").count(), 0);
@@ -4929,6 +4959,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBE").count(), 1);
@@ -4986,6 +5017,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBX").count(), 1);
@@ -5050,6 +5082,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBC").count(), 1);
@@ -5086,6 +5119,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert!(!bytes.windows(4).any(|w| w == b"TUBC"));
@@ -5137,6 +5171,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TUBP").count(), 1);
@@ -5208,6 +5243,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"TPRC").count(), 1);
@@ -5238,6 +5274,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert!(!bytes.windows(4).any(|w| w == b"TPRC"));
@@ -5375,6 +5412,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5419,6 +5457,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         let mut reopened = decode(&bytes).unwrap().pieces.remove(0).into_piece();
@@ -5464,6 +5503,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5513,6 +5553,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -5583,6 +5624,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         let points_at_theirs = |p: &Piece| {
@@ -5608,6 +5650,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         let bytes = encode(&saved);
@@ -5671,6 +5714,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         });
         assert_eq!(bytes.windows(4).filter(|w| w == b"MATL").count(), 1);
@@ -5833,6 +5877,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         let bytes = encode(&scene);
@@ -6084,5 +6129,44 @@ mod tests {
         skipped[at..at + 4].copy_from_slice(b"NOPE");
         let decoded = decode(&skipped).unwrap();
         assert!(decoded.pieces[0].strokes.as_ref().is_none_or(|st| st.parts.is_empty()));
+    }
+
+    #[test]
+    fn piece_groups_round_trip_and_older_readers_skip_them() {
+        use oxy_mesh::primitives;
+        let mut scene = crate::Scene::new(crate::Piece::new("Head", primitives::icosphere(1, 1.0)));
+        scene.pieces.push(crate::Piece::new("Arm L", primitives::cube(1, 0.5)));
+        scene.pieces.push(crate::Piece::new("Hand L", primitives::cube(1, 0.2)));
+        scene.pieces.push(crate::Piece::new("Loose", primitives::cube(1, 0.3)));
+        let (head, arm, hand) = (scene.pieces[0].id, scene.pieces[1].id, scene.pieces[2].id);
+        scene.set_parent(hand, Some(arm));
+        let body = scene.groups.add("Body", None);
+        let arms = scene.groups.add("Arms", Some(body));
+        scene.groups.members.insert(head, body);
+        scene.groups.members.insert(arm, arms);
+        scene.groups.get_mut(arms).unwrap().locked = true;
+        scene.groups.get_mut(body).unwrap().collapsed = true;
+        let bytes = encode(&scene.to_data());
+        assert_eq!(bytes.windows(4).filter(|w| w == b"GRPS").count(), 1);
+        let back = crate::Scene::from_data(decode(&bytes).unwrap()).unwrap();
+        let id = |name: &str| back.pieces.iter().find(|p| p.name == name).unwrap().id;
+        assert_eq!(back.group_path(id("Head")), vec!["Body"]);
+        assert_eq!(back.group_path(id("Arm L")), vec!["Body", "Arms"]);
+        assert_eq!(back.group_path(id("Hand L")), vec!["Body", "Arms"], "a child piece is in its parent's group");
+        assert!(back.group_path(id("Loose")).is_empty());
+        assert!(back.piece_locked(id("Hand L")) && !back.piece_locked(id("Head")));
+        let body_back = back.groups.list.iter().find(|g| g.name == "Body").unwrap();
+        assert!(body_back.collapsed);
+        assert_eq!(back.pieces_in_group(body_back.id).len(), 3);
+        // A project without groups writes no GRPS section.
+        let plain = crate::Scene::new(crate::Piece::new("x", primitives::cube(1, 1.0)));
+        assert!(!encode(&plain.to_data()).windows(4).any(|w| w == b"GRPS"));
+        // An older reader (unknown tag) opens every piece, just without groups.
+        let mut skipped = bytes.clone();
+        let at = skipped.windows(4).position(|w| w == b"GRPS").unwrap();
+        skipped[at..at + 4].copy_from_slice(b"NOPE");
+        let old = crate::Scene::from_data(decode(&skipped).unwrap()).unwrap();
+        assert_eq!(old.pieces.len(), 4);
+        assert!(old.groups.is_empty());
     }
 }
