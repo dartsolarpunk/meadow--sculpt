@@ -31,6 +31,7 @@ mod guide;
 mod instances;
 mod instances_ui;
 mod keymap;
+mod licenses;
 mod lighter;
 mod lights_ui;
 mod links;
@@ -175,7 +176,7 @@ pub fn desktop_main() {
             }
             "--help" | "-h" => {
                 println!(
-                    "Usage: oxybrush [PROJECT.oxb|MESH.obj|MESH.stl]... [--layout standard|compact|touch] [--backend x11|wayland] [--x11] [--set KEY=VALUE]... [--screenshot OUT.png] [--splash-at SECONDS] [--gizmo piece|group] [--demo] [--profile-navigation] [--open-keymap [mmb|right-drag|pen]] [--link MANIFEST]\n\nPROJECT.oxb opens the project (a .oxylink.json next to it marks a document from OxyCharacter, which File > Send back to OxyCharacter returns to); a mesh file is imported\n--backend selects windowing backend on Linux (x11 or wayland)\n--x11 shortcut for --backend x11 (recommended for drawing tablets / pens under Wayland)\n--splash-at shows the start splash with its scene held at that moment (for screenshots)\n--gizmo opens the transform gizmo once the files are open (group: on the first group in the Pieces list), for screenshots\n--set changes a setting for this start, e.g. --set shelf=bottom (keys as in settings.txt)\n--profile-navigation includes CPU frame times in Help > Copy performance report\n--open-keymap opens Settings > Keymap (add mmb for the middle-mouse preset)\n--link opens an *.oxylink.json link manifest in the running OxyBrush window, or starts one"
+                    "Usage: oxybrush [PROJECT.oxb|MESH.obj|MESH.stl]... [--layout standard|compact|touch] [--backend x11|wayland] [--x11] [--set KEY=VALUE]... [--screenshot OUT.png] [--splash-at SECONDS] [--gizmo piece|group] [--demo] [--profile-navigation] [--open-keymap [mmb|right-drag|pen]] [--open-licenses] [--link MANIFEST]\n\nPROJECT.oxb opens the project (a .oxylink.json next to it marks a document from OxyCharacter, which File > Send back to OxyCharacter returns to); a mesh file is imported\n--backend selects windowing backend on Linux (x11 or wayland)\n--x11 shortcut for --backend x11 (recommended for drawing tablets / pens under Wayland)\n--splash-at shows the start splash with its scene held at that moment (for screenshots)\n--gizmo opens the transform gizmo once the files are open (group: on the first group in the Pieces list), for screenshots\n--set changes a setting for this start, e.g. --set shelf=bottom (keys as in settings.txt)\n--profile-navigation includes CPU frame times in Help > Copy performance report\n--open-keymap opens Settings > Keymap (add mmb for the middle-mouse preset)\n--open-licenses opens Help > Licenses & credits\n--link opens an *.oxylink.json link manifest in the running OxyBrush window, or starts one"
                 );
                 return;
             }
@@ -213,6 +214,7 @@ pub fn desktop_main() {
             }
             "--set" => auto.overrides.extend(args.next()),
             "--open-theme" => auto.open_theme = true,
+            "--open-licenses" => auto.open_licenses = true,
             "--open-keymap" => {
                 auto.open_keymap = Some(match args.peek().map(String::as_str) {
                     Some("mmb") => {

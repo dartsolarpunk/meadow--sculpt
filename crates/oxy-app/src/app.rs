@@ -52,6 +52,8 @@ pub struct AutoRun {
     pub splash_at: Option<f32>,
     /// Open the Theme window on its Colors tab (`--open-theme`, for screenshots of the icon set).
     pub open_theme: bool,
+    /// Open Help > Licenses & credits (`--open-licenses`, for screenshots).
+    pub open_licenses: bool,
     /// Open the transform gizmo once the files are open (`--gizmo piece|group`;
     /// `group` first picks the first group in the Pieces list), for screenshots.
     pub open_gizmo: Option<bool>,
@@ -353,6 +355,10 @@ impl App {
                 if auto.open_theme {
                     e.show_welcome = false;
                     e.open_theme(crate::editor::ThemeTab::Colors);
+                }
+                if auto.open_licenses {
+                    e.show_welcome = false;
+                    e.licenses.open = true;
                 }
                 // The start splash, each start while it's wanted; it isn't reopened when Android
                 // brings the running app back, since the editor lives on across that.

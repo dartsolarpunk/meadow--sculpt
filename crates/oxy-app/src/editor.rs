@@ -1626,6 +1626,8 @@ pub struct Editor {
     pub inspector_width: f32,
     pub show_shortcuts: bool,
     pub show_about: bool,
+    /// Help > Licenses & credits.
+    pub licenses: crate::licenses::LicensesWindow,
     pub show_theme: bool,
     /// The Deform window (RFC 0016), its settings, the deformer being
     /// dragged and the last one applied (for Repeat).
@@ -2087,6 +2089,7 @@ impl Default for Editor {
             inspector_width: 0.0,
             show_shortcuts: false,
             show_about: false,
+            licenses: Default::default(),
             show_theme: false,
             show_deform: false,
             cloth: None,

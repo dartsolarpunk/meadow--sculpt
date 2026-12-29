@@ -1011,6 +1011,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::drape_ui::window(ui.ctx(), ed);
     crate::physics_ui::show(ui.ctx(), ed);
     crate::claude_panel::show(ui.ctx(), ed);
+    crate::licenses::window(ui.ctx(), ed);
     if crate::surface_noise_ui::surface_noise_window(ui.ctx(), ed) {
         action = Some(UiAction::LoadSurfaceNoiseAlpha);
     }
@@ -6649,6 +6650,9 @@ fn help_menu(ui: &mut Ui, ed: &mut Editor) {
     if tips::hover(ui.button("Changelog"), plain::CHANGELOG).clicked() {
         open(ui, format!("{REPO_URL}/blob/main/CHANGELOG.md"));
     }
+    if tips::hover(ui.button("Licenses & credits"), plain::LICENSES).clicked() {
+        ed.licenses.open = true;
+    }
     if tips::hover(ui.button("About Meadow Sculpt"), plain::ABOUT).clicked() {
         ed.show_about = true;
     }
@@ -9790,6 +9794,7 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
 
     let info = ed.system_info.clone();
     let mut copied = false;
+    let mut open_licenses = false;
     egui::Window::new("About Meadow Sculpt").open(&mut ed.show_about).resizable(false).show(&ctx, |ui| {
         ui.horizontal(|ui| {
             let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), egui::Sense::hover());
@@ -9797,9 +9802,13 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
             ui.heading(format!("Meadow Sculpt {}", env!("CARGO_PKG_VERSION")));
         });
         ui.label("Digital sculpting by DART Meadow (Radical Deepscale LLC), for desktop and Android.");
+        ui.label("© 2026 Radical Deepscale LLC (DART Meadow). All rights reserved.");
         ui.label("Built on OxyBrush by The OxyBrush Contributors, used under MIT OR Apache-2.0.");
         tips::hover(ui.hyperlink(crate::support::UPSTREAM_URL), plain::REPO);
-        ui.label("Meadow Sculpt is licensed under MIT OR Apache-2.0 too.");
+        ui.label("Meadow Sculpt's own code is proprietary (the Meadow Sculpt license); OxyBrush's code keeps its MIT OR Apache-2.0 license.");
+        if tips::hover(ui.button("Licenses & credits"), plain::LICENSES).clicked() {
+            open_licenses = true;
+        }
         ui.label(
             RichText::new("Interface font: Inter, by The Inter Project Authors, under the SIL Open Font License 1.1.")
                 .weak()
@@ -9845,6 +9854,9 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
     });
     if copied {
         ed.status = "System info copied to the clipboard".into();
+    }
+    if open_licenses {
+        ed.licenses.open = true;
     }
 
     if ed.updater.show_window {
