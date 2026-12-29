@@ -588,7 +588,7 @@ fn physics(ed: &mut Editor, op: PhysicsOp) -> Apply {
                 {
                     job.label.insert_str(0, &prefix);
                 }
-                Ok("Bake started in the background. Follow it with activity; physics get shows progress.".into())
+                Ok("Bake started in the background; activity and physics_get show its progress.".into())
             } else {
                 Err(ed.status.clone())
             }
@@ -633,8 +633,7 @@ fn stale_note(ed: &Editor) -> &'static str {
 /// Control tools that may run while a background operation is going (to
 /// watch it or stop it). Everything else that changes the scene waits.
 pub(crate) fn runs_during_jobs(name: &str, args: &Value) -> bool {
-    oxy_mcp::control::is_read_only(name)
-        || (name == "physics" && matches!(args["op"].as_str(), Some("get" | "stop_bake")))
+    oxy_mcp::control::is_read_only(name) || (name == "physics_playback" && args["op"].as_str() == Some("stop_bake"))
 }
 
 #[cfg(test)]
@@ -756,31 +755,39 @@ mod tests {
         assert!(!run(&mut ed, "piece_edit", json!({"op": "hide", "name": "Head"})).is_error);
         assert!(!ed.scene.pieces[0].visible);
         assert!(run(&mut ed, "piece_edit", json!({"op": "show", "name": "Nobody"})).is_error);
+        let count = ed.scene.pieces.len();
+        let r = run(&mut ed, "delete_piece", json!({"name": "Head"}));
+        assert!(!r.is_error, "{}", r.text);
+        assert_eq!(ed.scene.pieces.len(), count - 1);
+        assert!(ed.history.undo_labels().last().unwrap().starts_with("Claude: "));
+        ed.undo();
+        assert_eq!(ed.scene.pieces.len(), count);
     }
 
     #[test]
     fn physics_settings_and_roles_change_through_undo() {
         let mut ed = Editor::default();
-        let r = run(&mut ed, "physics", json!({"op": "set", "settings": {"wind_speed": 9.5, "floor": true}}));
+        let r = run(&mut ed, "physics_set", json!({"settings": {"wind_speed": 9.5, "floor": true}}));
         assert!(!r.is_error, "{}", r.text);
         assert_eq!(ed.physics().wind_speed, 9.5);
         assert!(ed.physics().floor);
         assert!(ed.history.undo_labels().last().unwrap().starts_with("Claude: "));
-        assert!(run(&mut ed, "physics", json!({"op": "set", "settings": {"warp": 1}})).is_error);
-        let r = run(
-            &mut ed,
-            "physics",
-            json!({"op": "set_role", "role": "cloth", "options": {"preset": 0, "friction": 0.3}}),
-        );
+        assert!(run(&mut ed, "physics_set", json!({"settings": {"warp": 1}})).is_error);
+        let r = run(&mut ed, "physics_set", json!({"role": "cloth", "options": {"preset": 0, "friction": 0.3}}));
         assert!(!r.is_error, "{}", r.text);
         let id = ed.scene.active().id;
         assert!(matches!(ed.physics().role_of(id), Role::Cloth(c) if c.preset == 0 && c.friction == Some(0.3)));
-        let got: Value = serde_json::from_str(&run(&mut ed, "physics", json!({"op": "get"})).text).unwrap();
+        let got: Value = serde_json::from_str(&run(&mut ed, "physics_get", json!({})).text).unwrap();
         assert_eq!(got["settings"]["wind_speed"], 9.5);
         assert_eq!(got["roles"][0]["role"], "Cloth");
         ed.undo();
         assert!(!matches!(ed.physics().role_of(id), Role::Cloth(_)));
-        assert!(runs_during_jobs("physics", &json!({"op": "stop_bake"})));
-        assert!(!runs_during_jobs("physics", &json!({"op": "bake"})));
+        assert!(runs_during_jobs("physics_get", &json!({})));
+        assert!(runs_during_jobs("physics_playback", &json!({"op": "stop_bake"})));
+        assert!(!runs_during_jobs("physics_playback", &json!({"op": "play"})));
+        assert!(!runs_during_jobs("physics_bake", &json!({"op": "bake"})));
+        let r = run(&mut ed, "physics_playback", json!({"op": "frame", "frame": 3}));
+        assert!(!r.is_error, "{}", r.text);
+        assert!(run(&mut ed, "physics_playback", json!({"op": "stop_bake"})).is_error, "no bake is running");
     }
 }

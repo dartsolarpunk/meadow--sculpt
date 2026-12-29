@@ -178,9 +178,15 @@ server-sent-events stream; use `--attach` for clients that require one.
 | `list_commands` / `run_command` | Every command-palette command (id, name, what it does, menu path, shortcut), optional `query`; run one by id exactly as the palette does. Commands that open a file chooser refuse (use `open`/`import`/`save`/`export`). Desktop app only |
 | `list_menus` / `run_menu` | The menus as paths (`View › Shading › X-ray`) with enabled and checked state; choose one by path (`>` works too). Items that open web pages, the file manager or the clipboard, or run or install outside code, refuse. Desktop app only |
 | `transform_piece` | `translate`, `rotate_deg`, `scale` (number or `[x, y, z]`) about the gizmo pivot, one undo step. Desktop app only |
-| `piece_edit` | `op` rename (`new_name`), show, hide, solo, duplicate, delete. Rename and visibility aren't undo steps, as in the Pieces list. Desktop app only |
-| `physics` | `op` get, set (`settings`), set_role (`role` none/collider/cloth/hair, `options`), bake, stop_bake, play, pause, frame, apply_frame, clear_cache. Settings and roles are undoable. Desktop app only |
-| `edit_strokes` | One Strokes window action by `op`: `set_strength`, `delete`, `solo`, `show_all`, `keep_unmasked`, `group`, `add_to_group`, `remove_from_group`, `group_strength`, `group_visible`, `rename_group`, `merge_groups`, `ungroup`, `delete_group`, `bake`, `mirror`, `split_by_side`, `sculpt_into`. Same JSON as the plugin API's [`stroke_command`](plugins/api-reference.md#living-strokes-read_scene-edit_strokes-4). Desktop app only |
+| `piece_edit` | `op` rename (`new_name`), show, hide, solo, duplicate. Rename and visibility aren't undo steps, as in the Pieces list. Desktop app only |
+| `delete_piece` | Deletes a piece (by id, index or name; the active piece by default), one undo step. Desktop app only |
+| `physics_get` | Physics settings, piece roles and the bake/play state as JSON. Desktop app only |
+| `physics_set` | `settings` (the fields to change) or `role` none/collider/cloth/hair for a piece with `options`; one undo step. Desktop app only |
+| `physics_playback` | `op` play, pause, frame (`frame`), stop_bake (keeps the frames finished so far). Desktop app only |
+| `physics_bake` | `op` bake (in the background, replacing earlier baked frames) or clear_cache. Desktop app only |
+| `physics_apply_frame` | Keeps the frame on screen as the pieces' shape, one undo step. Desktop app only |
+| `edit_strokes` | One Strokes window action that removes nothing, by `op`: `set_strength`, `solo`, `show_all`, `group`, `add_to_group`, `remove_from_group`, `group_strength`, `group_visible`, `rename_group`, `merge_groups`, `ungroup`, `mirror`, `split_by_side`, `sculpt_into`. Same JSON as the plugin API's [`stroke_command`](plugins/api-reference.md#living-strokes-read_scene-edit_strokes-4). Desktop app only |
+| `remove_strokes` | The Strokes window actions that remove: `delete`, `delete_group`, `keep_unmasked`, `bake`. Same JSON as `edit_strokes`. Desktop app only |
 
 `stroke` points are `[x, y]` in viewport pixels (top-left origin) or
 `[x, y, z]` in world units. Take a screenshot first when working in the
@@ -230,7 +236,23 @@ into arrays, and provides `follow_changes()` to iterate over events.
 `list_commands` and `list_menus` read the app's own command palette and
 menu model, so new features are reachable without new tools. Calls that
 watch or stop a running operation (`activity`, `scene_summary`,
-`physics` `get`/`stop_bake`) run during it; other edits wait for it.
+`physics_get`, `physics_playback` `stop_bake`) run during it; other edits wait for it.
+
+Every tool in `tools/list` has a `title` and `annotations`: `readOnlyHint`
+(true for the reads above), `destructiveHint` (true for tools that change or
+remove the user's sculpt data or files, even undoably: `stroke`, `mask`,
+`remesh`, `decimate`, `subdivide`, `transform_piece`, `delete_piece`,
+`remove_strokes`, `physics_bake`, `physics_apply_frame`, `undo`, `redo`,
+`open`, `save`, `export`, `set_geometry`, `patch_geometry`, `run_command`,
+`run_menu`), `idempotentHint`, and `openWorldHint: false`. Clients such as
+Claude may ask before running a destructive tool.
+
+**Changed in this version:** `physics` was split into `physics_get`,
+`physics_set`, `physics_playback`, `physics_bake` and
+`physics_apply_frame`; deleting a piece moved from `piece_edit` to
+`delete_piece`; and `delete`, `delete_group`, `keep_unmasked` and `bake`
+moved from `edit_strokes` to `remove_strokes`. The old forms answer with an
+error naming the new tool.
 
 ## Claude inside the app
 

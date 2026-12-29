@@ -8,7 +8,7 @@
 //! reachable by an agent with no change here. Parsing happens here (fails
 //! before anything is touched); the app executes.
 
-use crate::tools::{opt_f32, opt_string, opt_u32, opt_u64, opt_usize, opt_vec3, required_string, tool};
+use crate::tools::{D, R, W, opt_f32, opt_string, opt_u32, opt_u64, opt_usize, opt_vec3, required_string, tool};
 use serde_json::{Value, json};
 
 /// Which piece a call means. All empty: the active piece.
@@ -70,7 +70,7 @@ pub enum ControlAction {
 pub const ACTIVITY_LIMIT: usize = 200;
 
 pub fn is_read_only(name: &str) -> bool {
-    matches!(name, "list_commands" | "list_menus" | "scene_summary" | "activity" | "view_snapshot")
+    matches!(name, "list_commands" | "list_menus" | "scene_summary" | "activity" | "view_snapshot" | "physics_get")
 }
 
 fn piece_ref(args: &Value) -> Result<PieceRef, String> {
@@ -127,25 +127,29 @@ pub fn parse(name: &str, args: &Value) -> Option<Result<ControlAction, String>> 
                 }
                 "show" => PieceOp::Show,
                 "hide" => PieceOp::Hide,
-                "delete" => PieceOp::Delete,
                 "duplicate" => PieceOp::Duplicate,
                 "solo" => PieceOp::Solo,
-                other => return Err(format!("unknown op `{other}` (rename, show, hide, delete, duplicate, solo)")),
+                "delete" => return Err("deleting a piece is delete_piece".into()),
+                other => return Err(format!("unknown op `{other}` (rename, show, hide, duplicate, solo)")),
             };
             Ok(ControlAction::PieceEdit { piece, op })
         })(),
-        "physics" => (|| {
-            let op = match required_string(args, "op")?.as_str() {
-                "get" => PhysicsOp::Get,
-                "set" => {
-                    let settings = args.get("settings").cloned().unwrap_or(Value::Null);
+        "delete_piece" => piece_ref(args).map(|piece| ControlAction::PieceEdit { piece, op: PieceOp::Delete }),
+        "physics_get" => Ok(ControlAction::Physics(PhysicsOp::Get)),
+        "physics_set" => (|| {
+            let settings = args.get("settings").filter(|v| !v.is_null());
+            let role = opt_string(args, "role")?;
+            let op = match (settings, role) {
+                (Some(_), Some(_)) => return Err("pass `settings` or `role`, not both".into()),
+                (None, None) => return Err("physics_set needs `settings` or `role`".into()),
+                (Some(settings), None) => {
                     if !settings.is_object() {
                         return Err("`settings` must be an object of the fields to change".into());
                     }
-                    PhysicsOp::Set(settings)
+                    PhysicsOp::Set(settings.clone())
                 }
-                "set_role" => {
-                    let role = required_string(args, "role")?.to_ascii_lowercase();
+                (None, Some(role)) => {
+                    let role = role.to_ascii_lowercase();
                     if !matches!(role.as_str(), "none" | "collider" | "cloth" | "hair") {
                         return Err(format!("unknown role `{role}` (none, collider, cloth, hair)"));
                     }
@@ -155,27 +159,41 @@ pub fn parse(name: &str, args: &Value) -> Option<Result<ControlAction, String>> 
                     }
                     PhysicsOp::SetRole { piece: piece_ref(args)?, role, options }
                 }
-                "bake" => PhysicsOp::Bake,
-                "stop_bake" => PhysicsOp::StopBake,
-                "play" => PhysicsOp::Play,
-                "pause" => PhysicsOp::Pause,
-                "frame" => PhysicsOp::Frame(opt_u32(args, "frame")?.ok_or("missing `frame`")?),
-                "apply_frame" => PhysicsOp::ApplyFrame,
-                "clear_cache" => PhysicsOp::ClearCache,
-                other => {
-                    return Err(format!(
-                        "unknown op `{other}` (get, set, set_role, bake, stop_bake, play, pause, frame, apply_frame, clear_cache)"
-                    ));
-                }
             };
             Ok(ControlAction::Physics(op))
         })(),
+        "physics_playback" => (|| {
+            let op = match required_string(args, "op")?.as_str() {
+                "play" => PhysicsOp::Play,
+                "pause" => PhysicsOp::Pause,
+                "frame" => PhysicsOp::Frame(opt_u32(args, "frame")?.ok_or("missing `frame`")?),
+                "stop_bake" => PhysicsOp::StopBake,
+                other => return Err(format!("unknown op `{other}` (play, pause, frame, stop_bake)")),
+            };
+            Ok(ControlAction::Physics(op))
+        })(),
+        "physics_bake" => (|| {
+            let op = match required_string(args, "op")?.as_str() {
+                "bake" => PhysicsOp::Bake,
+                "clear_cache" => PhysicsOp::ClearCache,
+                other => return Err(format!("unknown op `{other}` (bake, clear_cache)")),
+            };
+            Ok(ControlAction::Physics(op))
+        })(),
+        "physics_apply_frame" => Ok(ControlAction::Physics(PhysicsOp::ApplyFrame)),
+        // The old mixed read/write tool, split so each part's annotations are
+        // true (docs/connector-directory.md). Named here so a script still
+        // calling it learns where its ops went.
+        "physics" => Err("`physics` was split: physics_get (get), physics_set (set, set_role), \
+             physics_playback (play, pause, frame, stop_bake), physics_bake (bake, clear_cache) and \
+             physics_apply_frame (apply_frame)"
+            .into()),
         _ => return None,
     };
     Some(parsed)
 }
 
-/// Definitions for `tools/list`.
+/// Definitions for `tools/list` (see [`crate::tools::tool`] for the hints).
 pub fn tool_defs() -> Vec<Value> {
     let piece = json!({"id": {"type": "integer"}, "index": {"type": "integer"}, "name": {"type": "string", "description": "Piece name (id or index win if given)"}});
     let with_piece = |extra: Value| {
@@ -188,49 +206,73 @@ pub fn tool_defs() -> Vec<Value> {
     vec![
         tool(
             "scene_summary",
-            "Everything loaded and running, as JSON: open tabs (file, unsaved changes), pieces (id, name, visible, triangles, bounds, subdivision levels, fur, physics role), the active piece, brush, symmetry, physics settings and bake/play state, a running operation and its progress, recent undo steps, the status line, and whether the user is sharing the view. Read this first.",
+            "Get scene summary",
+            R,
+            true,
+            "Everything loaded and running, as JSON: open tabs (file, unsaved changes), pieces (id, name, visible, triangles, bounds, subdivision levels, fur, physics role), the active piece, brush, symmetry, physics settings and bake/play state, a running operation and its progress, recent undo steps, the status line, and whether the user is sharing the view.",
             &json!({}),
             &[],
         ),
         tool(
             "activity",
-            "What happened since `since` (a cursor from an earlier reply; omit for the latest entries): operations started and finished with their results and timings, undo steps recorded by the user or an agent, status messages, tabs opened, and tool calls. Returns {cursor, entries}. Poll it to follow along while the user works.",
+            "Get activity feed",
+            R,
+            true,
+            "What happened since `since` (a cursor from an earlier reply; without it, the latest entries): operations started and finished with their results and timings, undo steps recorded by the user or an agent, status messages, tabs opened, and tool calls. Returns {cursor, entries}; only entries newer than the cursor.",
             &json!({"since": {"type": "integer"}, "limit": {"type": "integer", "description": "1-200, default 50"}}),
             &[],
         ),
         tool(
             "view_snapshot",
+            "Get viewport picture",
+            R,
+            true,
             "A PNG of the viewport as the user sees it, only while the user has switched on Share view with Claude (otherwise an error says so). The reply says how image pixels map to viewport pixels for screen-space strokes.",
             &json!({}),
             &[],
         ),
         tool(
             "list_commands",
-            "Every command in the app's command palette: id, name, what it does, menu location and shortcut. Optional `query` filters by words. Run one with run_command.",
+            "List app commands",
+            R,
+            true,
+            "Every command in the app's command palette: id, name, what it does, menu location and shortcut. Optional `query` filters by words. run_command runs one by id.",
             &json!({"query": {"type": "string"}}),
             &[],
         ),
         tool(
             "run_command",
-            "Run a command by its id from list_commands, exactly as choosing it in the command palette does. Changes are undoable and labelled as yours. Commands that open a file chooser can't run here: use open/import/save/export with a path.",
+            "Run app command",
+            D,
+            false,
+            "Run a command by its id from list_commands, exactly as choosing it in the command palette does. A command may change or remove the user's work or act on the app itself (Revert, Close project and Quit show the user a confirmation before discarding changes). Edits are undoable and labelled with the caller in the undo history. Commands that open a file chooser are refused; open, import, save and export take a path instead.",
             &json!({"id": {"type": "string"}}),
             &["id"],
         ),
         tool(
             "list_menus",
+            "List menus",
+            R,
+            true,
             "The app's menus as a tree: each item's path (\"View › Shading › X-ray\"), whether it is enabled, and its check mark. Optional `menu` (a top-level title such as File or View) limits the tree.",
             &json!({"menu": {"type": "string"}}),
             &[],
         ),
         tool(
             "run_menu",
-            "Choose a menu item by its path from list_menus (› or > between levels, case-insensitive), as clicking it does. Disabled items are refused.",
+            "Choose menu item",
+            D,
+            false,
+            "Choose a menu item by its path from list_menus (› or > between levels, case-insensitive), as clicking it does. An item may change or remove the user's work. Disabled items, and items that open web pages, the file manager or the clipboard or run outside code, are refused.",
             &json!({"path": {"type": "string"}}),
             &["path"],
         ),
         tool(
             "transform_piece",
-            "Move, rotate and/or scale a piece about its centre (the transform gizmo's pivot), as one undo step: scale first, then rotate_deg around X, Y, Z, then translate in world units. Omit id/index/name for the active piece.",
+            "Move, rotate or scale piece",
+            D,
+            false,
+            "Move, rotate and/or scale a piece about its centre (the transform gizmo's pivot), as one undo step: scale first, then rotate_deg around X, Y, Z, then translate in world units. Without id/index/name, the active piece.",
             &with_piece(json!({
                 "translate": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                 "rotate_deg": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
@@ -240,24 +282,76 @@ pub fn tool_defs() -> Vec<Value> {
         ),
         tool(
             "piece_edit",
-            "Change a piece: op rename (with new_name), show, hide, delete, duplicate, or solo (show only it). One undo step. Omit id/index/name for the active piece.",
+            "Edit piece",
+            W,
+            false,
+            "Change a piece without removing anything: op rename (with new_name), show, hide, duplicate (a new copy, one undo step), or solo (show only it). Rename and visibility are not undo steps, as in the Pieces list. Without id/index/name, the active piece. Deleting is delete_piece.",
             &with_piece(json!({
-                "op": {"type": "string", "enum": ["rename", "show", "hide", "delete", "duplicate", "solo"]},
+                "op": {"type": "string", "enum": ["rename", "show", "hide", "duplicate", "solo"]},
                 "new_name": {"type": "string"}
             })),
             &["op"],
         ),
         tool(
-            "physics",
-            "Physics & animation (cloth and hair on the timeline). op get: settings, roles and bake/play state. set: change settings (gravity, gravity_strength, gravity_dir, wind, wind_dir, wind_speed, gust, gust_rate, turbulence, turbulence_scale, air_drag, floor, floor_height, quality 0-2, substeps, fps 24/30/60, start, end, seed). set_role: role none/collider/cloth/hair for a piece, options for cloth {preset 0 silk..4 cape, pin_mask, pin_above, pin_group, thickness, self_collision, friction, stiffness} or hair {stiffness, damping, wind_response, collide}. bake (runs in the background; follow it with activity), stop_bake, play, pause, frame (with `frame`), apply_frame (keep the shown frame, one undo step), clear_cache. Settings and roles are undoable.",
+            "delete_piece",
+            "Delete piece",
+            D,
+            false,
+            "Delete a piece from the scene, as one undo step. Without id/index/name, the active piece.",
+            &piece,
+            &[],
+        ),
+        tool(
+            "physics_get",
+            "Get physics settings",
+            R,
+            true,
+            "Physics & animation (cloth and hair on the timeline) as JSON: scene settings, each piece's role and options, and the bake/play state with bake progress.",
+            &json!({}),
+            &[],
+        ),
+        tool(
+            "physics_set",
+            "Set physics settings or role",
+            W,
+            true,
+            "Change physics settings or one piece's role, as one undo step. settings: any of gravity, gravity_strength, gravity_dir, wind, wind_dir, wind_speed, gust, gust_rate, turbulence, turbulence_scale, air_drag, floor, floor_height, quality 0-2, substeps, fps 24/30/60, start, end, seed. Or role (none, collider, cloth or hair) for a piece (without id/index/name, the active piece), with options for cloth {preset 0 silk..4 cape, pin_mask, pin_above, pin_group, thickness, self_collision, friction, stiffness} or hair {stiffness, damping, wind_response, collide}. One of settings or role per call. The reply says when this leaves an existing bake out of date.",
             &with_piece(json!({
-                "op": {"type": "string", "enum": ["get", "set", "set_role", "bake", "stop_bake", "play", "pause", "frame", "apply_frame", "clear_cache"]},
                 "settings": {"type": "object"},
                 "role": {"type": "string", "enum": ["none", "collider", "cloth", "hair"]},
-                "options": {"type": "object"},
-                "frame": {"type": "integer"}
+                "options": {"type": "object"}
             })),
+            &[],
+        ),
+        tool(
+            "physics_playback",
+            "Play physics or stop bake",
+            W,
+            true,
+            "Control what the timeline shows: op play, pause, frame (shows frame number `frame`), or stop_bake (stops a running bake, keeping the frames finished so far). Changes no piece.",
+            &json!({
+                "op": {"type": "string", "enum": ["play", "pause", "frame", "stop_bake"]},
+                "frame": {"type": "integer"}
+            }),
             &["op"],
+        ),
+        tool(
+            "physics_bake",
+            "Bake or clear physics",
+            D,
+            false,
+            "op bake: simulate the frame range in the background, replacing any earlier baked frames; progress appears in activity and physics_get. op clear_cache: discard the baked frames.",
+            &json!({"op": {"type": "string", "enum": ["bake", "clear_cache"]}}),
+            &["op"],
+        ),
+        tool(
+            "physics_apply_frame",
+            "Keep physics frame as shape",
+            D,
+            false,
+            "Make the frame the timeline shows the simulated pieces' shape, as one undo step.",
+            &json!({}),
+            &[],
         ),
     ]
 }
@@ -296,7 +390,12 @@ mod tests {
             "run_menu",
             "transform_piece",
             "piece_edit",
-            "physics",
+            "delete_piece",
+            "physics_get",
+            "physics_set",
+            "physics_playback",
+            "physics_bake",
+            "physics_apply_frame",
         ] {
             assert!(names.iter().any(|x| x == n), "{n} missing");
         }
@@ -336,13 +435,41 @@ mod tests {
                 op: PieceOp::Rename("Head".into())
             })
         );
-        assert!(parse("physics", &json!({"op": "fly"})).unwrap().is_err());
-        assert!(parse("physics", &json!({"op": "set", "settings": 3})).unwrap().is_err());
-        assert!(parse("physics", &json!({"op": "set_role", "role": "jelly"})).unwrap().is_err());
+        // Deleting is its own (destructive) tool.
+        assert!(parse("piece_edit", &json!({"op": "delete"})).unwrap().unwrap_err().contains("delete_piece"));
+        assert_eq!(
+            parse("delete_piece", &json!({"name": "Head"})).unwrap(),
+            Ok(ControlAction::PieceEdit {
+                piece: PieceRef { name: Some("Head".into()), ..PieceRef::default() },
+                op: PieceOp::Delete
+            })
+        );
+        assert_eq!(parse("physics_get", &json!({})).unwrap(), Ok(ControlAction::Physics(PhysicsOp::Get)));
+        assert!(parse("physics_set", &json!({})).unwrap().is_err());
+        assert!(parse("physics_set", &json!({"settings": 3})).unwrap().is_err());
+        assert!(parse("physics_set", &json!({"role": "jelly"})).unwrap().is_err());
+        assert!(parse("physics_set", &json!({"settings": {}, "role": "cloth"})).unwrap().is_err());
         assert!(matches!(
-            parse("physics", &json!({"op": "frame", "frame": 12})).unwrap(),
+            parse("physics_set", &json!({"role": "Cloth", "index": 0})).unwrap(),
+            Ok(ControlAction::Physics(PhysicsOp::SetRole { ref role, .. })) if role == "cloth"
+        ));
+        assert!(matches!(
+            parse("physics_playback", &json!({"op": "frame", "frame": 12})).unwrap(),
             Ok(ControlAction::Physics(PhysicsOp::Frame(12)))
         ));
+        // Each op belongs to exactly one tool.
+        assert!(parse("physics_playback", &json!({"op": "bake"})).unwrap().is_err());
+        assert!(parse("physics_bake", &json!({"op": "play"})).unwrap().is_err());
+        assert!(matches!(
+            parse("physics_bake", &json!({"op": "clear_cache"})).unwrap(),
+            Ok(ControlAction::Physics(PhysicsOp::ClearCache))
+        ));
+        assert!(matches!(
+            parse("physics_apply_frame", &json!({})).unwrap(),
+            Ok(ControlAction::Physics(PhysicsOp::ApplyFrame))
+        ));
+        // The old mixed tool says where its ops went.
+        assert!(parse("physics", &json!({"op": "get"})).unwrap().unwrap_err().contains("physics_get"));
         assert!(parse("not_a_tool", &json!({})).is_none());
     }
 

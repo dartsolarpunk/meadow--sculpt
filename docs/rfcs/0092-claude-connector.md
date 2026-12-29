@@ -47,8 +47,8 @@ New **control tools** (`oxy-mcp/src/control.rs`, executed in
 | `activity` | The live feed (below). |
 | `view_snapshot` | The viewport as PNG, **only while the user's Share view switch is on**. |
 | `transform_piece` | Move / rotate / scale about the gizmo pivot (`apply_gizmo_transform`), one undo step. |
-| `piece_edit` | Rename, show, hide, solo, duplicate, delete. |
-| `physics` | Get/set scene physics settings, set a piece's role (cloth/hair/collider/none with options), bake, stop, play, pause, frame, apply frame, clear cache. |
+| `piece_edit` / `delete_piece` | Rename, show, hide, solo, duplicate; delete is its own tool. |
+| `physics_get` / `physics_set` / `physics_playback` / `physics_bake` / `physics_apply_frame` | Read scene physics; set settings or a piece's role (cloth/hair/collider/none with options); play, pause, frame, stop a bake; bake or clear the cache; apply the shown frame. Split by read, write and destructive (see [connector-directory.md](../connector-directory.md)). |
 
 Plus the existing typed tools (strokes in screen or world space, brushes,
 symmetry, masks, remesh, decimate, subdivide, camera, open/save/import/

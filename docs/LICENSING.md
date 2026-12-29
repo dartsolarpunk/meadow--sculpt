@@ -24,9 +24,9 @@ means for those copies.
 
 | Class | Files |
 |---|---:|
-| OxyBrush | 721 |
+| OxyBrush | 720 |
 | Meadow | 165 |
-| Mixed | 62 |
+| Mixed | 63 |
 | **All** | 948 |
 
 ## Crates
@@ -79,13 +79,13 @@ LICENSE-MEADOW (and are not published).
 | `.github/workflows/release.yml` | +3 / -1 lines |
 | `.gitignore` | +6 / -0 lines |
 | `AGENTS.md` | +41 / -5 lines |
-| `CHANGELOG.md` | +15 / -0 lines |
+| `CHANGELOG.md` | +16 / -0 lines |
 | `Cargo.lock` | +108 / -1 lines |
 | `Cargo.toml` | +5 / -0 lines |
 | `README.md` | +269 / -449 lines |
 | `crates/oxy-app/Cargo.toml` | +20 / -4 lines |
 | `crates/oxy-app/build.rs` | +6 / -3 lines |
-| `crates/oxy-app/src/agent.rs` | +107 / -19 lines |
+| `crates/oxy-app/src/agent.rs` | +125 / -27 lines |
 | `crates/oxy-app/src/app.rs` | +259 / -181 lines |
 | `crates/oxy-app/src/atelier.rs` | +2 / -2 lines |
 | `crates/oxy-app/src/cloth_ui.rs` | +45 / -14 lines |
@@ -124,14 +124,15 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-mcp/src/lib.rs` | +4 / -2 lines |
 | `crates/oxy-mcp/src/protocol.rs` | +8 / -1 lines |
 | `crates/oxy-mcp/src/session.rs` | +10 / -2 lines |
-| `crates/oxy-mcp/src/tools.rs` | +22 / -13 lines |
+| `crates/oxy-mcp/src/strokes.rs` | +11 / -2 lines |
+| `crates/oxy-mcp/src/tools.rs` | +323 / -54 lines |
 | `crates/oxy-mesh/Cargo.toml` | +3 / -1 lines |
 | `crates/oxy-mesh/src/fur.rs` | +3 / -0 lines |
 | `crates/oxy-topo/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-topo/src/lib.rs` | +4 / -0 lines |
 | `docs/CLEAN_ROOM.md` | +12 / -0 lines |
 | `docs/ROADMAP.md` | +21 / -1 lines |
-| `docs/mcp.md` | +26 / -0 lines |
+| `docs/mcp.md` | +49 / -1 lines |
 | `packaging/flatpak/io.github.crisprintsstuff.OxyBrush.metainfo.xml` | +1 / -1 lines |
 | `packaging/flatpak/io.github.crisprintsstuff.OxyBrush.yml` | +6 / -0 lines |
 | `packaging/macos/Info.plist.in` | +1 / -1 lines |
@@ -192,7 +193,7 @@ LICENSE-MEADOW (and are not published).
 
 ## OxyBrush files, unchanged (MIT OR Apache-2.0)
 
-721 files, by folder.
+720 files, by folder.
 
 - **`./`** (9): `CLAUDE.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `LICENSE-APACHE`, `LICENSE-MIT`, `index.html`, `performance_notes.md`, `rust-toolchain.toml`, `rustfmt.toml`
 - **`.github/ISSUE_TEMPLATE/`** (4): `bug_report.yml`, `config.yml`, `feature_request.yml`, `feedback.yml`
@@ -213,7 +214,7 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-history/src/`** (1): `compress.rs`
 - **`crates/oxy-io/examples/`** (1): `export_sample.rs`
 - **`crates/oxy-io/src/`** (10): `alpha_png.rs`, `bridge.rs`, `extrusion.rs`, `extrusion_profile.rs`, `fbx_import.rs`, `meshopt.rs`, `ply.rs`, `svg.rs`, `text.rs`, `threemf.rs`
-- **`crates/oxy-mcp/src/`** (5): `state.rs`, `stroke.rs`, `strokes.rs`, `transport.rs`, `view.rs`
+- **`crates/oxy-mcp/src/`** (4): `state.rs`, `stroke.rs`, `transport.rs`, `view.rs`
 - **`crates/oxy-mesh/examples/`** (9): `deform_timing.rs`, `dyntopo_quality.rs`, `dyntopo_timing.rs`, `instance_timing.rs`, `memory_use.rs`, `multires_timing.rs`, `smooth_timing.rs`, `subdivide_masked_timing.rs`, `tube_shape_timing.rs`
 - **`crates/oxy-mesh/src/`** (27): `aabb.rs`, `adjacency.rs`, `armature.rs`, `catmull_clark.rs`, `cloth.rs`, `color_filter.rs`, `contour.rs`, `deform.rs`, `dyntopo.rs`, `hard_edges.rs`, `instances.rs`, `knife.rs`, `lib.rs`, `morph.rs`, `multires.rs`, `polyedit.rs`, `polyshape.rs`, `primitives.rs`, `raycast.rs`, `render_material.rs`, `retopo.rs`, `scale_plates.rs`, `screen_cut.rs`, `surface_noise.rs`, `symmetry.rs`, `topo.rs`, `unsubdivide.rs`
 - **`crates/oxy-mesh/src/cloth/`** (1): `size.rs`

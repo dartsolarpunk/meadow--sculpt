@@ -1,7 +1,9 @@
 # Listing Meadow Sculpt in Claude's connector directory: readiness notes
 
 *Written 29 December 2026 against the relay in `relay/` and the app's tool
-layer on `meadow-v2`. Nothing here has been submitted; nothing below was run
+layer on `meadow-v2`, and updated the same day when the tool layer was
+changed to meet the tool rules (titles, hints, split read/write tools,
+factual descriptions). Nothing here has been submitted; nothing below was run
 against a deployed relay or a real Claude account.*
 
 Today people can already use Meadow Sculpt from their own Claude as a
@@ -34,11 +36,11 @@ reviewers run every tool.
 |---|---|
 | Remote server over HTTPS | **Meets** once deployed (Cloudflare Workers) |
 | OAuth 2.0 for authenticated services; Claude's client details (401 + `resource_metadata`, RFC 9728/8414 metadata, DCR, PKCE S256, `claude.ai` callback and port-agnostic loopback for Claude Code, form-encoded `/token`, rotating refresh, `invalid_grant`) | **Meets** (tested locally, RFC 0092) |
-| Every tool has a `title` and `readOnlyHint` or `destructiveHint` | **Does not meet**: none of the app's 32 tools has either (only the relay's `meadow_status` does) |
-| Tool names ≤ 64 characters | **Meets** (longest exposed: `transform_piece`, 15) |
-| Separate read and write tools | **Partly**: `physics` mixes `get` with writes |
-| No catch-all request tool | **Likely fails**: `run_command` and `run_menu` are generic command runners |
-| Narrow, accurate descriptions that don't tell Claude how to behave | **Partly**: a few phrases to fix, one inaccurate label |
+| Every tool has a `title` and `readOnlyHint` or `destructiveHint` | **Meets**: all 38 connector tools (and the 9 local-only ones) carry `title` and `annotations`; a test enforces it |
+| Tool names ≤ 64 characters | **Meets** (longest exposed: `physics_apply_frame`, 19); a test enforces ≤ 64 |
+| Separate read and write tools | **Meets**: `physics` split into a read tool and write tools; deleting split out of `piece_edit` and `edit_strokes` |
+| No catch-all request tool | **Likely fails, by the owner's choice**: `run_command` and `run_menu` stay on the connector (marked destructive) so Claude can control everything; see [below](#run_command-and-run_menu-are-generic-command-runners) |
+| Narrow, accurate descriptions that don't tell Claude how to behave | **Meets**: instructions removed, the undo label and platform notes corrected; a test rejects instruction phrases; relay server instructions made factual |
 | Every tool succeeds with valid input; actionable errors | **Mostly**; `meadow_status` fixed in this change; needs a live device during review |
 | Privacy policy URL (collection, use, storage, sharing, retention, contact) | **Meets**: `https://<relay>/privacy` (new) |
 | Documentation URL | **Meets**: `https://<relay>/help` (new) |
@@ -56,100 +58,140 @@ The connector offers exactly the Claude panel's tools: `oxy_mcp::tool_defs()`
 minus `HIDDEN_TOOLS` in `crates/oxy-app/src/claude_host.rs` (`screenshot`,
 `scene_state`, `changes`, `get_geometry`, `set_geometry`, `patch_geometry`,
 `get_viewport_state`, `set_viewport_image`, `clear_viewport_image`), served
-by `claude_host::mcp_tools()`. That is 32 tools, plus the relay's own
-`meadow_status` while the app is away.
+by `claude_host::mcp_tools()`. That is 38 tools, plus the relay's own
+`meadow_status` while the app is away. The relay forwards the app's
+`tools/list` unchanged, so titles and annotations reach Claude as the app
+writes them.
 
-None of the 32 carries `title` or `annotations` today. The portal's Tools step
-groups tools by their annotations and **flags tools missing them**; that alone
-blocks a listing.
+### Titles and hints (as built)
 
-### Proposed titles and hints
+Each tool's `annotations` carry `title`, `readOnlyHint`, `destructiveHint`,
+`idempotentHint` and `openWorldHint: false` (every tool acts only inside the
+app on the user's device). They are set at the source, in `tool()` in
+`crates/oxy-mcp/src/tools.rs`, so the local MCP server, the in-app panel and
+the connector all agree. `oxy_claude::api::api_tool` copies only name,
+description and schema to the Messages API, so the in-app panel's requests
+are unchanged.
 
 `R` = `readOnlyHint: true`. `W` = `readOnlyHint: false, destructiveHint: false`
-(changes state but only adds, or changes view/tool settings). `D` =
-`readOnlyHint: false, destructiveHint: true` (changes or removes the user's
-sculpt data or files, even if undoable). Set `openWorldHint: false` on all
-(they act only inside the app on the user's device).
+(changes state but only adds, or changes view, tool or selection settings).
+`D` = `readOnlyHint: false, destructiveHint: true` (changes or removes the
+user's sculpt data or files, even if undoable).
 
-| Tool | Proposed title | Hint | Notes |
-|---|---|---|---|
-| `scene_summary` | Get scene summary | R | drop "Read this first." |
-| `activity` | Get activity feed | R | drop "Poll it to follow along while the user works." |
-| `view_snapshot` | Get viewport picture | R | |
-| `scene_info` | Get document info | R | |
-| `list_pieces` | List pieces | R | |
-| `piece_info` | Get piece details | R | |
-| `list_strokes` | List living strokes | R | "(desktop app only)" is wrong for the remote connector (it runs on Android); say "not in oxybrush-cli" |
-| `list_commands` | List app commands | R | only if `run_command` stays (see below) |
-| `list_menus` | List menus | R | only if `run_menu` stays |
-| `select_piece` | Select active piece | W | |
-| `select_brush` | Select brush | W | |
-| `set_brush` | Set brush size and strength | W | |
-| `set_symmetry` | Set symmetry | W | |
-| `set_camera` | Set camera view | W | |
-| `add_primitive` | Add shape | W | |
-| `import` | Import mesh file | W | adds pieces only |
-| `stroke` | Sculpt a stroke | D | description says the undo step is "labeled Agent:"; through Claude it is "Claude:". Say "one undo step labelled with the caller" |
-| `mask` | Edit mask | D | `clear` loses the mask |
-| `remesh` | Voxel remesh piece | D | |
-| `decimate` | Reduce piece | D | |
-| `subdivide` | Subdivide piece | D | |
-| `transform_piece` | Move, rotate or scale piece | D | |
-| `undo` | Undo last step | D | can undo the user's own edits |
-| `redo` | Redo | D | |
-| `open` | Open project or mesh | D | replaces the document when `discard` is true |
-| `save` | Save project | D | overwrites the project file |
-| `export` | Export mesh file | D | can overwrite an existing file at the path |
-| `piece_edit` | Edit piece | D → split | contains `delete` (see below) |
-| `edit_strokes` | Edit living strokes | D → split | contains `delete`, `delete_group`, `bake` |
-| `physics` | Physics | **mixed** → split | `get` is a read |
-| `run_command` | Run app command | D | catch-all (see below) |
-| `run_menu` | Choose menu item | D | catch-all (see below) |
-| `meadow_status` (relay) | Meadow Sculpt connection status | R | already annotated |
+| Tool | Title | Hint | Idempotent | Notes |
+|---|---|---|---|---|
+| `list_strokes` | List living strokes | R | yes |  |
+| `edit_strokes` | Edit living strokes | W | no | removes nothing; removals are `remove_strokes` |
+| `remove_strokes` | Remove or bake living strokes | D | no | split out of `edit_strokes`: delete, delete_group, keep_unmasked, bake |
+| `scene_info` | Get document info | R | yes |  |
+| `list_pieces` | List pieces | R | yes |  |
+| `piece_info` | Get piece details | R | yes |  |
+| `select_piece` | Select active piece | W | yes |  |
+| `open` | Open project or mesh | D | no | replaces the document (unsaved changes lost only with `discard: true`) |
+| `save` | Save project | D | yes | overwrites the project file |
+| `import` | Import mesh file | W | no | adds pieces only |
+| `export` | Export mesh file | D | yes | can replace an existing file at the path |
+| `add_primitive` | Add shape | W | no | adds a piece |
+| `select_brush` | Select brush | W | yes |  |
+| `set_brush` | Set brush size and strength | W | yes |  |
+| `set_symmetry` | Set symmetry | W | yes |  |
+| `stroke` | Sculpt a stroke | D | no |  |
+| `mask` | Edit mask | D | no | `clear` loses the mask |
+| `remesh` | Voxel remesh piece | D | no |  |
+| `decimate` | Reduce piece | D | no |  |
+| `subdivide` | Subdivide piece | D | no |  |
+| `undo` | Undo last step | D | no | can undo the user's own edits |
+| `redo` | Redo | D | no |  |
+| `set_camera` | Set camera view | W | yes |  |
+| `scene_summary` | Get scene summary | R | yes |  |
+| `activity` | Get activity feed | R | yes |  |
+| `view_snapshot` | Get viewport picture | R | yes |  |
+| `list_commands` | List app commands | R | yes |  |
+| `run_command` | Run app command | D | no | generic command runner, kept (see below) |
+| `list_menus` | List menus | R | yes |  |
+| `run_menu` | Choose menu item | D | no | generic menu runner, kept (see below) |
+| `transform_piece` | Move, rotate or scale piece | D | no |  |
+| `piece_edit` | Edit piece | W | no | rename, show, hide, duplicate, solo |
+| `delete_piece` | Delete piece | D | no | split out of `piece_edit` |
+| `physics_get` | Get physics settings | R | yes | split out of `physics` |
+| `physics_set` | Set physics settings or role | W | yes | settings or a piece's role; undoable |
+| `physics_playback` | Play physics or stop bake | W | yes | play, pause, frame, stop_bake; changes no piece |
+| `physics_bake` | Bake or clear physics | D | no | bake replaces earlier baked frames; clear_cache discards them |
+| `physics_apply_frame` | Keep physics frame as shape | D | no |  |
+| `meadow_status` (relay) | Meadow Sculpt connection status | R | | answered by the relay |
+
+Local-only tools (not offered to Claude) are annotated too: `screenshot`,
+`scene_state`, `changes`, `get_geometry`, `get_viewport_state` (R),
+`set_viewport_image`, `clear_viewport_image` (W), `set_geometry`,
+`patch_geometry` (D).
 
 Be aware of the effect in Claude: read-only tools can run without asking, and
-**destructive tools always ask the user to confirm each call**. Marking
-`stroke` and friends `D` is the honest reading of "modifies data", and means
-Claude asks before each such edit unless the user allows the tool. Undoable
-edits are still edits, so don't mark them `W` to avoid the prompt.
+**destructive tools ask the user to confirm each call** unless the user
+allows the tool. Marking `stroke` and friends `D` is the honest reading of
+"modifies data". Undoable edits are still edits, so they are not marked `W`
+to avoid the prompt.
 
-### Splitting mixed tools
+The test `every_tool_meets_the_connector_directory_rules` in
+`crates/oxy-mcp/src/tools.rs` checks every tool for a non-empty title, both
+hints, `readOnlyHint` equal to the app's own `is_read_only(name)`, a name of
+1–64 characters, and no description containing phrases that tell the model
+how to behave ("read this first", "poll", "ask the user", "you should", …).
+`claude_remote`'s test checks the same hints arrive through the connector's
+`tools/list`.
+
+### Split tools
 
 The review rejects a single tool that both reads and writes, and prefers
-writes split by kind (create / update / delete). Proposed:
+writes split by kind. Done:
 
-- `physics` → `physics_get` (R: settings, roles, bake/play state);
-  `physics_set` (W: `set` settings, `set_role`; undoable);
-  `physics_playback` (W: `bake`, `stop_bake`, `play`, `pause`, `frame`);
-  `physics_apply` (D: `apply_frame`, `clear_cache`).
-- `piece_edit` → `piece_edit` (W: rename, show, hide, solo, duplicate) and
-  `delete_piece` (D).
-- `edit_strokes` → `edit_strokes` (W: set_strength, solo, show_all, group,
-  add_to_group, remove_from_group, group_strength, group_visible,
-  rename_group, merge_groups, ungroup, mirror, split_by_side, sculpt_into)
-  and `remove_strokes` (D: delete, delete_group, keep_unmasked, bake).
+- `physics` → `physics_get` (R), `physics_set` (W: settings or a piece's
+  role; undoable), `physics_playback` (W: play, pause, frame, stop_bake),
+  `physics_bake` (D: bake, which replaces earlier baked frames, and
+  clear_cache) and `physics_apply_frame` (D). This differs from the first
+  proposal: bake replaces the existing baked frames, so it sits with
+  clear_cache under a destructive tool, and stop_bake (which keeps the frames
+  finished so far) sits with playback so stopping a bake needs no
+  confirmation.
+- `piece_edit` (W: rename, show, hide, duplicate, solo) and `delete_piece` (D).
+- `edit_strokes` (W: set_strength, solo, show_all, group, add_to_group,
+  remove_from_group, group_strength, group_visible, rename_group,
+  merge_groups, ungroup, mirror, split_by_side, sculpt_into) and
+  `remove_strokes` (D: delete, delete_group, keep_unmasked, bake). Both use
+  the same parser as the plugin API's `stroke_command`.
+
+The old forms (`physics`, `piece_edit` with `delete`, `edit_strokes` with a
+removing op) answer with an error that names the new tool, for scripts on
+the local MCP server (noted in `docs/mcp.md` and the changelog).
 
 ### `run_command` and `run_menu` are generic command runners
 
 `run_command` runs any of the ≈250 command-palette commands by id and
 `run_menu` chooses any menu path. Between them they reach view toggles,
 sculpting operations, file operations and app lifecycle commands such as
-`Quit`, `Revert` ("Revert to saved") and `CloseTab` (those ask the user
-before discarding work, but they still act on the app). One tool can't be
-honestly annotated as both read-only and destructive, its description can't be
-narrow, and it is the "catch-all request tool" shape the review criteria
-reject ("Don't ship a catch-all `api_request` tool with a `method`
-parameter"; split it into read and write tools by action). A listing would
-probably need them split or hidden from the connector.
+`Quit`, `Revert` ("Revert to saved") and `CloseTab` (those show the user a
+confirmation before discarding work, but they still act on the app).
 
-Proposed, in order of effort:
+**As built:** the owner wants Claude to be able to control everything, so
+both stay on the connector (and on the in-app panel and the local server),
+annotated **destructive**, with their descriptions saying that a command may
+change or remove the user's work. `list_commands` and `list_menus` are
+read-only. That is honest, and Claude asks before each call unless the user
+allows the tool.
 
-1. **For the first listing, hide them from the connector.** Add
-   `list_commands`, `run_command`, `list_menus` and `run_menu` to a
-   connector-only hidden list (the in-app panel and the local MCP server keep
-   them). The typed tools already cover sculpting, pieces, transforms,
-   physics, camera, files and undo. Add typed tools for any frequently needed
-   command that the typed tools lack, each with its own title and hint.
+**For a directory listing this likely still fails.** The review criteria
+reject the "catch-all request tool" shape ("Don't ship a catch-all
+`api_request` tool with a `method` parameter"; split it into read and write
+tools by action), and one tool can't be narrowly described when it reaches
+everything. A listing would most likely need them hidden from the connector
+or split. Either change is confined to the connector:
+
+1. **Hide them from the connector only.** Add `list_commands`,
+   `run_command`, `list_menus` and `run_menu` to a connector-only hidden
+   list used by `claude_host::mcp_tools()` and refused in `run_tool` when
+   the call comes from the relay (the in-app panel and the local MCP server
+   keep them). The typed tools already cover sculpting, pieces, transforms,
+   physics, camera, files and undo; add typed tools for any frequently
+   needed command they lack, each with its own title and hint.
 2. **Or split by what the command does**, with the allowed ids in the schema
    (`enum`), so each tool is narrow and its hint is true:
    - `run_view_command` (W): commands that change only what is shown (for
@@ -165,48 +207,38 @@ Proposed, in order of effort:
    outside the tool's class. Drop `run_menu` from the connector either way:
    menus duplicate the commands and can't be classified as cleanly.
 
-### Description wording to fix
+Option 1 is a few lines and could be a build- or relay-time switch, so a
+listed connector and the owner's own custom connector could differ.
 
-The review rejects descriptions that "tell Claude how to behave" and
-descriptions that don't match behaviour:
+### Descriptions
 
-- `scene_summary`: remove "Read this first."
-- `activity`: replace "Poll it to follow along while the user works." with
-  "Returns entries newer than the cursor."
-- `run_command`: "labelled as yours" → "labelled with the caller in the undo
-  history".
-- `stroke`: "One undo step labeled Agent:." is wrong through Claude (the label
-  is "Claude:"). Use "one undo step labelled with the caller".
-- `list_strokes` / `edit_strokes`: "(desktop app only)" → "(not in
-  oxybrush-cli)"; they work on Android.
-- Relay server instructions (`INSTRUCTIONS` in `relay/src/mcp.ts`): they name
-  `list_commands`/`run_command`, which change with the split above, and say
-  "ask the user to open it". Instructions are allowed, but keep them factual:
-  what the server is, that every change is an undo step labelled "Claude:",
-  that `view_snapshot` needs Share view. Update them in the same change as
-  the tool split.
+Fixed in the tool layer (so the panel and the local server get the same
+text):
 
-### Exact code changes (Rust; not made here)
+- `scene_summary`: "Read this first." removed.
+- `activity`: "Poll it to follow along while the user works." replaced by
+  "only entries newer than the cursor".
+- `stroke`: "One undo step labeled Agent:" (wrong through Claude, where the
+  label is "Claude:") is now "One undo step, labelled with who made it";
+  `run_command` says "labelled with the caller in the undo history".
+- `list_strokes` / `edit_strokes` / `remove_strokes`: "(desktop app only)"
+  is now "(not in oxybrush-cli)"; they work on Android. `screenshot` says
+  "in the app".
+- `changes`, `get_geometry`, `set_geometry`, `patch_geometry`,
+  `list_commands`: instructions ("read it right away", "re-read
+  scene_state", "use the same undo_group", "run one with") rewritten as
+  facts.
+- `physics_bake`: "follow it with activity" is now "progress appears in
+  activity and physics_get".
+- Relay server instructions (`INSTRUCTIONS` in `relay/src/mcp.ts`): now
+  factual: what the server is, what the tools cover, that `view_snapshot`
+  needs Share view, that every change is an undo step labelled "Claude:",
+  and that only `meadow_status` is listed while the app is away.
+  `meadow_status`'s annotations gained a title and explicit hints.
 
-1. `crates/oxy-mcp/src/tools.rs`: give `tool()` (and every call site,
-   including `control::tool_defs`) a title and a hint, emitting
-   `"title": …` and `"annotations": {"title": …, "readOnlyHint": …,
-   "destructiveHint": …, "openWorldHint": false}`. `oxy_claude::api::api_tool`
-   already copies only name, description and schema to the Messages API, so
-   the in-app panel is unaffected.
-2. A test in `oxy-mcp` that every tool in `tool_defs()` has a non-empty
-   `title`, `readOnlyHint` equal to `is_read_only(name)`, `destructiveHint`
-   set on every non-read-only tool, and a name of at most 64 characters.
-3. Split `physics`, `piece_edit` and `edit_strokes` as above in
-   `oxy-mcp/src/control.rs` / `tools.rs` (parsing) and
-   `oxy-app/src/agent_control.rs` / `agent.rs` (execution); keep the old names
-   working for the local MCP server if anyone scripts them (or note the
-   change in RFC 0003 and the release notes).
-4. Hide or split `run_command` / `run_menu` / `list_commands` / `list_menus`
-   for the connector as above (`claude_host::mcp_tools` and `run_tool`).
-5. The description fixes above.
-6. `crates/oxy-app/src/claude_remote.rs` tests: assert the connector's
-   `tools/list` has annotations on every tool and none of the hidden ones.
+The in-app panel's own system prompt (`oxy_claude::api::SYSTEM`) still gives
+Claude working advice; it is the app's prompt for its own chat, not part of
+the connector, and now names the new tools.
 
 ## Other requirements
 

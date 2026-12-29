@@ -1212,7 +1212,7 @@ mod tests {
         let off: serde_json::Value =
             serde_json::from_str(&call(&mut ed, "list_strokes", serde_json::json!({})).text).unwrap();
         assert_eq!(off["enabled"], false);
-        let r = call(&mut ed, "edit_strokes", serde_json::json!({"op": "bake"}));
+        let r = call(&mut ed, "remove_strokes", serde_json::json!({"op": "bake"}));
         assert!(r.is_error && r.text.contains("off"), "{}", r.text);
         ed.living.enabled = true;
         for y in [290.0, 310.0] {
@@ -1251,16 +1251,26 @@ mod tests {
         assert!(!ed.living.group(gid as u32).unwrap().visible);
         // Bad ids and bad commands say why and change nothing.
         let rev = ed.history.revision();
-        for bad in [
-            serde_json::json!({"op": "delete", "strokes": [999]}),
-            serde_json::json!({"op": "ungroup", "group": 999}),
-            serde_json::json!({"op": "fly"}),
-            serde_json::json!({"op": "show_all"}),
+        for (tool, bad) in [
+            ("remove_strokes", serde_json::json!({"op": "delete", "strokes": [999]})),
+            ("edit_strokes", serde_json::json!({"op": "ungroup", "group": 999})),
+            ("edit_strokes", serde_json::json!({"op": "fly"})),
+            ("edit_strokes", serde_json::json!({"op": "show_all"})),
+            // Removing is remove_strokes' job (a destructive tool), not edit_strokes'.
+            ("edit_strokes", serde_json::json!({"op": "delete", "strokes": [ids[0]]})),
+            ("remove_strokes", serde_json::json!({"op": "solo", "strokes": [ids[0]]})),
         ] {
-            let r = call(&mut ed, "edit_strokes", bad.clone());
-            assert!(r.is_error, "{bad}: {}", r.text);
+            let r = call(&mut ed, tool, bad.clone());
+            assert!(r.is_error, "{tool} {bad}: {}", r.text);
         }
         assert_eq!(ed.history.revision(), rev);
+        // Deleting one stroke through remove_strokes is a labelled undo step.
+        let r = call(&mut ed, "remove_strokes", serde_json::json!({"op": "delete", "strokes": [ids[0]]}));
+        assert!(!r.is_error, "{}", r.text);
+        assert!(ed.history.undo_labels().last().unwrap().starts_with("Agent:"));
+        let list: serde_json::Value =
+            serde_json::from_str(&call(&mut ed, "list_strokes", serde_json::json!({})).text).unwrap();
+        assert_eq!(list["strokes"].as_array().unwrap().len(), 1);
     }
 
     #[test]

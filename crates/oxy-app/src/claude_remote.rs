@@ -418,6 +418,20 @@ mod tests {
             list["body"]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert!(names.contains(&"run_command") && names.contains(&"view_snapshot"), "{names:?}");
         assert!(!names.contains(&"get_geometry") && !names.contains(&"screenshot"));
+        // What Claude's connector directory asks of every tool: a title and
+        // a read-only or destructive hint (docs/connector-directory.md).
+        for t in list["body"]["result"]["tools"].as_array().unwrap() {
+            assert!(t["title"].as_str().is_some_and(|s| !s.is_empty()), "{t}");
+            assert!(t["annotations"]["readOnlyHint"].is_boolean() && t["annotations"]["destructiveHint"].is_boolean());
+        }
+        let hint = |name: &str, key: &str| {
+            list["body"]["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == name).unwrap()
+                ["annotations"][key]
+                .clone()
+        };
+        assert_eq!(hint("scene_summary", "readOnlyHint"), true);
+        assert_eq!(hint("run_command", "destructiveHint"), true);
+        assert_eq!(hint("run_menu", "destructiveHint"), true);
         assert_eq!(added["cid"], 2);
         assert_eq!(added["body"]["result"]["isError"], false, "{added}");
         assert_eq!(ed.scene.pieces.len(), before + 1);

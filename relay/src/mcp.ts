@@ -10,12 +10,16 @@ export const MAX_REQUEST_BYTES = 1024 * 1024;
 
 export type RpcMessage = { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown> };
 
+// Factual only: what the server is and how its tools behave (Claude's
+// connector directory rejects text that tells Claude how to behave).
 const INSTRUCTIONS =
-  "You are connected to Meadow Sculpt, a sculpting app running on the user's own device. " +
-  "Start with scene_summary, then use list_commands/run_command or the typed tools. " +
-  "Use activity to follow what is happening; view_snapshot works only while the user has 'Share view with Claude' on. " +
-  "Every change you make is one undo step labelled 'Claude:' that the user can undo. " +
-  "If a tool says Meadow Sculpt isn't open, ask the user to open it and turn on Connect to Claude (remote).";
+  "Meadow Sculpt is a sculpting app running on the user's own device; these tools act on the scene open in it. " +
+  "scene_summary describes the scene and activity lists what has happened since a cursor. " +
+  "Typed tools cover sculpting, pieces, physics, camera and files; list_commands/run_command and " +
+  "list_menus/run_menu reach every command and menu item. " +
+  "view_snapshot works only while the user has 'Share view with Claude' on. " +
+  "Every change is one undo step labelled 'Claude:' that the user can undo. " +
+  "While the app isn't connected, only meadow_status is listed and other tools return an error saying so.";
 
 const OFFLINE_TEXT =
   "Meadow Sculpt isn't connected right now. Ask the user to open Meadow Sculpt on their device and turn on " +
@@ -26,7 +30,7 @@ const STATUS_TOOL = {
   title: "Meadow Sculpt connection status",
   description: "Says whether Meadow Sculpt is open and connected. Shown only while the app is away.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  annotations: { readOnlyHint: true },
+  annotations: { title: "Meadow Sculpt connection status", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
 };
 
 function result(id: unknown, value: unknown) {

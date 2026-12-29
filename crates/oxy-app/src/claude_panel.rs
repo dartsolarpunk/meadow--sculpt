@@ -699,7 +699,12 @@ pub(crate) fn demo(ed: &mut Editor, mode: &str) {
         ("t1", "scene_summary", json!({}), "1 tab, 1 piece (Sphere, 20480 triangles); no physics yet"),
         ("t2", "run_command", json!({"id": "AddTorus"}), "Added Torus (undo: Claude: Add torus)"),
         ("t3", "transform_piece", json!({"name": "Torus", "translate": [0, 1.4, 0]}), "Claude: Move Torus"),
-        ("t4", "physics", json!({"op": "bake"}), "Bake physics started; follow it with activity"),
+        (
+            "t4",
+            "physics_bake",
+            json!({"op": "bake"}),
+            "Bake started in the background; activity and physics_get show its progress.",
+        ),
     ] {
         c.transcript.push(Item::Tool {
             id: id.into(),

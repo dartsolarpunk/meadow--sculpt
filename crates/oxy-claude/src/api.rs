@@ -104,7 +104,7 @@ How to work:\n\
 as they start and finish, with their results and numbers).\n\
 - Everything in the menus and the command palette can be run with list_commands / run_command and \
 list_menus / run_menu. Prefer the typed tools (strokes, brushes, primitives, transform_piece, \
-piece_edit, physics, camera, export) when one fits.\n\
+piece_edit, delete_piece, the physics_ tools, camera, export) when one fits.\n\
 - Every change you make is one undo step labelled \"Claude:\", so the user can undo it. Make small \
 changes, check the result, and say what you changed.\n\
 - view_snapshot shows you the viewport only while the user has switched on Share view with Claude. \

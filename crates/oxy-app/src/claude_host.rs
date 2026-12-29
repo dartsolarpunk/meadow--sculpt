@@ -398,8 +398,19 @@ mod tests {
     #[test]
     fn the_panel_offers_the_control_tools_but_not_raw_geometry_or_ungated_screenshots() {
         let names: Vec<String> = panel_tools().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect();
-        for n in ["scene_summary", "activity", "view_snapshot", "run_command", "run_menu", "physics", "stroke", "undo"]
-        {
+        for n in [
+            "scene_summary",
+            "activity",
+            "view_snapshot",
+            "run_command",
+            "run_menu",
+            "physics_get",
+            "physics_bake",
+            "delete_piece",
+            "remove_strokes",
+            "stroke",
+            "undo",
+        ] {
             assert!(names.contains(&n.to_owned()), "{n}");
         }
         for n in HIDDEN_TOOLS {
