@@ -10,6 +10,7 @@
 > Meadow Sculpt: the Midnight Meadow default theme (indigo panels, gold active, violet hover, indigo-black viewport; old Dark Meadow installs move once), the chrome-and-gold icon set (metal line icons, chrome brush balls, play bar transport and Live icons; painted icons kept as an option) and the new procedurally rendered app icon, Android adaptive layers and wordmark. Last updated 2026-12-29.
 >
 > Meadow Sculpt: Drape garment bakes onto the timeline (one set of physics settings, Rebake prompt), the play bar plays its range with nothing baked, splash hummingbird wing beats; physics bakes saved in projects (`PBAK`), [physics & animation in glTF for Blender's Tessera add-on](formats/meadow-tessera-gltf.md) (export and import), and `.blend` mesh import. Last updated 2026-12-28.
+> Meadow Sculpt: Drape garment bakes onto the timeline (one set of physics settings, Rebake prompt), the play bar plays its range with nothing baked, splash hummingbird wing beats; physics bakes saved in projects (`PBAK`), [physics & animation in glTF for Blender's Tessera add-on](formats/meadow-tessera-gltf.md) (export and import), `.blend` mesh import, and [`.blend` export](formats/blend-export.md) (objects, parents, collections, UVs, vertex colour, materials, cloth bake as shape keys, fur as hair curves, Tessera settings as custom properties; Blender 4.2 LTS and later). Last updated 2026-12-29.
 >
 > [Curved text, surface placement and edge finishes](rfcs/0074-text-and-svg-geometry.md#placement-and-edge-finishes) on Stable. Last updated 2026-12-24.
 >

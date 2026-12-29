@@ -42,11 +42,14 @@ pub enum ExportFormat {
     /// glTF binary with the scene's physics and baked animation for Blender's Tessera
     /// Projection add-on (docs/formats/meadow-tessera-gltf.md).
     BlenderGlb,
+    /// A Blender file (4.2 LTS and later) with the physics as Tessera settings
+    /// (docs/formats/blend-export.md).
+    Blend,
 }
 
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 7] =
-        [Self::Glb, Self::BlenderGlb, Self::Gltf, Self::Obj, Self::Stl, Self::Ply, Self::Threemf];
+    pub const ALL: [ExportFormat; 8] =
+        [Self::Glb, Self::BlenderGlb, Self::Blend, Self::Gltf, Self::Obj, Self::Stl, Self::Ply, Self::Threemf];
 
     pub fn extension(self) -> &'static str {
         match self {
@@ -56,6 +59,7 @@ impl ExportFormat {
             Self::Stl => "stl",
             Self::Ply => "ply",
             Self::Threemf => "3mf",
+            Self::Blend => "blend",
         }
     }
 
@@ -68,6 +72,7 @@ impl ExportFormat {
             Self::Ply => "PLY",
             Self::Threemf => "3MF (slicers, millimetres)",
             Self::BlenderGlb => "Blender (Tessera) .glb: with physics & animation",
+            Self::Blend => "Blender .blend: objects, materials & physics settings",
         }
     }
 
@@ -7924,9 +7929,10 @@ impl Editor {
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf"));
+        let blend = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("blend"));
         let visible: Vec<&Piece> = self.scene.pieces.iter().filter(|p| p.visible).collect();
         let shaped: Vec<Option<(oxy_mesh::Mesh, Vec<oxy_io::ExportShape>)>> =
-            visible.iter().map(|p| if gltf { self.living_export_shapes(p) } else { None }).collect();
+            visible.iter().map(|p| if gltf || blend { self.living_export_shapes(p) } else { None }).collect();
         let mut keys = 0;
         let pieces: Vec<oxy_io::ExportPiece> = visible
             .iter()
@@ -7939,6 +7945,11 @@ impl Editor {
                 None => oxy_io::ExportPiece::new(&p.name, &p.mesh),
             })
             .collect();
+        if blend {
+            self.status = crate::blend_export::export(self, path, &pieces, &visible, keys)
+                .unwrap_or_else(|e| format!("Export failed: {e}"));
+            return;
+        }
         if gltf
             && (self.export_physics || self.export_format == ExportFormat::BlenderGlb)
             && crate::physics_interop::has_physics(self)
