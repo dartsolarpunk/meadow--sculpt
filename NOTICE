@@ -12,6 +12,10 @@ Changes made in Meadow Sculpt (as required by Apache-2.0 section 4(b)):
 - Branding: window title, About window and menus say Meadow Sculpt and credit OxyBrush; new icon; repository links.
 - Default look: Midnight theme with the Amber accent and a navy viewport, plus a "Meadow" look.
 - The self-updater is off by default (it fetches OxyBrush releases).
+- Tessera (crates/oxy-topo/src/tessera, crates/oxy-app/src/tessera_ui.rs): Projection Remesh and Boolean Projection,
+  ported from Tessera Projection, a Blender add-on by the same author (Justin, DART Meadow), who relicenses the ported
+  code under MIT OR Apache-2.0 for Meadow Sculpt. The add-on itself is distributed as GPL-3.0-or-later, as Blender
+  add-ons must be; only its author's own algorithm code was ported, never Blender's code (see docs/CLEAN_ROOM.md).
 
 Third-party notices that come with OxyBrush (fonts, meshes, vendored crates) are unchanged; see third_party/ and the
 About window.
