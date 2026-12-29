@@ -5,7 +5,9 @@ Claude desktop and mobile apps, Claude Code) by adding it as a custom
 connector. The app dials out to this relay over a WebSocket; Claude talks
 MCP (Streamable HTTP, OAuth 2.1) to it; the relay pairs the two with a code
 the app shows and forwards tool calls. It stores only token hashes and
-pairing records, and logs nothing.
+pairing records, and logs nothing. It serves its own help page (`/help`),
+privacy policy (`/privacy`) and icon (`/icon.png`, `/icon.svg`), so the
+address people add in Claude documents itself.
 
 Design, security notes, the full deploy guide and the free-tier limits:
 [RFC 0092 §6](../docs/rfcs/0092-claude-connector.md#6-remote-connector-meadow-sculpt-in-the-claude-apps-connector-list).
@@ -27,7 +29,7 @@ the app shows. In Claude Code:
 ## Test
 
 ```sh
-npm test                 # 19 tests in the Workers runtime (Miniflare)
+npm test                 # 24 tests in the Workers runtime (Miniflare)
 npx tsc --noEmit         # types
 node test/e2e.mjs        # wrangler dev + the Rust connector + an MCP client doing OAuth
 node test/e2e.mjs --tls  # the same over https with a throwaway CA (exercises wss:// in Rust)
@@ -43,5 +45,8 @@ The end-to-end script needs Rust (it builds `oxy-connector`'s
 - `src/device.ts`: `DeviceRelay` Durable Object (socket, grants, forwarding)
 - `src/directory.ts`: `Directory` Durable Object (pairing codes, rate limits, client-id key)
 - `src/mcp.ts`: JSON-RPC handling
-- `src/page.ts`: the pairing (consent) page
+- `src/page.ts`: the pairing (consent) page and the shared page styling/headers
+- `src/pages.ts`: `/help`, `/privacy`, `/icon.png`, `/icon.svg` (served by the Worker itself)
+- `src/icon.ts`: the app icon, generated from `packaging/meadow/` by `npm run icon`
+  (`npm test` fails if it is out of date)
 - `src/util.ts`: hashing, PKCE, token shapes, redirect rules

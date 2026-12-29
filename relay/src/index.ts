@@ -11,6 +11,7 @@
 import { Directory } from "./directory";
 import { DeviceRelay, type OAuthResult } from "./device";
 import { consentPage } from "./page";
+import { helpPage, iconPng, iconSvg, privacyPage } from "./pages";
 import { base64url, base64urlDecode, hmac, parseToken, randomHex, redirectAllowed, redirectMatches, safeEqual } from "./util";
 
 export { Directory, DeviceRelay };
@@ -109,6 +110,8 @@ function protectedResource(base: string) {
     bearer_methods_supported: ["header"],
     scopes_supported: [SCOPE],
     resource_name: "Meadow Sculpt",
+    resource_documentation: `${base}/help`,
+    resource_policy_uri: `${base}/privacy`,
   };
 }
 
@@ -127,7 +130,8 @@ function authorizationServer(base: string) {
     revocation_endpoint_auth_methods_supported: ["none"],
     scopes_supported: [SCOPE, "offline_access"],
     authorization_response_iss_parameter_supported: true,
-    service_documentation: "https://github.com/dartsolarpunk/meadow--sculpt/blob/main/docs/rfcs/0092-claude-connector.md",
+    service_documentation: `${base}/help`,
+    op_policy_uri: `${base}/privacy`,
   };
 }
 
@@ -379,7 +383,9 @@ async function deviceSocket(request: Request, env: Env): Promise<Response> {
 }
 
 function home(base: string): Response {
-  const body = `Meadow Sculpt connector relay.\n\nAdd ${base}/mcp as a custom connector in Claude, then enter the code Meadow Sculpt shows.\n`;
+  const body =
+    `Meadow Sculpt connector relay.\n\nAdd ${base}/mcp as a custom connector in Claude, then enter the code Meadow Sculpt shows.\n\n` +
+    `Help: ${base}/help\nPrivacy: ${base}/privacy\n`;
   return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
@@ -391,6 +397,15 @@ export default {
     switch (url.pathname) {
       case "/":
         return home(base);
+      case "/help":
+        return request.method === "GET" || request.method === "HEAD" ? helpPage(base) : json({ error: "method_not_allowed" }, 405);
+      case "/privacy":
+        return request.method === "GET" || request.method === "HEAD" ? privacyPage(base) : json({ error: "method_not_allowed" }, 405);
+      case "/icon.png":
+      case "/favicon.ico":
+        return iconPng();
+      case "/icon.svg":
+        return iconSvg();
       case "/.well-known/oauth-protected-resource":
       case "/.well-known/oauth-protected-resource/mcp":
         return json(protectedResource(base));
