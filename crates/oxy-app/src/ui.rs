@@ -979,6 +979,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::cloth_ui::window(ui.ctx(), ed);
     crate::drape_ui::window(ui.ctx(), ed);
     crate::physics_ui::show(ui.ctx(), ed);
+    crate::claude_panel::show(ui.ctx(), ed);
     if crate::surface_noise_ui::surface_noise_window(ui.ctx(), ed) {
         action = Some(UiAction::LoadSurfaceNoiseAlpha);
     }

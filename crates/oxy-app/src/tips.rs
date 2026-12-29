@@ -110,6 +110,7 @@ commands! {
     DrapeGarment => "Drape garment…", "", "Simulate the active piece as cloth (Tessera solver) falling onto the other visible pieces, baked onto the timeline: fabric presets, pins from the mask, a height or a face group, wind. Play or scrub it on the play bar, Apply a frame as one undo step; change a setting and Rebake.";
     ClothBrush => "Cloth Brush", "", "Toggle the Cloth Brush. Drag on the mesh to pull local folds.";
     DenseCloth => "Allow dense cloth meshes", "", "Raise the cloth mesh limit from 24,000 to 250,000 triangles for this session. Dense cloth can take longer to preview.";
+    ClaudePanel => "Claude…", "", "Chat with Claude, who can run the app for you: menus, brushes, pieces, physics and strokes, each step undoable. Uses your own Anthropic API key; off until you turn it on.";
     SurfaceNoiseWindow => "Surface Noise…", "", "Open Surface Noise: displace the whole piece along its normals with procedural noise (scale, strength, octaves, seed, pattern). Preview live; Apply bakes one undo step. Masked parts stay put.";
     OxyMorph => "OxyMorph (Beta)…", "", "Sculpt matched variants side by side, paint the live blend, and create a new piece from the mix.";
     ScaleCoverWindow => "Scale cover…", "", "Open Scale cover (Dino mode): place overlapping scale plates on the active piece with surface instances. Pick a built-in plate (or types by face group), Flow / scatter-on-mask / scatter-on-group placement, then Apply. Edit source and Make real as with Instances.";

@@ -27,6 +27,8 @@ crates/
   oxy-ztl      ZBrush format research tools (see "ZBrush rules" below)              (no GPU)
   oxy-update   opt-in update checks: release choice, verification, HTTPS, signing (no GPU)
   oxy-mcp      local MCP server for an on-machine AI agent (stdio and 127.0.0.1 only, no GPU)
+  oxy-claude   Claude panel engine: Messages API requests, streaming, tool loop, key store (HTTPS behind `network`, no GPU)
+  oxy-relay    protocol core of the planned Claude connector relay (not in the app, no network code, no GPU)
   oxy-plugin   sandboxed in-app WebAssembly plugins: manifest, runtime, host API (no GPU)
   oxy-render   wgpu matcap renderer, camera
   oxy-app      winit + egui desktop app, binary `oxybrush`
@@ -98,7 +100,8 @@ alone don't show visual regressions.
   Linux or macOS (that's why decimation is hand-written instead of using meshoptimizer).
   Exceptions: `winresource`, a Windows-only build dependency that degrades
   gracefully, and `ring` (via `ureq`/`rustls`) for the opt-in updater's
-  HTTPS, behind the `updater` feature ([RFC 0002](docs/rfcs/0002-updates.md)).
+  HTTPS, behind the `updater` feature ([RFC 0002](docs/rfcs/0002-updates.md)),
+  and for the Claude panel's, behind the `claude` feature ([RFC 0092](docs/rfcs/0092-claude-connector.md)).
 - **Licenses.** Dependencies and ported code must be MIT/Apache-2.0/BSD/
   zlib-compatible. **Never copy GPL code**, including Blender's; studying
   behavior and published papers is fine (cite the paper in a comment).
@@ -112,8 +115,8 @@ alone don't show visual regressions.
   UI or docs. Use generic names: voxel remesh, auto-retopology, armature
   spheres, pieces, vertex color. Naming ZBrush only to identify its file
   format or to compare features is fine.
-- **No telemetry. No network calls**, except two opt-in features, both off
-  by default, and both disabled in automated runs (`--screenshot`):
+- **No telemetry. No network calls**, except three opt-in features, all off
+  by default, and all disabled in automated runs (`--screenshot`):
   - the updater in `oxy-update` ([RFC 0002](docs/rfcs/0002-updates.md)):
     contacts only GitHub releases, sends nothing but a version User-Agent;
   - the local MCP server in `oxy-mcp` ([RFC 0003](docs/rfcs/0003-mcp.md)):
@@ -122,6 +125,14 @@ alone don't show visual regressions.
     interface, and every edit goes through the normal undo history labeled
     `Agent:` (`Plugin: <name>:` for a Python plugin, which gets its own
     loopback listener and token for each run).
+  - the Claude panel in `oxy-claude` / `oxy-app` (`claude` feature,
+    [RFC 0092](docs/rfcs/0092-claude-connector.md)): contacts only
+    `https://api.anthropic.com/v1/messages`, only after the user ticks *Let
+    Claude use the internet* and saves their own API key (stored in its own
+    file, mode 0600, never in settings or logs), and sends only the chat, tool
+    results and, while the user's *Share view with Claude* switch is on (off at
+    every launch, badge on the viewport), viewport pictures. Edits are labelled
+    `Claude:` in the undo history.
   Don't add any other network access.
 - **Performance is a feature.** Don't add work to the per-dab or per-frame
   path without measuring (`dab_timing`). Report numbers when you touch hot

@@ -155,6 +155,9 @@ pub enum Action {
         undo_group: Option<String>,
         patch: crate::state::GeometryPatch,
     },
+    /// Commands, menus, the scene summary, activity, snapshots, transforms,
+    /// piece edits and physics (see [`crate::control`]). Desktop app only.
+    Control(crate::control::ControlAction),
 }
 
 /// Camera fields a `set_camera` call may change. Omitted JSON fields stay `None`.
@@ -182,7 +185,7 @@ pub fn is_read_only(name: &str) -> bool {
             | "get_geometry"
             | "get_viewport_state"
             | "list_strokes"
-    )
+    ) || crate::control::is_read_only(name)
 }
 
 pub fn parse_action(name: &str, args: &Value) -> Result<Action, String> {
@@ -318,7 +321,10 @@ pub fn parse_action(name: &str, args: &Value) -> Result<Action, String> {
             patch: serde_json::from_value(args.get("patch").ok_or("missing patch")?.clone())
                 .map_err(|e| format!("invalid geometry patch: {e}"))?,
         }),
-        other => Err(format!("unknown tool `{other}`")),
+        other => match crate::control::parse(other, args) {
+            Some(parsed) => parsed.map(Action::Control),
+            None => Err(format!("unknown tool `{other}`")),
+        },
     }
 }
 
@@ -366,36 +372,36 @@ fn parse_stroke(args: &Value) -> Result<Action, String> {
     })
 }
 
-fn required_string(args: &Value, key: &str) -> Result<String, String> {
+pub(crate) fn required_string(args: &Value, key: &str) -> Result<String, String> {
     opt_string(args, key)?.ok_or_else(|| format!("missing `{key}`"))
 }
 
-fn opt_string(args: &Value, key: &str) -> Result<Option<String>, String> {
+pub(crate) fn opt_string(args: &Value, key: &str) -> Result<Option<String>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v.as_str().map(|s| Some(s.to_owned())).ok_or_else(|| format!("`{key}` must be a string")),
     }
 }
 
-fn required_path(args: &Value, key: &str) -> Result<std::path::PathBuf, String> {
+pub(crate) fn required_path(args: &Value, key: &str) -> Result<std::path::PathBuf, String> {
     local_path(&required_string(args, key)?)
 }
 
-fn opt_path(args: &Value, key: &str) -> Result<Option<std::path::PathBuf>, String> {
+pub(crate) fn opt_path(args: &Value, key: &str) -> Result<Option<std::path::PathBuf>, String> {
     match opt_string(args, key)? {
         None => Ok(None),
         Some(s) => local_path(&s).map(Some),
     }
 }
 
-fn opt_bool(args: &Value, key: &str) -> Result<Option<bool>, String> {
+pub(crate) fn opt_bool(args: &Value, key: &str) -> Result<Option<bool>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v.as_bool().map(Some).ok_or_else(|| format!("`{key}` must be a boolean")),
     }
 }
 
-fn opt_f32(args: &Value, key: &str) -> Result<Option<f32>, String> {
+pub(crate) fn opt_f32(args: &Value, key: &str) -> Result<Option<f32>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => {
@@ -405,7 +411,7 @@ fn opt_f32(args: &Value, key: &str) -> Result<Option<f32>, String> {
     }
 }
 
-fn opt_u32(args: &Value, key: &str) -> Result<Option<u32>, String> {
+pub(crate) fn opt_u32(args: &Value, key: &str) -> Result<Option<u32>, String> {
     match opt_f32(args, key)? {
         None => Ok(None),
         Some(n) if n >= 0.0 && n <= u32::MAX as f32 => Ok(Some(n as u32)),
@@ -413,18 +419,18 @@ fn opt_u32(args: &Value, key: &str) -> Result<Option<u32>, String> {
     }
 }
 
-fn opt_u64(args: &Value, key: &str) -> Result<Option<u64>, String> {
+pub(crate) fn opt_u64(args: &Value, key: &str) -> Result<Option<u64>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v.as_u64().map(Some).ok_or_else(|| format!("`{key}` must be a non-negative integer")),
     }
 }
 
-fn opt_usize(args: &Value, key: &str) -> Result<Option<usize>, String> {
+pub(crate) fn opt_usize(args: &Value, key: &str) -> Result<Option<usize>, String> {
     Ok(opt_u64(args, key)?.map(|n| n as usize))
 }
 
-fn opt_vec3(args: &Value, key: &str) -> Result<Option<[f32; 3]>, String> {
+pub(crate) fn opt_vec3(args: &Value, key: &str) -> Result<Option<[f32; 3]>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => {
@@ -453,7 +459,7 @@ fn schema(properties: &Value, required: &[&str]) -> Value {
     })
 }
 
-fn tool(name: &str, description: &str, properties: &Value, required: &[&str]) -> Value {
+pub(crate) fn tool(name: &str, description: &str, properties: &Value, required: &[&str]) -> Value {
     json!({
         "name": name,
         "description": description,
@@ -666,6 +672,9 @@ pub fn tool_defs() -> Vec<Value> {
             &["topology_version", "patch"],
         ),
     ]
+    .into_iter()
+    .chain(crate::control::tool_defs())
+    .collect()
 }
 
 #[cfg(test)]
