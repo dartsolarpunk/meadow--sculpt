@@ -14,7 +14,7 @@ crate-type = ["cdylib"]
 path = "src/lib.rs"
 
 [target.'cfg(target_os = "android")'.dependencies]
-oxy-app = { path = "../oxy-app", default-features = false }
+oxy-app = { path = "../oxy-app", default-features = false, features = ["claude"] }
 winit = { workspace = true, features = ["android-native-activity"] }
 android_logger = "0.15"
 log.workspace = true

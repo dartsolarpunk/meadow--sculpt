@@ -2802,6 +2802,7 @@ dependencies = [
  "meadow-sim",
  "miniz_oxide 0.9.1",
  "muda",
+ "oxy-claude",
  "oxy-doc",
  "oxy-history",
  "oxy-io",
@@ -2823,6 +2824,14 @@ dependencies = [
  "winit",
  "winresource",
  "zune-jpeg",
+]
+
+[[package]]
+name = "oxy-claude"
+version = "6.0.0"
+dependencies = [
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]
@@ -2922,6 +2931,15 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "serde_json",
  "wasmi",
+]
+
+[[package]]
+name = "oxy-relay"
+version = "6.0.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

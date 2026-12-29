@@ -2,13 +2,17 @@
 
 // Release builds on Windows are GUI apps: no console window.
 
+mod activity;
 mod agent;
+mod agent_control;
 mod alpha_library;
 mod app;
 mod blend_export;
 mod bridge;
 mod brush_looks;
 mod brush_shelves;
+mod claude_host;
+mod claude_panel;
 mod cloth_ui;
 mod color_filter_ui;
 mod custom_layout;

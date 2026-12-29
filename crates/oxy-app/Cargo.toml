@@ -17,6 +17,10 @@ path = "src/main.rs"
 # Off in Meadow Sculpt: the updater would fetch OxyBrush releases, signed with their key.
 default = []
 updater = ["oxy-update/network"]
+# The Claude panel's HTTPS to api.anthropic.com (docs/rfcs/0092-claude-connector.md):
+# opt-in at runtime, off until the user turns it on and saves their own API key.
+# Same ureq/rustls stack as the updater. On in the Android build (meadow-android).
+claude = ["oxy-claude/network"]
 
 [dependencies]
 oxy-mesh.workspace = true
@@ -27,6 +31,7 @@ oxy-render.workspace = true
 oxy-doc.workspace = true
 oxy-topo.workspace = true
 oxy-mcp.workspace = true
+oxy-claude.workspace = true
 oxy-plugin.workspace = true
 meadow-sim.workspace = true
 glam.workspace = true

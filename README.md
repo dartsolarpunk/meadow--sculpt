@@ -193,10 +193,31 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   geometry, parents and materials. Details and limits:
   [docs/formats/blend-export.md](docs/formats/blend-export.md).
 
+## Claude in the app
+
+**Tools > Claude…** opens a chat with Claude, who can run the app for you: menus and commands, brushes, pieces,
+transforms, physics (roles, settings, bake, play), export, the camera and strokes in the viewport. Every change is one
+undo step labelled **Claude:**, and each tool call shows in the chat as it runs. Type with the keyboard, or on a
+tablet tap the box to bring up the on-screen keyboard (its dictation key works too; a hands-free voice mode is
+designed but not in this build).
+
+- **Your own key, off by default.** In the panel's **Setup**, tick *Let Claude use the internet* and paste an API key
+  from the [Anthropic Console](https://platform.claude.com) (API keys). The key stays on this device, in its own file
+  beside the settings, readable only by you; usage is billed to your Console account. Claude.ai subscriptions can't
+  sign in to other apps. Pick the model (Claude Opus 5.6 by default) and how hard it thinks.
+- **Share view with Claude** is a switch in the panel, off at every launch. While it's on, a red-dot badge sits on the
+  viewport and each message carries a picture of it; with it off, Claude follows along from the scene summary and the
+  activity feed (what's loaded, operations as they run, their results).
+- Nothing goes to Meadow Sculpt's servers. Automated runs never connect.
+
+The same tools are on the local MCP server for Claude Desktop, Claude Code and other agents on your computer
+([docs/mcp.md](docs/mcp.md)). Design, voice and the plan to add Meadow Sculpt to the Claude app's connector list:
+[RFC 0092](docs/rfcs/0092-claude-connector.md).
+
 ## Build it yourself
 
 ```sh
-# Desktop (any OS): the same as OxyBrush
+# Desktop (any OS): the same as OxyBrush; add --features claude for the Claude panel's network access
 cargo run --release -p oxy-app
 
 # Android: Rust 1.99.1, the NDK, cargo-ndk, Java 17 and Gradle 8.9+

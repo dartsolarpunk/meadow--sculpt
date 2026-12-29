@@ -560,6 +560,8 @@ fn tools_menu(ed: &Editor, busy: bool) -> Vec<Node> {
         }
     }
     vec![
+        cmd(Cmd::ClaudePanel, "Claude…"),
+        Node::Separator,
         cmd(Cmd::Measure, "Measure…"),
         cmd(Cmd::DeformWindow, "Deform…"),
         cmd(Cmd::ClothFilter, "Cloth Filter…"),

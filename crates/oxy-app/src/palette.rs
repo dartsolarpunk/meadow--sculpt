@@ -248,6 +248,7 @@ fn commands_always(ed: &Editor) -> Vec<Entry> {
             Editor::drape_open,
         ),
         cmd(ed, Cmd::ClothBrush, "cloth fabric pull folds wrinkles", Editor::cloth_toggle_brush),
+        cmd(ed, Cmd::ClaudePanel, "claude ai assistant chat agent help voice anthropic", Editor::claude_open),
         cmd(ed, Cmd::DenseCloth, "cloth mesh limit dense 24000 250000 triangles", Editor::cloth_toggle_dense),
         cmd(
             ed,
