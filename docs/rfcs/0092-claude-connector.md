@@ -267,6 +267,16 @@ costs nothing), no paid features, no secrets to configure.
   (alphabet without 0/O/1/I/L; case, spaces and the dash don't matter).
   Strict CSP (`form-action` only itself and the redirect origin,
   `frame-ancestors 'none'`), no-store, no referrer.
+- **Its own pages:** `/help` (what the connector is, pairing in the app and
+  in Claude or Claude Code, what Claude can do, Share view, troubleshooting),
+  `/privacy` (what is stored and for how long, what only passes through,
+  Cloudflare and Anthropic, deletion, contact) and the app icon at
+  `/icon.png` (the 512 px PNG from `packaging/meadow/`, bundled by
+  `npm run icon`) and `/icon.svg`. Same styling and headers as the pairing
+  page (no scripts, `default-src 'none'`, no cookies); linked from its
+  footer and from the OAuth metadata (`service_documentation`,
+  `op_policy_uri`, `resource_documentation`, `resource_policy_uri`).
+  Directory readiness: [docs/connector-directory.md](../connector-directory.md).
 - **Rate limits:** 10 pairing attempts per address per 10 minutes, 500
   wrong codes relay-wide per 10 minutes, 5 new devices per address per 10
   minutes. Codes are single use and last 10 minutes (31⁸ ≈ 8.5 × 10¹¹
@@ -419,6 +429,9 @@ Nothing in the relay requires it.
 - Try it from claude.ai, the mobile app and Claude Code once deployed (not
   possible from this environment).
 - Read the pairing page wording (`relay/src/page.ts`).
+- Read and approve `/privacy` and `/help` (`relay/src/pages.ts`), and confirm
+  the support contact: the pages point to the GitHub issues page because the
+  repository names no support email.
 
 `crates/oxy-relay` remains as a Rust model of the same pairing and token
 rules, with tests; it is not deployed.
@@ -450,7 +463,7 @@ rules, with tests; it is not deployed.
   automated runs never start a chat.
 - Headless screenshots of the panel (`MEADOW_DEMO_CLAUDE=chat|running|setup|remote|pairing`).
 - Remote connector:
-  - `relay/`: `npm test` runs 19 tests inside the Workers runtime
+  - `relay/`: `npm test` runs 24 tests inside the Workers runtime
     (Miniflare): metadata, 401 challenge, DCR (signed ids, refused
     redirects, tampering), the pairing page (CSP, unregistered redirects,
     non-S256), PKCE, single-use codes and pairing codes, another client or
@@ -459,8 +472,10 @@ rules, with tests; it is not deployed.
     fake device (ids restored, image content intact, unknown methods kept
     local), offline answers and reconnecting with the saved token, revoke
     and forget from the app, wrong device tokens, one app per device, RFC
-    7009 revocation, registration rate limits. `npx tsc --noEmit` clean;
-    `wrangler deploy --dry-run` bundles (42 KiB).
+    7009 revocation, registration rate limits, and the help, privacy and
+    icon routes (headers, no cookies, self-contained). `npx tsc --noEmit`
+    clean; `wrangler deploy --dry-run` bundles one file (340 KiB, most of
+    it the icon).
   - `oxy-connector`: WebSocket framing against an in-memory socket (RFC 6455
     accept key, frames split 3 bytes at a time, fragmentation, pings, close,
     masked/oversized/invalid frames, refused upgrades, header injection),

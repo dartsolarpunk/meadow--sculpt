@@ -397,8 +397,18 @@ describe("MCP forwarding", () => {
     ).json()) as any;
     expect(call.result.isError).toBe(true);
     expect(call.result.content[0].text).toContain("isn't connected");
+    // The status tool is answered by the relay, as a normal result.
+    const status = (await (
+      await rpc(tokens.access_token, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "meadow_status", arguments: {} } })
+    ).json()) as any;
+    expect(status.result.isError).toBe(false);
+    expect(status.result.content[0].text).toContain("isn't connected right now");
     // The app comes back with its saved token and the grant still works.
     const back = await FakeDevice.connect(device.token);
+    const online = (await (
+      await rpc(tokens.access_token, { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "meadow_status", arguments: {} } })
+    ).json()) as any;
+    expect(online.result).toEqual({ content: [{ type: "text", text: "Meadow Sculpt is open and connected." }], isError: false });
     const again = (await (await rpc(tokens.access_token, { jsonrpc: "2.0", id: 3, method: "tools/list" })).json()) as any;
     expect(again.result.tools[0].name).toBe("scene_summary");
     expect(back.calls).toHaveLength(1);
@@ -440,5 +450,105 @@ describe("MCP forwarding", () => {
     for (let i = 0; i < 5; i++) await FakeDevice.connect(undefined, "10.7.7.7");
     const res = await SELF.fetch(`${BASE}/device`, { headers: { Upgrade: "websocket", "CF-Connecting-IP": "10.7.7.7" } });
     expect(res.status).toBe(429);
+  });
+});
+
+describe("public pages", () => {
+  const SECURITY = ["X-Frame-Options", "Referrer-Policy", "X-Content-Type-Options"];
+
+  async function signInPage(): Promise<Response> {
+    const client = await registerClient();
+    const { challenge } = await pkce();
+    return SELF.fetch(`${BASE}/authorize?${new URLSearchParams(authParams(client, challenge))}`);
+  }
+
+  function expectSafeHtml(res: Response, html: string, signIn: Response) {
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("Set-Cookie")).toBeNull();
+    for (const h of SECURITY) expect(res.headers.get(h), h).toBe(signIn.headers.get(h));
+    const csp = res.headers.get("Content-Security-Policy")!;
+    for (const d of ["default-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "img-src 'self'"]) expect(csp).toContain(d);
+    expect(csp).not.toContain("script-src");
+    expect(csp).not.toContain("form-action"); // no forms on these pages
+    // Self-contained: no scripts, nothing loaded from another host, links to each other.
+    expect(html).not.toMatch(/<script/i);
+    expect(html).not.toMatch(/src="https?:/i);
+    expect(html).toContain('href="/help"');
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain('src="/icon.png"');
+  }
+
+  it("serves /help with the pairing steps for this relay's own address", async () => {
+    const signIn = await signInPage();
+    const res = await SELF.fetch(`${BASE}/help`);
+    const html = await res.text();
+    expectSafeHtml(res, html, signIn);
+    expect(html).toContain(`<code>${BASE}/mcp</code>`);
+    expect(html).toContain(`claude mcp add --transport http meadow-sculpt ${BASE}/mcp`);
+    expect(html).toContain("Add custom connector");
+    expect(html).toContain("Let my Claude app control Meadow Sculpt");
+    expect(html).toContain("Connect to Claude (remote)");
+    expect(html).toContain("Share view with Claude");
+    expect(html).toContain("Meadow Sculpt isn't connected right now");
+    expect((await SELF.fetch(`${BASE}/help`, { method: "POST" })).status).toBe(405);
+  });
+
+  it("serves /privacy describing what is stored, how to delete it, and a contact", async () => {
+    const signIn = await signInPage();
+    const res = await SELF.fetch(`${BASE}/privacy`);
+    const html = await res.text();
+    expectSafeHtml(res, html, signIn);
+    for (const s of [
+      "SHA-256",
+      "no cookies",
+      "no analytics",
+      "keeps no logs",
+      "Share view with Claude",
+      "Disconnect all",
+      "Forget this device",
+      "IP address",
+      "60 minutes",
+      "30 days",
+      "Cloudflare",
+      "Anthropic",
+      "https://github.com/dartsolarpunk/meadow--sculpt/issues",
+    ]) {
+      expect(html, s).toContain(s);
+    }
+  });
+
+  it("links help and privacy from the sign-in page", async () => {
+    const html = await (await signInPage()).text();
+    expect(html).toContain('<a href="/help">Help</a>');
+    expect(html).toContain('<a href="/privacy">Privacy</a>');
+  });
+
+  it("serves the app icon as PNG and SVG", async () => {
+    const png = await SELF.fetch(`${BASE}/icon.png`);
+    expect(png.status).toBe(200);
+    expect(png.headers.get("Content-Type")).toBe("image/png");
+    expect(png.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(png.headers.get("Set-Cookie")).toBeNull();
+    const bytes = new Uint8Array(await png.arrayBuffer());
+    expect([...bytes.slice(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    // IHDR: 512 x 512.
+    const view = new DataView(bytes.buffer);
+    expect([view.getUint32(16), view.getUint32(20)]).toEqual([512, 512]);
+    const svg = await SELF.fetch(`${BASE}/icon.svg`);
+    expect(svg.headers.get("Content-Type")).toBe("image/svg+xml");
+    expect(svg.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    const text = await svg.text();
+    expect(text.startsWith("<svg")).toBe(true);
+    expect(text).not.toMatch(/<script/i);
+  });
+
+  it("points the OAuth metadata at the relay's own help and privacy pages", async () => {
+    const pr = (await (await SELF.fetch(`${BASE}/.well-known/oauth-protected-resource/mcp`)).json()) as any;
+    expect(pr.resource_documentation).toBe(`${BASE}/help`);
+    expect(pr.resource_policy_uri).toBe(`${BASE}/privacy`);
+    const as = (await (await SELF.fetch(`${BASE}/.well-known/oauth-authorization-server`)).json()) as any;
+    expect(as.service_documentation).toBe(`${BASE}/help`);
+    expect(as.op_policy_uri).toBe(`${BASE}/privacy`);
   });
 });
