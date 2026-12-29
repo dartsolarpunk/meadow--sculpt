@@ -192,9 +192,12 @@ impl Editor {
     pub(crate) fn multi_gizmo_down(&mut self, p: Vec2) -> bool {
         let Some(layout) = self.gizmo_layout() else { return false };
         let local = self.canvas_local(p);
-        let Some(handle) = layout.pick(local, pose::PICK_PT * self.pixels_per_point) else { return false };
+        let Some(handle) = layout.pick(local, self.gizmo_pick_px()) else { return false };
         if self.job.is_some() {
             self.status = "Wait for the background job to finish first".into();
+            return true;
+        }
+        if self.refuse_locked_selection() {
             return true;
         }
         let (mode, handle) = pose::operation(self.gizmo.unwrap_or(GizmoMode::Move), handle);
@@ -257,7 +260,7 @@ impl Editor {
     }
 
     pub(crate) fn multi_gizmo_moved(&mut self, pos: Vec2) {
-        let snap = (self.gizmo_snap || self.modifiers.shift).then_some(self.gizmo_snap_steps);
+        let snap = self.gizmo_drag_snap();
         let right = self.camera.forward().cross(self.camera.up()).normalize_or(Vec3::X);
         let (up, forward) = (self.camera.up(), self.camera.forward());
         let Drag::MultiGizmo(g) = &mut self.drag else { return };
@@ -332,6 +335,80 @@ impl Editor {
             self.living_record_transform(piece);
         }
         self.status = format!("{} {n} pieces (one undo step)", g.mode.label());
+    }
+
+    /// Transform every piece the gizmo works on (the pick, or a picked
+    /// group) by `t` about `pivot`, each through its own mask, as one undo
+    /// step named `label`.
+    pub(crate) fn transform_pieces(&mut self, label: &str, pivot: Vec3, t: &pose::Transform) -> bool {
+        if self.job.is_some() {
+            self.status = "Wait for the background job to finish first".into();
+            return false;
+        }
+        if self.refuse_locked_selection() {
+            return false;
+        }
+        if !t.linear.is_finite() || !t.translate.is_finite() || t.linear.determinant() <= 1e-8 {
+            self.status = "That transform would flatten or mirror the pieces".into();
+            return false;
+        }
+        self.restore_light_pieces(None);
+        let mut steps = Vec::new();
+        for i in self.gizmo_pieces() {
+            let piece = &mut self.scene.pieces[i];
+            let weights = pose::weights(&piece.mesh);
+            if weights.iter().all(|&w| w <= 0.0) {
+                continue;
+            }
+            let before = piece.mesh.clone();
+            let original = piece.mesh.positions.clone();
+            let moved = pose::apply(&mut piece.mesh, &original, &weights, pivot, t, &pose::GizmoMirror::NONE);
+            piece.mesh.update_after_move(&moved);
+            piece.mesh.tighten_bounds();
+            steps.push(Step::Topology { piece: piece.id, previous: before, previous_multires: piece.multires.clone() });
+        }
+        if steps.is_empty() {
+            self.status = "Nothing to move: everything is masked or hidden".into();
+            return false;
+        }
+        let ids: Vec<u64> = steps
+            .iter()
+            .filter_map(|s| match s {
+                Step::Topology { piece, .. } => Some(*piece),
+                _ => None,
+            })
+            .collect();
+        let n = steps.len();
+        self.history.record_compound(format!("{label} ({n} pieces)"), steps);
+        if self.living.enabled {
+            for id in ids {
+                self.living_record_transform(id);
+            }
+        }
+        self.status = format!("{label}: {n} pieces moved together (one undo step)");
+        true
+    }
+
+    /// The typed values (gizmo bar) for several pieces or a group: move by
+    /// the offset, turn by the angles and scale by the factors, about the
+    /// middle of their bounds along the world axes. One undo step; the
+    /// fields go back to zero afterwards.
+    pub fn set_group_numeric(&mut self) -> bool {
+        let n = self.gizmo_numeric;
+        if n.scale.cmple(Vec3::ZERO).any() {
+            self.status = "Scale must be above 0".into();
+            return false;
+        }
+        let Some(pivot) = self.multi_gizmo_pivot() else { return false };
+        let t = pose::numeric_transform(glam::Mat3::IDENTITY, n.offset, n.degrees, n.scale);
+        if t == pose::Transform::IDENTITY {
+            return false;
+        }
+        let done = self.transform_pieces("Transform (typed values)", pivot, &t);
+        if done {
+            self.gizmo_numeric = crate::gizmo_ops::Numeric { uniform: n.uniform, ..Default::default() };
+        }
+        done
     }
 
     /// Escape during a multi-piece drag: put every piece back.

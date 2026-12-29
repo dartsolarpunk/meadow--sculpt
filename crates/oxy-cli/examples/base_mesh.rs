@@ -57,6 +57,7 @@ fn main() {
         vdm_base: None,
         physics: None,
         physics_bake: None,
+        groups: Default::default(),
         live_boolean: None,
     };
     oxy_doc::format::save(&scene, std::path::Path::new(out)).expect("save");

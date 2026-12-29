@@ -52,6 +52,9 @@ pub struct AutoRun {
     pub splash_at: Option<f32>,
     /// Open the Theme window on its Colors tab (`--open-theme`, for screenshots of the icon set).
     pub open_theme: bool,
+    /// Open the transform gizmo once the files are open (`--gizmo piece|group`;
+    /// `group` first picks the first group in the Pieces list), for screenshots.
+    pub open_gizmo: Option<bool>,
 }
 
 type AppliedThemeKey = (
@@ -2959,6 +2962,15 @@ impl ApplicationHandler for App {
                 if self.auto.demo && self.frames == 2 {
                     self.auto.demo = false;
                     self.run_demo();
+                }
+                if self.frames == 2
+                    && let Some(group) = self.auto.open_gizmo.take()
+                {
+                    let first = self.editor.scene.groups.list.first().map(|g| g.id);
+                    if let Some(g) = first.filter(|_| group) {
+                        self.editor.select_group(g);
+                    }
+                    self.editor.toggle_gizmo(crate::pose::GizmoMode::Combined);
                 }
                 return;
             }

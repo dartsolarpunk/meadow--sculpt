@@ -35,6 +35,8 @@ enum Change {
     LiveBoolean(Option<oxy_doc::live_boolean::Setup<u64>>),
     Cameras(oxy_doc::cameras::ShotCameras),
     Physics(Option<Box<oxy_doc::physics::Physics<u64>>>),
+    /// The Pieces list's groups and which pieces are in them.
+    Groups(Box<oxy_doc::groups::Groups>),
     /// Points edited in place. `topology` is the mesh's topology version
     /// when they were recorded: the snapshots only fit that mesh.
     Chunks {
@@ -144,6 +146,10 @@ pub enum Step {
     Physics {
         previous: Option<oxy_doc::physics::Physics<u64>>,
     },
+    /// The groups in the Pieces list (and their members) before the change.
+    Groups {
+        previous: oxy_doc::groups::Groups,
+    },
     /// The previous project reference list. Pixel buffers are shared.
     References {
         previous: Vec<oxy_doc::ReferenceImage>,
@@ -233,6 +239,7 @@ impl From<Step> for Change {
             Step::LiveBoolean { previous } => Change::LiveBoolean(previous),
             Step::Cameras { previous } => Change::Cameras(previous),
             Step::Physics { previous } => Change::Physics(previous.map(Box::new)),
+            Step::Groups { previous } => Change::Groups(Box::new(previous)),
             Step::Topology { piece, previous, previous_multires } => {
                 Change::Topology { piece, mesh: Box::new(previous), multires: previous_multires.map(Box::new) }
             }
@@ -335,6 +342,7 @@ impl Change {
             | Change::References(_)
             | Change::Cameras(_)
             | Change::Physics(_)
+            | Change::Groups(_)
             | Change::LiveBoolean(_) => None,
             Change::Compound(c) => {
                 let first = c.first()?.single_piece()?;
@@ -367,7 +375,11 @@ impl Change {
             Change::MatcapColor { piece, .. } => *piece == Some(id),
             Change::Piece { piece, .. } => piece.as_ref().is_some_and(|p| p.id == id),
             Change::Reorder { .. } => true,
-            Change::References(_) | Change::Cameras(_) | Change::Physics(_) | Change::LiveBoolean(_) => false,
+            Change::References(_)
+            | Change::Cameras(_)
+            | Change::Physics(_)
+            | Change::Groups(_)
+            | Change::LiveBoolean(_) => false,
             Change::Compound(c) => c.iter().any(|x| x.touches(id)),
         }
     }
@@ -429,6 +441,9 @@ impl Change {
             Change::LiveBoolean(setup) => setup.as_ref().map_or(0, |s| std::mem::size_of_val(s.tools.as_slice())),
             Change::Cameras(cameras) => cameras.shots.iter().map(|shot| shot.name.capacity() + 128).sum(),
             Change::Physics(physics) => 160 + physics.as_ref().map_or(0, |p| p.roles.len() * 48),
+            Change::Groups(groups) => {
+                64 + groups.list.iter().map(|g| 64 + g.name.capacity()).sum::<usize>() + groups.members.len() * 48
+            }
             Change::Compound(c) => c.iter().map(Change::bytes).sum(),
         }
     }
@@ -452,6 +467,10 @@ impl Change {
             }
             Change::References(previous) => {
                 std::mem::swap(previous, &mut scene.references);
+                None
+            }
+            Change::Groups(previous) => {
+                std::mem::swap(previous.as_mut(), &mut scene.groups);
                 None
             }
             Change::Chunks { piece, topology, snaps } => {
@@ -1175,6 +1194,30 @@ mod tests {
         assert!(s.physics.is_none());
         h.redo(&mut s);
         assert_eq!(s.physics, Some(physics));
+    }
+
+    #[test]
+    fn group_changes_undo_and_redo_with_piece_visibility() {
+        let mut s = scene();
+        let mut h = History::default();
+        let id = s.active().id;
+        let previous = s.groups.clone();
+        let g = s.groups.add("Body", None);
+        s.groups.members.insert(id, g);
+        h.record("Add group", Step::Groups { previous });
+        // Hiding the group hides its pieces too, as one step.
+        let previous = s.groups.clone();
+        s.groups.get_mut(g).unwrap().hidden = true;
+        s.active_mut().visible = false;
+        h.record_compound("Hide Body", vec![Step::Groups { previous }, Step::Visible { piece: id, previous: true }]);
+        assert_eq!(h.undo(&mut s).as_deref(), Some("Hide Body"));
+        assert!(s.active().visible && !s.groups.get(g).unwrap().hidden);
+        assert_eq!(h.undo(&mut s).as_deref(), Some("Add group"));
+        assert!(s.groups.is_empty() && s.group_of(id).is_none());
+        h.redo(&mut s);
+        h.redo(&mut s);
+        assert_eq!(s.group_of(id), Some(g));
+        assert!(!s.active().visible && s.groups.get(g).unwrap().hidden);
     }
 
     /// Move vertex 0 of piece `id` by `d`, as one recorded stroke.

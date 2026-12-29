@@ -124,6 +124,36 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   full quality. Turning Live off keeps the frames simulated so far.
 
 ## Blender: send scenes with physics, open and save .blend files
+## Groups, the transform gimbal and Boolean tools
+
+- **Groups in the Pieces list.** **+ Group** (next to **+ Add**) makes a group holding the active piece and the pieces
+  you Ctrl/Cmd+clicked; with nothing picked it makes an empty one. Drag pieces onto a group row (or right-click a
+  piece > **Move to group…**) to put them in; drag a group onto another to nest it. Each group row folds open or shut,
+  hides or shows everything in it (eye), and locks it (padlock: nothing inside can be sculpted, moved, typed into,
+  used by a Boolean or deleted). Double-click the name to rename it. Right-click a group for **New group inside**,
+  **Put this group in…**, **Ungroup (keep the pieces)**, **Delete group and its pieces** and the Boolean tools on
+  the group. Every change is one undo step (folding is not). A piece parented under another piece is in its
+  parent's group. Groups are saved in projects (a new `GRPS` section that older versions skip).
+- **Move a group as one.** Click a group's name: its pieces become the pick, and the transform gizmo (**T**) moves,
+  turns and scales them together, as one undo step per drag. The gizmo bar then shows **Move / Rotate / Scale**
+  fields for all of them (world axes, about their middle); **Apply** or Enter applies them as one undo step.
+- **The gimbal on each object** is the combined gizmo: arrows move along an axis, squares move in a plane, the centre
+  dot moves in the view, the coloured rings turn about an axis and the outer ring about the view, the cubes scale
+  along an axis and the circle round the centre scales evenly. Its bar has the typed values for the piece.
+- **Snapping.** **Snap** in the gizmo bar, then **Move**, **Rotate** and **Scale** next to it switch each kind on or
+  off on its own. **Steps** sets the move step and the scale step (any decimal, e.g. 0.25 or 0.1), the angle
+  (e.g. 15°), the decimal places the fields show, and the **Handle size** (Large for fingers on a tablet; the
+  Android build starts at Large). Holding Shift while dragging snaps all three. All of it is kept in your settings.
+- **Boolean tools** under the Pieces buttons work on the pick or a picked group: **Join** (as they are),
+  **Union**, **Difference** (the others cut out of the active piece), **Intersection**, and **Join & retessellate**,
+  which joins them and rebuilds one clean, even surface (Tessera Projection Remesh; until that port is merged it
+  uses the voxel remesh). Each runs in the background and lands as one undo step; the active piece keeps the result,
+  its name and its group.
+- **Exports keep the groups.** GLB/glTF write each group as a node holding its pieces and subgroups (Blender's importer
+  shows them as empties with the pieces under them), OBJ writes a `g Body/Arms` line before each piece's `o` line, and
+  importing those files back makes the same groups.
+
+## Blender: send scenes with physics, open .blend files
 
 - **File → Export type → Blender (Tessera) .glb**, or any glTF/GLB export with **Include
   physics & animation** ticked (on by default), writes standard glTF 2.0 that also carries the

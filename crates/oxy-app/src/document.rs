@@ -218,6 +218,11 @@ pub struct Document {
     pub piece_pick: Vec<u64>,
     pub piece_select_anchor: Option<u64>,
     pub folded_pieces: HashSet<u64>,
+    /// The group picked in the Pieces list: its pieces are the active piece
+    /// and the pick, so the gizmo moves them as one.
+    pub selected_group: Option<u64>,
+    /// The group whose name is being edited in the Pieces list.
+    pub renaming_group: Option<u64>,
     pub piece_filter: String,
     pub renaming_piece: Option<u64>,
     pub rename_text: String,
@@ -472,6 +477,8 @@ impl Document {
             piece_pick: Vec::new(),
             piece_select_anchor: None,
             folded_pieces: HashSet::new(),
+            selected_group: None,
+            renaming_group: None,
             piece_filter: String::new(),
             renaming_piece: None,
             rename_text: String::new(),
