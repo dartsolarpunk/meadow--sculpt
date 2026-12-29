@@ -15,6 +15,12 @@
 //! stopped bake, or a bake that is out of date) shows the rest pose. Drape garment is a quick
 //! way into the same bake: it sets the garment's cloth role and the scene settings, then bakes
 //! here, so a drape plays and scrubs on the play bar and is rebaked from either window.
+//!
+//! The solvers are wrapped in `Sim`, stepped one frame at a time: a bake runs it over the whole
+//! range on a job, and with the play bar's Live switch on (`live`) a worker steps it just ahead
+//! of the playhead while playing, filling the same `Cache` frame by frame so scrubbing, Apply,
+//! saving and export treat live frames like baked ones. A change during live playback restarts
+//! the solver from the frame on screen, carrying its positions and velocities over.
 
 use crate::editor::{Drag, Editor, JobResult};
 use glam::{Vec2, Vec3};
@@ -30,6 +36,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
+
+mod live;
 
 /// Points per simulated fur guide.
 const STRAND_POINTS: usize = 8;
@@ -67,6 +75,11 @@ pub(crate) struct Timeline {
     show_last: bool,
     /// The generation of the live bake preview on screen.
     preview_shown: u64,
+    /// The play bar's Live switch: play simulates in real time instead of playing a bake.
+    pub live: bool,
+    live_run: Option<live::LiveRun>,
+    /// Playback is waiting for the live solver to reach the next frame.
+    pub live_waiting: bool,
 }
 
 impl Default for Timeline {
@@ -90,6 +103,9 @@ impl Default for Timeline {
             edit_before: None,
             show_last: false,
             preview_shown: 0,
+            live: false,
+            live_run: None,
+            live_waiting: false,
         }
     }
 }
@@ -314,64 +330,141 @@ pub(crate) fn can_be(piece: &Piece, role: Role) -> bool {
     }
 }
 
-/// Run the bake. Called on the worker thread; also directly by tests.
-fn simulate(
-    input: Input,
-    stop: &AtomicBool,
-    live: &Mutex<Progress>,
-    preview: &Mutex<Preview>,
-) -> Result<Outcome, String> {
-    let Input { document, physics: p, sources, cloth: cloth_in, hair: hair_in, bodies } = input;
-    let env = environment(&p);
-    let fps = f32::from(p.fps.max(1));
-    let dt = 1.0 / fps;
-    // Enough steps that each is no longer than the solvers' 1/60 s tuning, times the substeps.
-    let steps = (u32::from(p.substeps.max(1)) * (60.0 / fps).ceil().max(1.0) as u32).max(1);
-    let h = dt / steps as f32;
-    let total = p.frame_count();
-    if let Ok(mut l) = live.lock() {
-        l.total = total;
+/// The solvers set up for one scene, stepped a frame at a time: the bake runs it over the whole
+/// range, and live playback (`live`) steps it just ahead of the playhead.
+pub(crate) struct Sim {
+    env: Environment,
+    dt: f32,
+    steps: u32,
+    h: f32,
+    cloth_in: Vec<ClothInput>,
+    cloths: Vec<Cloth>,
+    /// Dense pieces run on a decimated proxy: its embedding in the full mesh, per piece.
+    proxies: Vec<Option<Embedding>>,
+    hair_in: Vec<HairInput>,
+    hairs: Vec<Hair>,
+    hair_rest: Vec<Vec<Vec<Vec3>>>,
+    /// The solver quality the settings ask for, per cloth (live playback may run lighter).
+    base_quality: Vec<Quality>,
+    field: Vec<Vec3>,
+}
+
+/// One simulated frame: every cloth piece's positions on its full mesh and every hair piece's
+/// guide headings.
+pub(crate) struct SimFrame {
+    pub cloth: Vec<Vec<Vec3>>,
+    pub hair: Vec<Vec<Vec2>>,
+}
+
+/// The moving part of a simulation (positions and velocities), to carry it into a rebuilt
+/// `Sim` when settings or colliders change during live playback.
+#[derive(Clone, Default)]
+pub(crate) struct SimState {
+    cloth: Vec<(u64, Vec<Vec3>, Vec<Vec3>)>,
+    hair: Vec<(u64, Vec<Vec3>, Vec<Vec3>)>,
+}
+
+impl Sim {
+    fn new(
+        p: &Physics<u64>,
+        cloth_in: Vec<ClothInput>,
+        hair_in: Vec<HairInput>,
+        bodies: &[(Vec<Vec3>, Vec<[u32; 3]>)],
+    ) -> Self {
+        let env = environment(p);
+        let fps = f32::from(p.fps.max(1));
+        let dt = 1.0 / fps;
+        // Enough steps that each is no longer than the solvers' 1/60 s tuning, times the substeps.
+        let steps = (u32::from(p.substeps.max(1)) * (60.0 / fps).ceil().max(1.0) as u32).max(1);
+        let h = dt / steps as f32;
+        let mut cloths = Vec::new();
+        let mut proxies: Vec<Option<Embedding>> = Vec::new();
+        let mut base_quality = Vec::new();
+        for c in &cloth_in {
+            let (positions, triangles, pins, proxy) = if c.positions.len() > PROXY_ABOVE {
+                let coarse =
+                    oxy_topo::decimate(&Mesh::new(c.positions.clone(), c.triangles.clone()), PROXY_TRIANGLES).to_data();
+                let embedding = Embedding::new(&c.positions, &coarse.positions, &coarse.triangles);
+                let nearest = meadow_sim::nearest_points(&coarse.positions, &c.positions);
+                let pins = nearest.iter().map(|&i| c.pins.get(i as usize).copied().unwrap_or(0.0)).collect::<Vec<_>>();
+                (coarse.positions, coarse.triangles, pins, Some(embedding))
+            } else {
+                (c.positions.clone(), c.triangles.clone(), c.pins.clone(), None)
+            };
+            proxies.push(proxy);
+            let mut fabric = cloth_fabric(&c.role);
+            fabric.margin = c.thickness;
+            fabric.thickness = c.thickness * 0.5;
+            let mut quality = QUALITY[usize::from(p.quality.min(2))];
+            quality.self_collision = c.role.self_collision;
+            base_quality.push(quality);
+            let edge = mean_edge(&positions, &triangles).max(1e-6);
+            let mut cloth = Cloth::new(positions, triangles, fabric, quality);
+            cloth.gravity = env.gravity;
+            cloth.up = env.up;
+            cloth.ground = env.ground.map(|g| g - c.thickness);
+            cloth.air_drag = env.air_drag;
+            cloth.collision_reach = 2.0 * edge;
+            let cell = 4.0 * c.thickness + cloth.collision_reach;
+            for (bp, bt) in bodies {
+                cloth.add_collider(Collider::new(bp, bt, cell));
+            }
+            cloth.pin_weights(&pins);
+            cloths.push(cloth);
+        }
+        let mut hairs = Vec::new();
+        let mut hair_rest = Vec::new();
+        for hi in &hair_in {
+            let rest = hi.rig.rest_strands(&hi.coat, &hi.mesh);
+            let mean = hi.rig.lengths.iter().sum::<f32>() / hi.rig.len().max(1) as f32;
+            let r = hi.role;
+            let params = HairParams {
+                gravity: env.gravity,
+                damping: 1.0 - 0.5 * r.damping.clamp(0.0, 1.0),
+                // Pulled back to the groom a little each substep: soft fur blows over, stiff fur shivers.
+                rest_shape: 0.004 + 0.25 * r.stiffness * r.stiffness,
+                rest_shape_root: 1.0,
+                rest_shape_tip: 0.15,
+                bend_compliance: 2e-4 + (1.0 - r.stiffness) * 1e-2,
+                collision_radius: 0.03 * mean,
+                wind_drag: 0.8 * r.wind_response,
+                air_drag: env.air_drag,
+                substeps: 2,
+                ..HairParams::default()
+            };
+            let mut hair = Hair::new(&rest, params);
+            if r.collide {
+                let cell = (0.5 * mean).max(1e-4);
+                hair.add_collider(Collider::new(&hi.mesh.positions, &hi.mesh.triangles, cell));
+                for (bp, bt) in bodies {
+                    hair.add_collider(Collider::new(bp, bt, cell));
+                }
+            }
+            hairs.push(hair);
+            hair_rest.push(rest);
+        }
+        Self {
+            env,
+            dt,
+            steps,
+            h,
+            cloth_in,
+            cloths,
+            proxies,
+            hair_in,
+            hairs,
+            hair_rest,
+            base_quality,
+            field: Vec::new(),
+        }
     }
 
-    let mut cloths = Vec::new();
-    // Dense pieces run on a decimated proxy: its embedding in the full mesh, per piece.
-    let mut proxies: Vec<Option<Embedding>> = Vec::new();
-    for c in &cloth_in {
-        let (positions, triangles, pins, proxy) = if c.positions.len() > PROXY_ABOVE {
-            let coarse =
-                oxy_topo::decimate(&Mesh::new(c.positions.clone(), c.triangles.clone()), PROXY_TRIANGLES).to_data();
-            let embedding = Embedding::new(&c.positions, &coarse.positions, &coarse.triangles);
-            let nearest = meadow_sim::nearest_points(&coarse.positions, &c.positions);
-            let pins = nearest.iter().map(|&i| c.pins.get(i as usize).copied().unwrap_or(0.0)).collect::<Vec<_>>();
-            (coarse.positions, coarse.triangles, pins, Some(embedding))
-        } else {
-            (c.positions.clone(), c.triangles.clone(), c.pins.clone(), None)
-        };
-        proxies.push(proxy);
-        let mut fabric = cloth_fabric(&c.role);
-        fabric.margin = c.thickness;
-        fabric.thickness = c.thickness * 0.5;
-        let mut quality = QUALITY[usize::from(p.quality.min(2))];
-        quality.self_collision = c.role.self_collision;
-        let edge = mean_edge(&positions, &triangles).max(1e-6);
-        let mut cloth = Cloth::new(positions, triangles, fabric, quality);
-        cloth.gravity = env.gravity;
-        cloth.up = env.up;
-        cloth.ground = env.ground.map(|g| g - c.thickness);
-        cloth.air_drag = env.air_drag;
-        cloth.collision_reach = 2.0 * edge;
-        let cell = 4.0 * c.thickness + cloth.collision_reach;
-        for (bp, bt) in &bodies {
-            cloth.add_collider(Collider::new(bp, bt, cell));
-        }
-        cloth.pin_weights(&pins);
-        cloths.push(cloth);
-    }
-    // A cloth's positions on its full mesh (through the proxy, pinned vertices exactly in place).
-    let dense = |i: usize, x: &[Vec3]| -> Vec<Vec3> {
-        match &proxies[i] {
+    /// A cloth's positions on its full mesh (through the proxy, pinned vertices exactly in place).
+    fn dense(&self, i: usize) -> Vec<Vec3> {
+        let x = &self.cloths[i].x;
+        match &self.proxies[i] {
             Some(embedding) => {
-                let c = &cloth_in[i];
+                let c = &self.cloth_in[i];
                 embedding
                     .apply(x, &c.positions)
                     .into_iter()
@@ -382,88 +475,146 @@ fn simulate(
             }
             None => x.to_vec(),
         }
-    };
-    let mut published = Instant::now();
-
-    let mut hairs = Vec::new();
-    let mut hair_rest = Vec::new();
-    for hi in &hair_in {
-        let rest = hi.rig.rest_strands(&hi.coat, &hi.mesh);
-        let mean = hi.rig.lengths.iter().sum::<f32>() / hi.rig.len().max(1) as f32;
-        let r = hi.role;
-        let params = HairParams {
-            gravity: env.gravity,
-            damping: 1.0 - 0.5 * r.damping.clamp(0.0, 1.0),
-            // Pulled back to the groom a little each substep: soft fur blows over, stiff fur shivers.
-            rest_shape: 0.004 + 0.25 * r.stiffness * r.stiffness,
-            rest_shape_root: 1.0,
-            rest_shape_tip: 0.15,
-            bend_compliance: 2e-4 + (1.0 - r.stiffness) * 1e-2,
-            collision_radius: 0.03 * mean,
-            wind_drag: 0.8 * r.wind_response,
-            air_drag: env.air_drag,
-            substeps: 2,
-            ..HairParams::default()
-        };
-        let mut hair = Hair::new(&rest, params);
-        if r.collide {
-            let cell = (0.5 * mean).max(1e-4);
-            hair.add_collider(Collider::new(&hi.mesh.positions, &hi.mesh.triangles, cell));
-            for (bp, bt) in &bodies {
-                hair.add_collider(Collider::new(bp, bt, cell));
-            }
-        }
-        hairs.push(hair);
-        hair_rest.push(rest);
     }
 
-    let mut cloth_frames: Vec<Vec<Quantized>> = cloths.iter().map(|_| Vec::new()).collect();
-    let mut hair_frames: Vec<Vec<Vec<Vec2>>> = hairs.iter().map(|_| Vec::new()).collect();
-    let mut field = Vec::new();
+    /// Simulate from frame `k - 1` to frame `k` (frames counted from the range start, which is
+    /// frame 0, the rest pose). Returns `None` if the simulation became unstable.
+    fn frame(&mut self, k: u32) -> Option<SimFrame> {
+        let (dt, h) = (self.dt, self.h);
+        for s in 0..self.steps {
+            let t = k.saturating_sub(1) as f32 * dt + s as f32 * h;
+            for cloth in &mut self.cloths {
+                self.env.wind_field(&cloth.x, t, &mut self.field);
+                cloth.wind_field = std::mem::take(&mut self.field);
+                cloth.step(h);
+                self.field = std::mem::take(&mut cloth.wind_field);
+            }
+            for hair in &mut self.hairs {
+                self.env.wind_field(&hair.x, t, &mut self.field);
+                hair.wind_field = std::mem::take(&mut self.field);
+                hair.step(h);
+                self.field = std::mem::take(&mut hair.wind_field);
+            }
+        }
+        if self.cloths.iter().any(|c| !c.x.iter().all(|p| p.is_finite()))
+            || self.hairs.iter().any(|h| !h.x.iter().all(|p| p.is_finite()))
+        {
+            return None;
+        }
+        let cloth = (0..self.cloths.len()).map(|i| self.dense(i)).collect();
+        let hair = self
+            .hairs
+            .iter()
+            .enumerate()
+            .map(|(i, hair)| {
+                let hi = &self.hair_in[i];
+                hi.rig.directions(&hi.coat, &hi.mesh, &self.hair_rest[i], |s| hair.strand(s))
+            })
+            .collect();
+        Some(SimFrame { cloth, hair })
+    }
+
+    /// Positions and velocities of every simulated piece.
+    pub(crate) fn state(&self) -> SimState {
+        SimState {
+            cloth: self.cloth_in.iter().zip(&self.cloths).map(|(c, s)| (c.piece, s.x.clone(), s.v.clone())).collect(),
+            hair: self
+                .hair_in
+                .iter()
+                .zip(&self.hairs)
+                .map(|(h, s)| {
+                    let (x, prev) = s.state();
+                    (h.piece, x, prev)
+                })
+                .collect(),
+        }
+    }
+
+    /// Carry `state` over: each piece that was simulated before with the same point count
+    /// continues from where it was; the rest start from their rest pose.
+    pub(crate) fn restore(&mut self, state: &SimState) {
+        for (c, s) in self.cloth_in.iter().zip(&mut self.cloths) {
+            if let Some((_, x, v)) =
+                state.cloth.iter().find(|(id, x, v)| *id == c.piece && x.len() == s.x.len() && v.len() == s.v.len())
+            {
+                s.set_state(x, v);
+            }
+        }
+        for (h, s) in self.hair_in.iter().zip(&mut self.hairs) {
+            if let Some((_, x, prev)) = state.hair.iter().find(|(id, x, _)| *id == h.piece && x.len() == s.x.len()) {
+                s.set_state(x, prev);
+            }
+        }
+    }
+
+    /// Lighten (`level` > 0) or restore (`level` 0) the cloth solvers' work per step, for live
+    /// playback on slow devices: each level drops toward the real-time quality, then halves the
+    /// constraint iterations, and finally skips self-collision.
+    pub(crate) fn set_lightness(&mut self, level: u8) {
+        for (cloth, base) in self.cloths.iter_mut().zip(&self.base_quality) {
+            let mut q = *base;
+            let rt = Quality::REALTIME;
+            if level >= 1 {
+                q.substeps = q.substeps.min(rt.substeps.max(q.substeps / 2));
+                q.iterations = q.iterations.min(rt.iterations.max(q.iterations / 2));
+                q.dihedral = q.dihedral && level < 2;
+            }
+            if level >= 2 {
+                q.substeps = q.substeps.min(rt.substeps);
+                q.iterations = q.iterations.min(rt.iterations);
+            }
+            if level >= 3 {
+                q.iterations = (q.iterations / 2).max(2);
+                q.substeps = 1;
+            }
+            if level >= 4 {
+                q.self_collision = false;
+            }
+            cloth.quality = q;
+        }
+    }
+}
+
+/// Run the bake. Called on the worker thread; also directly by tests.
+fn simulate(
+    input: Input,
+    stop: &AtomicBool,
+    live: &Mutex<Progress>,
+    preview: &Mutex<Preview>,
+) -> Result<Outcome, String> {
+    let Input { document, physics: p, sources, cloth: cloth_in, hair: hair_in, bodies } = input;
+    let total = p.frame_count();
+    if let Ok(mut l) = live.lock() {
+        l.total = total;
+    }
+    let mut sim = Sim::new(&p, cloth_in, hair_in, &bodies);
+    let mut published = Instant::now();
+    let mut cloth_frames: Vec<Vec<Quantized>> = sim.cloths.iter().map(|_| Vec::new()).collect();
+    let mut hair_frames: Vec<Vec<Vec<Vec2>>> = sim.hairs.iter().map(|_| Vec::new()).collect();
     let mut done = 1;
     let mut cancelled = false;
     let mut unstable = false;
-    'frames: for k in 1..total {
+    for k in 1..total {
         if stop.load(Ordering::Relaxed) {
             cancelled = true;
             break;
         }
-        for s in 0..steps {
-            let t = (k - 1) as f32 * dt + s as f32 * h;
-            for cloth in &mut cloths {
-                env.wind_field(&cloth.x, t, &mut field);
-                cloth.wind_field = std::mem::take(&mut field);
-                cloth.step(h);
-                field = std::mem::take(&mut cloth.wind_field);
-            }
-            for hair in &mut hairs {
-                env.wind_field(&hair.x, t, &mut field);
-                hair.wind_field = std::mem::take(&mut field);
-                hair.step(h);
-                field = std::mem::take(&mut hair.wind_field);
-            }
-        }
-        if cloths.iter().any(|c| !c.x.iter().all(|p| p.is_finite()))
-            || hairs.iter().any(|h| !h.x.iter().all(|p| p.is_finite()))
-        {
+        let Some(frame) = sim.frame(k) else {
             unstable = true;
-            break 'frames;
-        }
-        let full: Vec<Vec<Vec3>> = cloths.iter().enumerate().map(|(i, cloth)| dense(i, &cloth.x)).collect();
-        for (x, frames) in full.iter().zip(&mut cloth_frames) {
+            break;
+        };
+        for (x, frames) in frame.cloth.iter().zip(&mut cloth_frames) {
             frames.push(Quantized::new(x));
         }
         if published.elapsed() > Duration::from_millis(100)
             && let Ok(mut p) = preview.lock()
         {
             p.generation += 1;
-            p.cloth = cloth_in.iter().zip(full).map(|(c, x)| (c.piece, Arc::new(x))).collect();
+            p.cloth = sim.cloth_in.iter().zip(frame.cloth).map(|(c, x)| (c.piece, Arc::new(x))).collect();
             published = Instant::now();
         }
-        for (i, hair) in hairs.iter().enumerate() {
-            let hi = &hair_in[i];
-            let dirs = hi.rig.directions(&hi.coat, &hi.mesh, &hair_rest[i], |s| hair.strand(s));
-            hair_frames[i].push(dirs);
+        for (dirs, frames) in frame.hair.into_iter().zip(&mut hair_frames) {
+            frames.push(dirs);
         }
         done = k + 1;
         if let Ok(mut l) = live.lock() {
@@ -473,6 +624,7 @@ fn simulate(
     if unstable && done <= 1 {
         return Err("The simulation became unstable; try more substeps or a higher quality".into());
     }
+    let Sim { cloth_in, hair_in, .. } = sim;
     let cache = Cache {
         document,
         start: p.start,
@@ -612,6 +764,7 @@ pub(crate) fn restore_bake(ed: &mut Editor, saved: SavedBake) -> String {
     };
     let frames = cache.end - cache.start + 1;
     ed.anim_rest();
+    ed.timeline.live_run = None;
     ed.timeline.cache = Some(cache);
     ed.timeline.stale = stale;
     ed.timeline.shown = None;
@@ -672,6 +825,7 @@ pub(crate) fn finish(ed: &mut Editor, outcome: Outcome) -> String {
         return "Physics bake discarded".into();
     }
     ed.timeline.run = None;
+    ed.timeline.live_run = None;
     let mut cache = outcome.cache;
     for track in &mut cache.cloth {
         track.template = ed.scene.get(track.piece).map(|p| p.mesh.clone());
@@ -765,11 +919,8 @@ impl Editor {
         self.timeline.run.as_ref().and_then(|r| r.live.lock().ok().map(|l| *l))
     }
 
-    /// Simulate the frame range in the background.
-    pub(crate) fn physics_bake(&mut self) {
-        if self.timeline.run.is_some() {
-            return;
-        }
+    /// What the solvers need from the scene: the settings and every simulated and colliding piece.
+    fn physics_input(&self) -> Input {
         let physics = self.physics();
         let up = environment(&physics).up;
         let mut cloth = Vec::new();
@@ -810,7 +961,19 @@ impl Editor {
             }
             sources.push((piece.id, versions(piece), fur_key(piece)));
         }
-        if cloth.is_empty() && hair.is_empty() {
+        Input { document: self.id, physics, sources, cloth, hair, bodies }
+    }
+
+    /// Simulate the frame range in the background.
+    pub(crate) fn physics_bake(&mut self) {
+        if self.timeline.run.is_some() {
+            return;
+        }
+        // A bake replaces live frames: stop the live solver.
+        self.timeline.live_run = None;
+        self.timeline.live_waiting = false;
+        let input = self.physics_input();
+        if input.cloth.is_empty() && input.hair.is_empty() {
             self.status = "Nothing to simulate: set a piece's role to Cloth or Hair in Physics & animation, \
                            or use Tools > Drape garment."
                 .into();
@@ -819,7 +982,6 @@ impl Editor {
             return;
         }
         self.anim_rest();
-        let input = Input { document: self.id, physics, sources, cloth, hair, bodies };
         let token = self.timeline.next_token;
         self.timeline.next_token += 1;
         let stop = Arc::new(AtomicBool::new(false));
@@ -867,6 +1029,8 @@ impl Editor {
     }
 
     pub(crate) fn physics_clear_cache(&mut self) {
+        self.timeline.live_run = None;
+        self.timeline.live_waiting = false;
         self.anim_rest();
         self.timeline.cache = None;
         self.timeline.stale = false;
@@ -889,6 +1053,20 @@ impl Editor {
     /// baked data show the rest pose.
     pub(crate) fn anim_play(&mut self) {
         let p = self.physics();
+        if self.timeline.live {
+            // Live: keep a solver running that matches the scene, starting one if needed.
+            let current = self.live_fills_cache() && self.physics_stale_reason().is_none();
+            if !current && !self.live_start() {
+                return;
+            }
+            if self.timeline.frame >= p.end {
+                self.timeline.frame = p.start;
+            }
+            self.timeline.playing = true;
+            self.timeline.clock = None;
+            self.timeline.carry = 0.0;
+            return;
+        }
         if self.live_cache().is_none() {
             self.status = if self.physics_stale_reason().is_some() {
                 format!(
@@ -934,7 +1112,9 @@ impl Editor {
         if self.timeline.run.is_some() && self.job.is_none() && !self.documents.iter().any(|d| d.job.is_some()) {
             self.timeline.run = None;
         }
+        let live_limit = self.live_poll(now);
         if let Some(cache) = &self.timeline.cache
+            && live_limit.is_none()
             && cache.document == self.id
             && !self.timeline.stale
             && cache_changed(&self.scene, cache)
@@ -946,7 +1126,14 @@ impl Editor {
             self.timeline.fur.clear();
         }
         // Editing while a frame is shown: go back to the rest pose the edit applies to.
-        if !matches!(self.drag, Drag::None | Drag::Orbit | Drag::Pan | Drag::Zoom) && self.timeline.shown.is_some() {
+        // While live, moving or sculpting a collider is part of the show: the solver restarts
+        // from this frame with it (`live_poll`); editing a simulated piece goes back to rest.
+        let editing_posed = live_limit.is_none()
+            || self.scene.try_active().is_some_and(|a| self.timeline.display.iter().any(|(id, _)| *id == a.id));
+        if !matches!(self.drag, Drag::None | Drag::Orbit | Drag::Pan | Drag::Zoom)
+            && self.timeline.shown.is_some()
+            && editing_posed
+        {
             self.anim_rest();
             self.status = "Back to the rest pose while you edit; the physics frames stay baked.".into();
         }
@@ -960,6 +1147,16 @@ impl Editor {
                 self.timeline.carry -= advance / fps;
                 let end = p.end;
                 let mut f = self.timeline.frame.max(p.start) + advance as u32;
+                // Live: never run past the frames the solver has finished; wait for it.
+                self.timeline.live_waiting = false;
+                if let Some(limit) = live_limit
+                    && f > limit
+                    && limit < end
+                {
+                    f = limit.max(self.timeline.frame);
+                    self.timeline.carry = 0.0;
+                    self.timeline.live_waiting = true;
+                }
                 if f > end {
                     if self.timeline.looping {
                         f = p.start + (f - end - 1) % (end - p.start + 1);
@@ -971,8 +1168,11 @@ impl Editor {
                 self.timeline.frame = f;
             }
         }
+        if !self.timeline.playing {
+            self.timeline.live_waiting = false;
+        }
         self.refresh_display();
-        self.timeline.playing || self.timeline.run.is_some()
+        self.timeline.playing || self.timeline.run.is_some() || self.timeline.live_run.is_some()
     }
 
     fn refresh_display(&mut self) {
@@ -1003,7 +1203,13 @@ impl Editor {
             }
             return;
         }
-        let frame = self.timeline.frame;
+        let mut frame = self.timeline.frame;
+        if self.live_fills_cache()
+            && let Some(c) = &self.timeline.cache
+        {
+            // Scrubbed ahead of the live solver: show its latest frame until it gets there.
+            frame = frame.min(c.end);
+        }
         let current = self.live_cache().filter(|c| frame > c.start && frame <= c.end).is_some();
         if !current {
             self.timeline.shown = None;
@@ -1090,14 +1296,17 @@ impl Editor {
         }
         let n = steps.len();
         doc.history.record_compound(format!("Apply physics frame {frame}"), steps);
+        self.timeline.live_run = None;
+        self.timeline.live_waiting = false;
         self.anim_rest();
         self.timeline.stale = true;
         self.status = format!("Frame {frame} applied to {n} piece{} (one undo step).", if n == 1 { "" } else { "s" });
     }
 
-    /// Screenshot scenes (`--demo` with `MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked[:frame]`):
+    /// Screenshot scenes (`--demo` with `MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked|live[:frame]`):
     /// a towel pinned to a clothesline in gusty wind, or a furry sphere in wind, baked and shown
-    /// at `frame`; `unbaked` is the clothesline playing from `frame` with nothing baked.
+    /// at `frame`; `unbaked` is the clothesline playing from `frame` with nothing baked; `live` plays
+    /// it with Live physics on, simulating as it plays up to `frame`.
     pub(crate) fn demo_physics(&mut self, kind: &str, frame: Option<u32>) {
         let mut physics = Physics::<u64> {
             wind_speed: 6.0,
@@ -1183,6 +1392,18 @@ impl Editor {
             // Playing with nothing baked: the playhead runs, the pieces stay at rest.
             self.anim_set_frame(frame.unwrap_or(40));
             self.anim_play();
+            return;
+        }
+        if kind == "live" {
+            // Live physics playing the clothesline, simulated as it plays up to `frame`.
+            let target = frame.unwrap_or(45);
+            self.physics_set_live(true);
+            self.anim_play();
+            let deadline = Instant::now() + Duration::from_secs(300);
+            while self.timeline.frame < target && self.live_running() && Instant::now() < deadline {
+                self.anim_poll(Instant::now());
+                std::thread::sleep(Duration::from_millis(5));
+            }
             return;
         }
         self.physics_bake();
