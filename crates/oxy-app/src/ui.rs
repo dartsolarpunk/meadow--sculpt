@@ -418,6 +418,22 @@ pub fn theme_palette(theme: ThemePreset, is_high_contrast: bool) -> Palette {
                 stroke: Color32::from_rgb(40, 43, 50),
                 window_stroke: Color32::from_rgb(56, 60, 69),
             },
+            // Midnight Meadow: deep blue-purple-black panels in small steps (painted
+            // with a soft top-lit gradient), violet under the pointer, gold kept for
+            // what is active or selected.
+            ThemePreset::MidnightMeadow => Palette {
+                bg: Color32::from_rgb(9, 7, 20),
+                panel: Color32::from_rgb(17, 14, 34),
+                window: Color32::from_rgb(23, 19, 44),
+                faint: Color32::from_rgb(28, 23, 52),
+                text: Color32::from_rgb(224, 220, 238),
+                inactive_weak: Color32::from_rgb(33, 27, 60),
+                inactive_fill: Color32::from_rgb(42, 35, 74),
+                hovered_weak: Color32::from_rgb(56, 43, 100),
+                hovered_fill: Color32::from_rgb(74, 57, 128),
+                stroke: Color32::from_rgb(46, 38, 80),
+                window_stroke: Color32::from_rgb(70, 58, 116),
+            },
             // Meadow Steel: the same dark metal, cooler, in blue-grey brushed steel.
             ThemePreset::DarkMeadowSteel => Palette {
                 bg: Color32::from_rgb(9, 11, 15),
@@ -608,6 +624,19 @@ pub fn apply_theme(
             v.widgets.open.bg_stroke = EStroke::new(1.0, Color32::from_gray(64));
             v.weak_text_color = Some(Color32::from_gray(140));
         }
+        if theme == ThemePreset::MidnightMeadow {
+            // Soft violet on hover (fills, rims and a hovered slider handle); gold, the
+            // accent, stays for what is active or selected; indigo instead of grey.
+            let violet = Color32::from_rgb(160, 128, 240);
+            v.widgets.hovered.bg_stroke = EStroke::new(1.0, violet);
+            v.widgets.hovered.bg_fill = violet.linear_multiply(0.75);
+            v.widgets.inactive.bg_fill = Color32::from_rgb(36, 30, 64);
+            v.widgets.inactive.bg_stroke = EStroke::new(1.0, Color32::from_rgb(52, 43, 88));
+            v.widgets.open.bg_stroke = EStroke::new(1.0, Color32::from_rgb(84, 68, 140));
+            // Selected and active: a deep gold (the accent over the indigo).
+            v.selection.bg_fill = accent_color.linear_multiply(0.42);
+            v.weak_text_color = Some(Color32::from_rgb(152, 142, 184));
+        }
         if theme == ThemePreset::Midnight {
             // Glass look: every control has a thin light-blue rim.
             v.widgets.inactive.bg_stroke = EStroke::new(1.0, Color32::from_rgb(46, 74, 110));
@@ -725,6 +754,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     // the panel, so labels don't start a text selection then.
     let selectable = !ed.pen_panels_active();
     widgets::set_brush_clay(ed.brush_icon_rgb());
+    widgets::set_chrome_icons(ed.icon_style == crate::settings::IconStyle::Chrome && !ed.high_contrast);
     if ui.ctx().global_style().interaction.selectable_labels != selectable {
         ui.ctx().all_styles_mut(|s| s.interaction.selectable_labels = selectable);
     }
@@ -1319,6 +1349,12 @@ fn hide_ui_button(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
 fn paint_hide_ui_icon(painter: &egui::Painter, rect: egui::Rect, shown: bool, visuals: &egui::Visuals) {
     let accent = visuals.selection.stroke.color;
     let ink = if shown { visuals.text_color() } else { accent };
+    if widgets::chrome_icons() {
+        // The chrome set's own Hide UI / Show UI icons (gold while the UI is hidden).
+        let icon = if shown { Icon::HideUi } else { Icon::ShowUi };
+        widgets::paint_icon(painter, egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(28.0)), icon, ink);
+        return;
+    }
     let stroke = egui::Stroke::new(2.0, ink);
     let c = rect.center();
     let (r, l) = (13.0, 5.5);
@@ -2586,10 +2622,22 @@ struct Look {
     background: (oxy_render::BackgroundStyle, [f64; 3], [f64; 3]),
 }
 
-const LOOKS: [Look; 8] = [
+const LOOKS: [Look; 9] = [
+    Look {
+        name: "Midnight Meadow",
+        note: "Deep blue-purple-black panels with soft gradients, gold for what is active, soft violet on hover, chrome-and-gold icons and an indigo-black viewport. Meadow Sculpt's default look.",
+        theme: ThemePreset::MidnightMeadow,
+        accent: AccentPreset::Amber,
+        corners: CornerStyle::Rounded,
+        background: (
+            oxy_render::BackgroundStyle::Gradient,
+            crate::settings::MIDNIGHT_MEADOW_BACKGROUND.0,
+            crate::settings::MIDNIGHT_MEADOW_BACKGROUND.1,
+        ),
+    },
     Look {
         name: "Dark Meadow",
-        note: "Aerospace graphite and black panels in brushed dark metal, crisp bar sliders, the Meadow gold accent, steel-blue brush icons and a graphite viewport. Meadow Sculpt's default look.",
+        note: "Aerospace graphite and black panels in brushed dark metal, crisp bar sliders, the Meadow gold accent, steel-blue brush icons and a graphite viewport.",
         theme: ThemePreset::DarkMeadow,
         accent: AccentPreset::Amber,
         corners: CornerStyle::Rounded,
@@ -2965,6 +3013,25 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
         ui.label(RichText::new("Button text may be hard to read on this color.").weak().small());
     }
     ui.add_space(8.0);
+    ui.label(RichText::new("Icons").strong());
+    ui.horizontal_wrapped(|ui| {
+        for st in crate::settings::IconStyle::ALL {
+            if tips::hover(ui.selectable_label(ed.icon_style == st, st.label()), widgets::ICON_STYLE_TIP).clicked() {
+                ed.icon_style = st;
+            }
+        }
+    });
+    // The whole set in the chosen style, then a few as they look when active.
+    widgets::set_chrome_icons(ed.icon_style == crate::settings::IconStyle::Chrome && !ed.high_contrast);
+    ui.horizontal_wrapped(|ui| {
+        let (text, accent) = (ui.visuals().text_color(), ui.visuals().selection.stroke.color);
+        let active = [Icon::Play, Icon::Live, Icon::Mask, Icon::Xray, Icon::ShowUi, Icon::Transform];
+        for (icon, color) in Icon::ALL.into_iter().map(|i| (i, text)).chain(active.into_iter().map(|i| (i, accent))) {
+            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(26.0), egui::Sense::hover());
+            widgets::paint_icon(ui.painter(), r.shrink(3.0), icon, color);
+        }
+    });
+    ui.add_space(8.0);
     ui.label(RichText::new("Brush icons").strong());
     ui.horizontal_wrapped(|ui| {
         for c in crate::settings::BrushIconColor::ALL {
@@ -2984,6 +3051,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     ui.horizontal(|ui| {
         let ctx = ui.ctx().clone();
         widgets::set_brush_clay(ed.brush_icon_rgb());
+        widgets::set_chrome_icons(ed.icon_style == crate::settings::IconStyle::Chrome && !ed.high_contrast);
         for k in [BrushKind::Draw, BrushKind::Clay, BrushKind::Inflate, BrushKind::Grab, BrushKind::Crease] {
             let t = widgets::brush_texture(&ctx, k);
             ui.add(egui::Image::new((t.id(), egui::vec2(32.0, 32.0))));
@@ -3536,6 +3604,10 @@ fn history_controls(ui: &mut Ui, ed: &mut Editor) {
 }
 
 fn mirror_controls(ui: &mut Ui, ed: &mut Editor) {
+    if widgets::chrome_icons() {
+        let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+        widgets::paint_icon(ui.painter(), r, Icon::Mirror, ui.visuals().weak_text_color());
+    }
     ui.label(RichText::new("Mirror").weak());
     let tip_x = Cmd::SymX.tip_in(&ed.keymap);
     let tip_y = Cmd::SymY.tip_in(&ed.keymap);
@@ -3549,6 +3621,10 @@ fn mirror_controls(ui: &mut Ui, ed: &mut Editor) {
 
 fn level_controls(ui: &mut Ui, ed: &mut Editor) {
     let levels = ed.multires_level();
+    if widgets::chrome_icons() {
+        let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+        widgets::paint_icon(ui.painter(), r, Icon::Levels, ui.visuals().weak_text_color());
+    }
     let text = match levels {
         Some((a, c)) => format!("Level {} / {c}", a + 1),
         None => "No levels".into(),
@@ -11430,7 +11506,7 @@ mod tests {
         ed.reset_theme();
         assert_eq!(
             (ed.button_color, ed.brush_icon_color, ed.brush_icon_rgb()),
-            (None, crate::settings::BrushIconColor::Theme, ThemePreset::DarkMeadow.icon_clay()),
+            (None, crate::settings::BrushIconColor::Theme, ThemePreset::MidnightMeadow.icon_clay()),
             "theme buttons, the theme's own icon clay"
         );
         let classic = &LOOKS[0];

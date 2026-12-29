@@ -11,6 +11,15 @@
 use egui::{Color32, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
 use oxy_sculpt::BrushKind;
 
+/// The chrome-and-gold icon set (Midnight Meadow): metal passes over the
+/// same vector icons, chrome brush balls, the play bar transport.
+#[path = "chrome_icons.rs"]
+mod chrome;
+pub use chrome::{Ink, brush_chrome_image, chrome_icons, set_chrome_icons};
+
+/// The Theme window's Icons choice, explained.
+pub const ICON_STYLE_TIP: &str = "How the icons are drawn: polished silver chrome with gold for what is active (the brushes as chrome balls with their effect in gold), or the earlier painted icons: flat line icons and clay brush balls in the Brush icons color.";
+
 pub const ACCENT: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x4F);
 pub const MASK_BLUE: Color32 = Color32::from_rgb(110, 150, 255);
 #[allow(dead_code)]
@@ -354,13 +363,184 @@ pub enum Icon {
     ChevronUp,
     ExpandAll,
     CollapseAll,
+    /// Play bar transport (the physics & animation timeline): first frame,
+    /// step back, play, pause, step forward, last frame, stop, loop.
+    TransportFirst,
+    TransportBack,
+    Play,
+    Pause,
+    TransportForward,
+    TransportLast,
+    Stop,
+    Loop,
+    /// Settings (the play bar's physics & animation settings).
+    Gear,
+    /// The Live switch: a dot sending out waves on both sides.
+    Live,
+    /// Hide UI (corner brackets pointing out around an open eye) and Show UI
+    /// (brackets pointing in around a closed one).
+    HideUi,
+    ShowUi,
+    /// Mirror (symmetry): a dashed axis between a filled half and its outline.
+    Mirror,
+    /// Subdivision levels: three stacked layers.
+    Levels,
 }
 
-/// Paint an icon into `rect` with color `c`.
+impl Icon {
+    /// Every icon (each selection shape once), for the icon-set coverage test
+    /// and the contact sheet. [`Icon::index`] keeps it complete: a new variant
+    /// doesn't compile until it has an index, and the test checks every index
+    /// is listed here.
+    pub const ALL: [Icon; 58] = {
+        use crate::editor::SelectShape;
+        [
+            Icon::Undo,
+            Icon::Redo,
+            Icon::Frame,
+            Icon::Ortho,
+            Icon::Eye,
+            Icon::EyeOff,
+            Icon::Mask,
+            Icon::Groups,
+            Icon::Plus,
+            Icon::Up,
+            Icon::Down,
+            Icon::Help,
+            Icon::Sphere,
+            Icon::Cube,
+            Icon::Plane,
+            Icon::Human,
+            Icon::Empty,
+            Icon::Open,
+            Icon::Import,
+            Icon::Orbit,
+            Icon::Pan,
+            Icon::Zoom,
+            Icon::Solo,
+            Icon::Shading,
+            Icon::PaintStroke,
+            Icon::Xray,
+            Icon::Wireframe,
+            Icon::Transform,
+            Icon::Lens,
+            Icon::Floor,
+            Icon::PanelRight,
+            Icon::PanelLeft,
+            Icon::ModeFaces,
+            Icon::ModeEdges,
+            Icon::ModePoints,
+            Icon::ModeAuto,
+            Icon::Selection(SelectShape::Rectangle),
+            Icon::CutLine,
+            Icon::Grip,
+            Icon::ChevronDown,
+            Icon::ChevronRight,
+            Icon::ChevronUp,
+            Icon::ExpandAll,
+            Icon::CollapseAll,
+            Icon::TransportFirst,
+            Icon::TransportBack,
+            Icon::Play,
+            Icon::Pause,
+            Icon::TransportForward,
+            Icon::TransportLast,
+            Icon::Stop,
+            Icon::Loop,
+            Icon::Gear,
+            Icon::Live,
+            Icon::HideUi,
+            Icon::ShowUi,
+            Icon::Mirror,
+            Icon::Levels,
+        ]
+    };
+
+    /// The icon's place in [`Icon::ALL`] (every selection shape shares one).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn index(self) -> usize {
+        match self {
+            Icon::Undo => 0,
+            Icon::Redo => 1,
+            Icon::Frame => 2,
+            Icon::Ortho => 3,
+            Icon::Eye => 4,
+            Icon::EyeOff => 5,
+            Icon::Mask => 6,
+            Icon::Groups => 7,
+            Icon::Plus => 8,
+            Icon::Up => 9,
+            Icon::Down => 10,
+            Icon::Help => 11,
+            Icon::Sphere => 12,
+            Icon::Cube => 13,
+            Icon::Plane => 14,
+            Icon::Human => 15,
+            Icon::Empty => 16,
+            Icon::Open => 17,
+            Icon::Import => 18,
+            Icon::Orbit => 19,
+            Icon::Pan => 20,
+            Icon::Zoom => 21,
+            Icon::Solo => 22,
+            Icon::Shading => 23,
+            Icon::PaintStroke => 24,
+            Icon::Xray => 25,
+            Icon::Wireframe => 26,
+            Icon::Transform => 27,
+            Icon::Lens => 28,
+            Icon::Floor => 29,
+            Icon::PanelRight => 30,
+            Icon::PanelLeft => 31,
+            Icon::ModeFaces => 32,
+            Icon::ModeEdges => 33,
+            Icon::ModePoints => 34,
+            Icon::ModeAuto => 35,
+            Icon::Selection(_) => 36,
+            Icon::CutLine => 37,
+            Icon::Grip => 38,
+            Icon::ChevronDown => 39,
+            Icon::ChevronRight => 40,
+            Icon::ChevronUp => 41,
+            Icon::ExpandAll => 42,
+            Icon::CollapseAll => 43,
+            Icon::TransportFirst => 44,
+            Icon::TransportBack => 45,
+            Icon::Play => 46,
+            Icon::Pause => 47,
+            Icon::TransportForward => 48,
+            Icon::TransportLast => 49,
+            Icon::Stop => 50,
+            Icon::Loop => 51,
+            Icon::Gear => 52,
+            Icon::Live => 53,
+            Icon::HideUi => 54,
+            Icon::ShowUi => 55,
+            Icon::Mirror => 56,
+            Icon::Levels => 57,
+        }
+    }
+}
+
+/// Paint an icon into `rect` with color `c`: in the chrome-and-gold icon
+/// style (the default, see [`chrome_icons`]) as polished metal, silver for
+/// `c` near the text color, gold for a warm accent, dimmer for weak or
+/// disabled colors; in the painted style as flat lines in `c`.
 pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
+    if chrome_icons() {
+        chrome::paint_chrome_icon(p, rect, icon, c);
+    } else {
+        paint_icon_ink(p, rect, icon, &Ink::flat(c));
+    }
+}
+
+/// Paint one pass of an icon (see [`Ink`]): the whole icon in the painted
+/// style, or its shadow, outline, metal body or highlight in the chrome one.
+pub(crate) fn paint_icon_ink(p: &Painter, rect: Rect, icon: Icon, ink: &Ink) {
+    let c = ink.c;
     let ctr = rect.center();
     let r = rect.width().min(rect.height()) * 0.5;
-    let s = Stroke::new((r * 0.14).max(1.3), c);
+    let s = ink.stroke((r * 0.14).max(1.3));
     let arc = |from: f32, to: f32, rad: f32| -> Vec<Pos2> {
         (0..=16)
             .map(|i| {
@@ -397,7 +577,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
                 p.line_segment([corner, corner + vec2(dx * l, 0.0)], s);
                 p.line_segment([corner, corner + vec2(0.0, dy * l)], s);
             }
-            p.circle_filled(ctr, r * 0.16, c);
+            p.circle_filled(ctr, r * 0.16, ink.accent);
         }
         Icon::Ortho | Icon::Cube => {
             // Isometric cube: three faces.
@@ -409,7 +589,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             let rb = ctr + vec2(h * 0.87, h * 0.5);
             let bot = ctr + vec2(0.0, h);
             if icon == Icon::Cube {
-                let f = |k: f32| lerp_color(clay_bottom(), clay_top(), k);
+                let f = |k: f32| ink.body(k);
                 p.add(Shape::convex_polygon(vec![top, rt, ctr, lt], f(1.0), Stroke::NONE));
                 p.add(Shape::convex_polygon(vec![lt, ctr, bot, lb], f(0.65), Stroke::NONE));
                 p.add(Shape::convex_polygon(vec![ctr, rt, rb, bot], f(0.3), Stroke::NONE));
@@ -429,7 +609,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             let lower: Vec<Pos2> = upper.iter().map(|q| pos2(q.x, 2.0 * ctr.y - q.y)).collect();
             p.add(Shape::line(upper, s));
             p.add(Shape::line(lower, s));
-            p.circle_filled(ctr, r * 0.28, c);
+            p.circle_filled(ctr, r * 0.28, ink.accent);
             if icon == Icon::EyeOff {
                 p.line_segment([ctr + vec2(-r * 0.8, r * 0.8), ctr + vec2(r * 0.8, -r * 0.8)], s);
             }
@@ -437,7 +617,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
         Icon::Mask => {
             p.circle_stroke(ctr, r * 0.7, s);
             let half: Vec<Pos2> = arc(0.5 * PI, 1.5 * PI, r * 0.7);
-            p.add(Shape::convex_polygon(half, MASK_BLUE, Stroke::NONE));
+            p.add(Shape::convex_polygon(half, ink.fixed(MASK_BLUE), Stroke::NONE));
         }
         Icon::Groups => {
             let q = r * 0.62;
@@ -449,7 +629,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             ];
             for (i, col) in colors.iter().enumerate() {
                 let o = vec2(if i % 2 == 0 { -q } else { 0.08 * r }, if i < 2 { -q } else { 0.08 * r });
-                p.rect_filled(Rect::from_min_size(ctr + o, Vec2::splat(q * 0.92)), 1.5, *col);
+                p.rect_filled(Rect::from_min_size(ctr + o, Vec2::splat(q * 0.92)), 1.5, ink.fixed(*col));
             }
         }
         Icon::Plus => {
@@ -551,7 +731,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
                         s,
                     ));
                     for i in [0, 3] {
-                        p.circle_filled(pts[i], 1.6, c);
+                        p.circle_filled(pts[i], 1.6, ink.accent);
                     }
                 }
             }
@@ -562,12 +742,12 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             for i in 0..12 {
                 let t = i as f32 / 11.0;
                 let off = vec2(-0.3, -0.3) * rad * t;
-                p.circle_filled(ctr + off, rad * (1.0 - 0.75 * t), lerp_color(clay_bottom(), clay_top(), t));
+                p.circle_filled(ctr + off, rad * (1.0 - 0.75 * t), ink.body(t));
             }
         }
         Icon::Human => {
             // A clay figure: head, body, arms and legs.
-            let fill = lerp_color(clay_bottom(), clay_top(), 0.7);
+            let fill = ink.body(0.7);
             let limb = Stroke::new(r * 0.22, fill);
             p.circle_filled(ctr + vec2(0.0, -r * 0.68), r * 0.2, fill);
             p.line_segment([ctr + vec2(0.0, -r * 0.42), ctr + vec2(0.0, r * 0.12)], Stroke::new(r * 0.34, fill));
@@ -589,11 +769,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
                 ctr + vec2(w * 0.5, w * 0.35),
                 ctr + vec2(-w, w * 0.35),
             ];
-            p.add(Shape::convex_polygon(
-                pts,
-                lerp_color(clay_bottom(), clay_top(), 0.7),
-                Stroke::new(1.0, clay_edge()),
-            ));
+            p.add(Shape::convex_polygon(pts, ink.body(0.7), Stroke::new(1.0 * ink.width + ink.extra, ink.edge())));
         }
         Icon::Open => {
             let b = Rect::from_center_size(ctr + vec2(0.0, r * 0.1), vec2(r * 1.6, r * 1.1));
@@ -621,7 +797,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
                 p.line_segment([tip, tip - d + n * 0.8], s);
                 p.line_segment([tip, tip - d - n * 0.8], s);
             }
-            p.circle_filled(ctr, r * 0.14, c);
+            p.circle_filled(ctr, r * 0.14, ink.accent);
         }
         Icon::Pan => {
             let l = r * 0.8;
@@ -635,7 +811,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             arrow(p, o, o + vec2(r * 1.25, 0.0), s);
             arrow(p, o, o + vec2(0.0, -r * 1.25), s);
             arrow(p, o, o + vec2(r * 0.8, -r * 0.8), s);
-            p.circle_filled(o, s.width * 1.2, c);
+            p.circle_filled(o, s.width * 1.2, ink.accent);
         }
         Icon::Zoom => {
             let lens = ctr + vec2(-r * 0.18, -r * 0.18);
@@ -674,7 +850,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             // A ball with a shaded hollow: ambient occlusion and cavity.
             p.circle_stroke(ctr, r * 0.75, s);
             p.circle_filled(ctr + vec2(r * 0.18, r * 0.2), r * 0.36, c.gamma_multiply(0.55));
-            p.circle_filled(ctr + vec2(-r * 0.3, -r * 0.32), r * 0.12, c);
+            p.circle_filled(ctr + vec2(-r * 0.3, -r * 0.32), r * 0.12, ink.accent);
         }
         Icon::Wireframe => {
             // Isometric cube with visible wireframe edges.
@@ -692,7 +868,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             p.line_segment([ctr, bot_r], s);
         }
         Icon::Solo => {
-            p.circle_filled(ctr, r * 0.38, c);
+            p.circle_filled(ctr, r * 0.38, ink.accent);
             for i in 0..3 {
                 let a = PI * 0.5 + i as f32 * PI * 2.0 / 3.0;
                 p.circle_stroke(
@@ -711,7 +887,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
             // A lens barrel: two rings and a focal-length index mark.
             p.circle_stroke(ctr, r * 0.62, s);
             p.circle_stroke(ctr, r * 0.28, s);
-            p.line_segment([ctr + vec2(0.0, -r * 0.62), ctr + vec2(0.0, -r * 0.95)], s);
+            p.line_segment([ctr + vec2(0.0, -r * 0.62), ctr + vec2(0.0, -r * 0.95)], Stroke::new(s.width, ink.accent));
         }
         Icon::Floor => {
             // A grid on the ground, receding: a trapezoid narrower at the back,
@@ -787,6 +963,20 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
                 }
             }
         }
+        Icon::TransportFirst
+        | Icon::TransportBack
+        | Icon::Play
+        | Icon::Pause
+        | Icon::TransportForward
+        | Icon::TransportLast
+        | Icon::Stop
+        | Icon::Loop
+        | Icon::Gear
+        | Icon::Live
+        | Icon::HideUi
+        | Icon::ShowUi
+        | Icon::Mirror
+        | Icon::Levels => chrome::paint_extra_icon(p, rect, icon, ink),
     }
 }
 
@@ -1186,8 +1376,12 @@ pub fn cached_texture(
     t
 }
 
-/// Brush preview texture.
+/// Brush preview texture: a chrome ball with the brush's effect in gold in
+/// the chrome-and-gold icon style, the painted clay ball otherwise.
 pub fn brush_texture(ctx: &egui::Context, k: BrushKind) -> egui::TextureHandle {
+    if chrome_icons() {
+        return cached_texture(ctx, ("brush_chrome", k.label()), || brush_chrome_image(k, chrome::BRUSH_ICON_PX));
+    }
     let clay = brush_clay();
     let sheen = metal_style();
     cached_texture(ctx, ("brush", k.label(), clay, sheen), || {
@@ -1853,6 +2047,67 @@ mod tests {
             }
             s => panic!("expected Shape::Vec for concentric knob: {s:?}"),
         }
+    }
+
+    /// Shapes `paint` adds to a fresh painter.
+    fn shapes_painted(paint: impl Fn(&Painter)) -> usize {
+        let ctx = egui::Context::default();
+        let mut count = 0;
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let layer = ui.layer_id();
+            let before = ui.ctx().graphics(|g| g.get(layer).map_or(0, |l| l.next_idx().0));
+            paint(ui.painter());
+            count = ui.ctx().graphics(|g| g.get(layer).map_or(0, |l| l.next_idx().0)) - before;
+        });
+        out.textures_delta.clear();
+        count
+    }
+
+    #[test]
+    fn every_icon_is_in_the_set_and_paints_in_both_styles() {
+        // Icon::ALL lists every icon once, in index order.
+        for (i, icon) in Icon::ALL.iter().enumerate() {
+            assert_eq!(icon.index(), i, "{icon:?} is out of place in Icon::ALL");
+        }
+        let rect = Rect::from_min_size(pos2(10.0, 10.0), Vec2::splat(24.0));
+        let text = Color32::from_rgb(224, 220, 238);
+        for icon in Icon::ALL {
+            let flat = shapes_painted(|p| paint_icon_ink(p, rect, icon, &Ink::flat(text)));
+            assert!(flat > 0, "{icon:?} paints nothing in the painted style");
+            let chrome = shapes_painted(|p| {
+                for (ink, off) in chrome::chrome_passes(rect, text) {
+                    paint_icon_ink(p, rect.translate(off), icon, &ink);
+                }
+            });
+            assert!(chrome >= flat, "{icon:?}: the chrome set paints its metal passes ({chrome} < {flat})");
+        }
+        // The play bar's transport, the Live switch and the view tools all have icons.
+        for icon in [Icon::Play, Icon::Pause, Icon::Stop, Icon::Loop, Icon::Live, Icon::HideUi, Icon::Mirror] {
+            assert!(Icon::ALL.contains(&icon));
+        }
+    }
+
+    #[test]
+    fn every_brush_has_a_chrome_icon_with_its_effect_in_gold() {
+        let images: Vec<_> = BrushKind::ALL.iter().map(|k| brush_chrome_image(*k, 48)).collect();
+        for (k, img) in BrushKind::ALL.iter().zip(&images) {
+            assert_eq!(img.pixels.len(), 48 * 48);
+            assert_eq!(img.pixels[0].a(), 0, "{k:?}: corners are transparent");
+            assert_eq!(img.pixels[24 * 48 + 24].a(), 255, "{k:?}: center is opaque");
+        }
+        for i in 0..images.len() {
+            for j in i + 1..images.len() {
+                assert!(images[i].pixels != images[j].pixels, "{:?} vs {:?}", BrushKind::ALL[i], BrushKind::ALL[j]);
+            }
+        }
+        // Draw raises a bump in the middle: there the ball is gold (warm), at its rim silver-violet.
+        let draw = &images[BrushKind::ALL.iter().position(|k| *k == BrushKind::Draw).unwrap()];
+        let warm = |c: Color32| c.r() as i32 - c.b() as i32;
+        let gold = (20..28).map(|x| warm(draw.pixels[22 * 48 + x])).sum::<i32>();
+        assert!(gold > 0, "Draw's bump is gold");
+        // The painted clay balls stay available.
+        let clay = brush_preview_image(BrushKind::Draw, 48, CLAY_LINEAR);
+        assert_ne!(clay.pixels, draw.pixels);
     }
 
     #[test]

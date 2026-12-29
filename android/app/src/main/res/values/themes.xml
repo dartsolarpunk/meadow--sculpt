@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Full screen and dark; the launch window shows the icon on the Dark Meadow backdrop. -->
+    <!-- Full screen and dark; the launch window shows the icon on the Midnight Meadow backdrop. -->
     <style name="Theme.MeadowSculpt" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <item name="android:windowBackground">@drawable/splash_background</item>
     </style>

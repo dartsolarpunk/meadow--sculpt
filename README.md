@@ -1,4 +1,4 @@
-<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a chrome DART Meadow M and an orange leaf in front of a sphere draped in matte navy, teal, emerald and violet velvet, on a dark matte glass tile"></p>
+<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a chrome DART Meadow M with a gold leaf over a sculpted night meadow of teal and emerald hills, a winding path and purple and orange flowers, under an indigo-violet sky"></p>
 <h1 align="center">Meadow Sculpt</h1>
 <p align="center">Digital sculpting for Android, Windows, macOS and Linux, by DART Meadow.<br>Built on <a href="https://github.com/crisprintsstuff/OxyBrush">OxyBrush</a>.</p>
 
@@ -11,9 +11,18 @@ What Meadow Sculpt adds:
 
 - **Android.** The whole app runs natively on phones and tablets (arm64) and on Chromebooks and emulators (x86_64), drawing
   with Vulkan or OpenGL ES through wgpu, with the touch layout on by default.
-- **The DART Meadow look.** Navy glass panels, a gold accent and a navy viewport (Theme window > Looks > Meadow). The
-  other OxyBrush looks are all still there.
-- **A night-meadow welcome.** Tapping the icon opens on the Dark Meadow backdrop with the icon in the middle (no white
+- **The Midnight Meadow look (default).** Deep blue-purple-black panels with soft gradients, gold for whatever is
+  active or selected, soft violet on hover and an indigo-black viewport, with a chrome-and-gold icon set: silver
+  metal icons with gold accents, the brushes as chrome balls with their effect picked out in gold, and the play bar
+  transport and Live switch to match. **Settings > Appearance > Colors > Icons** switches back to the painted icons
+  (flat line icons and the clay brush balls). Dark Meadow, Meadow Steel, Meadow Bronze, Meadow Navy and the other
+  OxyBrush looks are all still there (Theme window > Looks); an install still on the old Dark Meadow default moves to
+  Midnight Meadow once.
+- **The Midnight Meadow icon.** The chrome logo M with a gold leaf over a sculpted meadow, on the desktop, the Android
+  launcher (adaptive, with a themed monochrome layer) and the launch splash, plus a wordmark
+  (`packaging/meadow/meadow-sculpt-wordmark.png`). All of it is rendered procedurally by
+  `python3 packaging/meadow/make-icon.py` (numpy and Pillow, no external renderer).
+- **A night-meadow welcome.** Tapping the icon opens on the Midnight Meadow backdrop with the icon in the middle (no white
   flash), then goes straight into the app with a start splash over it: a card where the icon's meadow, tree,
   mantis, hummingbird (its wings beating in a fast figure-eight blur, like the studio site's) and butterflies come
   to life under the wordmark and version, with a new sculpt from a base
