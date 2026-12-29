@@ -7,6 +7,9 @@
 //! cargo run -p oxy-connector --features network --example fake_device -- http://127.0.0.1:8787 /tmp/state
 //! ```
 //!
+//! With `MEADOW_E2E_CA=<pem>` it also trusts that certificate authority (for a
+//! local relay served over https with a test certificate).
+//!
 //! Prints `PAIRING <code>`, `GRANTS <n>`, `CALL <tool>`, `STATE <state>` lines
 //! on stdout. Reads `pair`, `revoke` and `quit` lines on stdin.
 
@@ -33,7 +36,14 @@ fn main() {
     let relay = RelayUrl::parse(&args.next().unwrap_or_else(|| "http://127.0.0.1:8787".into())).expect("relay URL");
     let store = args.next().map(|dir| DeviceStore::in_dir(std::path::Path::new(&dir)));
     let tools = Box::new(Headless(HeadlessSession::new()));
-    let connector = oxy_connector::connect(relay, store, tools, Arc::new(|| {})).expect("start");
+    let connector = match std::env::var_os("MEADOW_E2E_CA") {
+        Some(ca) => {
+            let dialer = oxy_connector::net::NetDialer::with_extra_root_pem(std::path::Path::new(&ca)).expect("CA");
+            oxy_connector::Connector::start(dialer, relay, store, tools, Arc::new(|| {}))
+        }
+        None => oxy_connector::connect(relay, store, tools, Arc::new(|| {})),
+    }
+    .expect("start");
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {

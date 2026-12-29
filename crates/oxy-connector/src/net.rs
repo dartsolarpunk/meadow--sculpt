@@ -59,7 +59,21 @@ pub struct NetDialer {
 
 impl NetDialer {
     pub fn new() -> Result<NetDialer, String> {
-        let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+        Self::with_roots(rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() })
+    }
+
+    /// Trust one extra certificate authority (PEM file) besides the public
+    /// roots. For testing against a relay with a locally made certificate;
+    /// the app itself never calls this.
+    pub fn with_extra_root_pem(path: &std::path::Path) -> Result<NetDialer, String> {
+        use rustls::pki_types::{CertificateDer, pem::PemObject};
+        let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+        let cert = CertificateDer::from_pem_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        roots.add(cert).map_err(|e| e.to_string())?;
+        Self::with_roots(roots)
+    }
+
+    fn with_roots(roots: rustls::RootCertStore) -> Result<NetDialer, String> {
         let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
             .with_safe_default_protocol_versions()
             .map_err(|e| e.to_string())?

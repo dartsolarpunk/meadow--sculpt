@@ -42,6 +42,8 @@ pub struct Session {
     conversation: Arc<Mutex<Conversation>>,
     loaded: bool,
     store: Option<KeyStore>,
+    /// "Connect to Claude (remote)": the relay connection (RFC 0092 §6).
+    pub(crate) remote: crate::claude_remote::Remote,
 }
 
 struct Worker {
@@ -63,6 +65,8 @@ fn load_prefs(state: &mut ClaudeState, store: &KeyStore) {
             ("enabled", v) => state.enabled = v == "true",
             ("model", v) if !v.is_empty() => state.model = v.to_owned(),
             ("effort", v) => state.effort = Effort::from_key(v).unwrap_or_default(),
+            ("remote", v) => state.remote.on = v == "true",
+            ("relay_url", v) => state.remote.relay_url = v.to_owned(),
             _ => {}
         }
     }
@@ -70,7 +74,14 @@ fn load_prefs(state: &mut ClaudeState, store: &KeyStore) {
 
 fn save_prefs(state: &ClaudeState, store: &KeyStore) {
     let Some(path) = prefs_path(store) else { return };
-    let text = format!("enabled = {}\nmodel = {}\neffort = {}\n", state.enabled, state.model, state.effort.key());
+    let text = format!(
+        "enabled = {}\nmodel = {}\neffort = {}\nremote = {}\nrelay_url = {}\n",
+        state.enabled,
+        state.model,
+        state.effort.key(),
+        state.remote.on,
+        state.remote.relay_url.trim()
+    );
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -107,25 +118,40 @@ impl ToolHost for PanelHost {
     }
 
     fn call(&mut self, name: &str, input: &Value) -> ToolOutput {
-        if HIDDEN_TOOLS.contains(&name) {
-            return ToolOutput::error(format!("`{name}` isn't available in the Claude panel"));
-        }
-        let result = self.host.call_tool(name, input);
-        let mut out = ToolOutput { text: result.text, image_png: result.image_png, is_error: result.is_error };
-        if let Some(png) = out.image_png.take() {
-            match fit_snapshot(&png) {
-                Ok((png, note)) => {
-                    out.image_png = Some(png);
-                    out.text = format!("{}\n{note}", out.text);
-                }
-                Err(e) => {
-                    out.text = format!("{}\n(the snapshot could not be prepared: {e})", out.text);
-                    out.is_error = true;
-                }
+        let result = run_tool(self.host.as_mut(), name, input);
+        ToolOutput { text: result.text, image_png: result.image_png, is_error: result.is_error }
+    }
+}
+
+/// One of Claude's tool calls, from the panel or from a Claude app through
+/// the remote connector: refuse the tools Claude isn't offered, run the rest
+/// on the UI thread, and fit viewport pictures to what Claude reads.
+pub(crate) fn run_tool(host: &mut dyn oxy_mcp::Host, name: &str, input: &Value) -> oxy_mcp::ToolResult {
+    if HIDDEN_TOOLS.contains(&name) {
+        return oxy_mcp::ToolResult::error(format!("`{name}` isn't available to Claude"));
+    }
+    let mut out = host.call_tool(name, input);
+    if let Some(png) = out.image_png.take() {
+        match fit_snapshot(&png) {
+            Ok((png, note)) => {
+                out.image_png = Some(png);
+                out.text = format!("{}\n{note}", out.text);
+            }
+            Err(e) => {
+                out.text = format!("{}\n(the snapshot could not be prepared: {e})", out.text);
+                out.is_error = true;
             }
         }
-        out
     }
+    out
+}
+
+/// The tools Claude gets, in MCP's own shape (for the remote connector).
+pub(crate) fn mcp_tools() -> Vec<Value> {
+    oxy_mcp::tool_defs()
+        .into_iter()
+        .filter(|t| t["name"].as_str().is_some_and(|n| !HIDDEN_TOOLS.contains(&n)))
+        .collect()
 }
 
 /// Scale a viewport PNG to the size Claude reads images at, so coordinates
@@ -178,6 +204,17 @@ pub fn tick(session: &mut Session, ed: &mut Editor, wake: Option<Arc<dyn Fn() + 
     if automated {
         // Screenshots and tests never connect anywhere.
         ed.claude.enabled = false;
+    }
+    if ed.claude.remote.relay_url.is_empty()
+        && let Some(url) = crate::claude_remote::DEFAULT_RELAY_URL
+    {
+        ed.claude.remote.relay_url = url.to_owned();
+    }
+    let dir = session.store.as_ref().and_then(|s| s.path().parent().map(std::path::Path::to_path_buf));
+    if crate::claude_remote::tick(&mut session.remote, &mut session.inbox, dir.as_deref(), ed, wake.clone(), automated)
+        && let Some(store) = &session.store
+    {
+        save_prefs(&ed.claude, store);
     }
     let requests = std::mem::take(&mut ed.claude.requests);
     for request in requests {

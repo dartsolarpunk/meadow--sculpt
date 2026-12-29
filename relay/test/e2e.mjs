@@ -7,18 +7,40 @@
 //      tokens, initialize, list tools, call tools, refresh, and see a revoke.
 //
 // Run from relay/: `node test/e2e.mjs` (builds the Rust example first).
+// `node test/e2e.mjs --tls` serves the relay over https with a throwaway
+// certificate authority, so the device's wss:// path (rustls, ring, webpki)
+// is what connects.
+// `node test/e2e.mjs --app` plays the device with the real app instead: the
+// Editor and the Claude panel's tool layer (oxy-app's claude_remote live test).
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { Agent, fetch as undiciFetch } from "undici";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const PORT = 8790 + Math.floor(Math.random() * 100);
-const BASE = `http://127.0.0.1:${PORT}`;
+const TLS = process.argv.includes("--tls");
+const BASE = `${TLS ? "https" : "http"}://127.0.0.1:${PORT}`;
+let fetch = globalThis.fetch;
+
+/** A throwaway CA and a 127.0.0.1 certificate it signed (TLS mode). */
+function makeCerts(dir) {
+  const run = (args) => {
+    const r = spawnSync("openssl", args, { cwd: dir, stdio: "pipe" });
+    if (r.status !== 0) throw new Error(`openssl ${args[0]} failed: ${r.stderr}`);
+  };
+  run(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "1", "-subj", "/CN=meadow e2e CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign"]);
+  run(["req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", "key.pem", "-out", "leaf.csr", "-subj", "/CN=127.0.0.1"]);
+  writeFileSync(join(dir, "ext.cnf"), "subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n");
+  run(["x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "cert.pem", "-days", "1", "-extfile", "ext.cnf"]);
+  return { ca: join(dir, "ca.pem"), cert: join(dir, "cert.pem"), key: join(dir, "key.pem") };
+}
 const REDIRECT = "http://localhost:53682/callback"; // what Claude Code sends
+const APP = process.argv.includes("--app");
 const children = [];
 let step = 0;
 
@@ -70,30 +92,47 @@ async function rpc(token, body) {
 }
 
 async function main() {
-  console.log("Building the Rust device (oxy-connector, network feature)…");
-  const build = spawnSync("cargo", ["build", "-p", "oxy-connector", "--features", "network", "--example", "fake_device"], {
-    cwd: ROOT,
-    stdio: "inherit",
-  });
+  const appTest = ["test", "-p", "oxy-app", "--features", "connector", "--lib", "claude_remote::tests::live_relay"];
+  console.log(APP ? "Building the app's live relay test (oxy-app, connector feature)…" : "Building the Rust device (oxy-connector, network feature)…");
+  const build = APP
+    ? spawnSync("cargo", [...appTest, "--no-run"], { cwd: ROOT, stdio: "inherit" })
+    : spawnSync("cargo", ["build", "-p", "oxy-connector", "--features", "network", "--example", "fake_device"], {
+        cwd: ROOT,
+        stdio: "inherit",
+      });
   if (build.status !== 0) throw new Error("cargo build failed");
 
   console.log(`Starting the relay locally on ${BASE} (wrangler dev)…`);
-  const relay = spawn("npx", ["wrangler", "dev", "--ip", "127.0.0.1", "--port", String(PORT), "--local"], {
+  const certs = TLS ? makeCerts(mkdtempSync(join(tmpdir(), "meadow-e2e-tls-"))) : null;
+  if (certs) {
+    const dispatcher = new Agent({ connect: { ca: readFileSync(certs.ca) } });
+    fetch = (url, init = {}) => undiciFetch(url, { ...init, dispatcher });
+  }
+  const tlsArgs = certs ? ["--local-protocol", "https", "--https-key-path", certs.key, "--https-cert-path", certs.cert] : [];
+  const relay = spawn("npx", ["wrangler", "dev", "--ip", "127.0.0.1", "--port", String(PORT), "--local", ...tlsArgs], {
     cwd: resolve(import.meta.dirname, ".."),
     env: { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true", NO_COLOR: "1" },
   });
   children.push(relay);
   const relayOut = lines(relay, "relay");
   await relayOut(/Ready on/i, 120000);
-  ok(true, "relay running under wrangler dev");
+  ok(true, `relay running under wrangler dev (${TLS ? "https, test CA" : "http"})`);
 
   const state = mkdtempSync(join(tmpdir(), "meadow-e2e-"));
-  const device = spawn(join(ROOT, "target", "debug", "examples", "fake_device"), [BASE, state], { cwd: ROOT });
+  const device = APP
+    ? spawn("cargo", [...appTest, "--", "--ignored", "--nocapture", "--exact"], {
+        cwd: ROOT,
+        env: { ...process.env, MEADOW_E2E_RELAY: BASE },
+      })
+    : spawn(join(ROOT, "target", "debug", "examples", "fake_device"), [BASE, state], {
+        cwd: ROOT,
+        env: { ...process.env, ...(certs ? { MEADOW_E2E_CA: certs.ca } : {}) },
+      });
   children.push(device);
-  const deviceOut = lines(device, "device");
-  await deviceOut(/^STATE Online/);
-  const code = (await deviceOut(/^PAIRING /)).split(" ")[1];
-  ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code), `device registered over the WebSocket and shows pairing code ${code}`);
+  const deviceOut = lines(device, APP ? "app" : "device");
+  if (!APP) await deviceOut(/^STATE Online/);
+  const code = (await deviceOut(/^PAIRING /, 180000)).split(" ")[1];
+  ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code), `${APP ? "the app" : "device"} registered over the WebSocket and shows pairing code ${code}`);
 
   // --- Discovery, the way Claude does it -----------------------------------
   const first = await rpc(null, { jsonrpc: "2.0", id: 0, method: "initialize", params: {} });
@@ -157,8 +196,10 @@ async function main() {
   });
   const tokens = await tokenRes.json();
   ok(tokenRes.status === 200 && tokens.access_token && tokens.refresh_token && tokens.expires_in === 3600, "tokens issued (1 h access + refresh)");
-  await deviceOut(/^GRANTS 1/);
-  ok(true, "the app sees one paired Claude app");
+  if (!APP) {
+    await deviceOut(/^GRANTS 1/);
+    ok(true, "the app sees one paired Claude app");
+  }
 
   // --- MCP over the relay to the device --------------------------------------
   const init = await rpc(tokens.access_token, {
@@ -171,6 +212,20 @@ async function main() {
   ok((await rpc(tokens.access_token, { jsonrpc: "2.0", method: "notifications/initialized" })).status === 202, "notifications/initialized → 202");
   const list = await rpc(tokens.access_token, { jsonrpc: "2.0", id: 2, method: "tools/list" });
   const names = list.json.result.tools.map((t) => t.name);
+  if (APP) {
+    ok(names.includes("run_command") && names.includes("scene_summary") && !names.includes("get_geometry"), `tools/list is the Claude panel's set (${names.length} tools, no raw geometry)`);
+    const summary = await rpc(tokens.access_token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "scene_summary", arguments: {} } });
+    ok(!summary.json.result.isError && summary.json.result.content[0].text.includes("pieces"), "scene_summary ran in the app's editor");
+    const snap = await rpc(tokens.access_token, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "view_snapshot", arguments: {} } });
+    ok(snap.json.result.isError && snap.json.result.content[0].text.includes("Share view"), "view_snapshot is refused while Share view is off");
+    const cube = await rpc(tokens.access_token, { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "add_primitive", arguments: { kind: "cube" } } });
+    ok(!cube.json.result.isError, `add_primitive in the app: ${cube.json.result.content[0].text.split("\n")[0]}`);
+    const edit = await deviceOut(/^APP-EDIT /);
+    ok(edit.includes("Claude: "), `the app's undo history has "${edit.slice(9)}"`);
+    await new Promise((r) => device.on("exit", (code) => r(code)));
+    console.log(`\nEnd-to-end with the app: all ${step} checks passed.`);
+    return;
+  }
   ok(names.includes("list_pieces") && names.includes("stroke") && names.length > 20, `tools/list came from the device (${names.length} tools)`);
   const before = await rpc(tokens.access_token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "list_pieces", arguments: {} } });
   ok(!before.json.result.isError && before.json.result.content[0].text.includes("Sphere"), "tools/call list_pieces ran in the app");
