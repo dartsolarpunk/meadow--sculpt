@@ -2622,7 +2622,7 @@ impl App {
     }
 
     fn run_demo(&mut self) {
-        // MEADOW_DEMO_CLAUDE=chat|running|private|setup|remote|pairing: the Claude panel with a canned chat
+        // MEADOW_DEMO_CLAUDE=chat|running|private|setup|remote|pairing|connecting: the Claude panel with a canned chat
         // (nothing is sent anywhere), over the usual demo scene.
         if let Ok(mode) = std::env::var("MEADOW_DEMO_CLAUDE") {
             crate::claude_panel::demo(&mut self.editor, &mode);

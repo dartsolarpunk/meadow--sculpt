@@ -87,6 +87,9 @@ pub enum RemoteRequest {
     Forget,
 }
 
+/// What the remote connector shows while it is still reaching the relay.
+pub const SPINNING_UP: &str = "Spinning things up…";
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RemotePhase {
     #[default]
@@ -423,7 +426,7 @@ fn remote_section(ui: &mut Ui, r: &mut RemoteState, touch: bool) {
     let v = r.view.clone();
     let (text, color) = match &v.phase {
         RemotePhase::Off => ("Off".to_owned(), ui.visuals().weak_text_color()),
-        RemotePhase::Connecting => ("Connecting to the relay…".to_owned(), ui.visuals().weak_text_color()),
+        RemotePhase::Connecting => (SPINNING_UP.to_owned(), ui.visuals().text_color()),
         RemotePhase::Online if v.grants == 0 => {
             ("Online, no Claude app paired yet".to_owned(), ui.visuals().text_color())
         }
@@ -434,7 +437,15 @@ fn remote_section(ui: &mut Ui, r: &mut RemoteState, touch: bool) {
         RemotePhase::Retrying(e) => (format!("{e} Retrying…"), ui.visuals().warn_fg_color),
         RemotePhase::Unavailable(e) => (e.clone(), ui.visuals().warn_fg_color),
     };
-    ui.colored_label(color, text);
+    if v.phase == RemotePhase::Connecting {
+        // Until the relay answers: the owner wants it to read as starting up, not stuck.
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.colored_label(color, text);
+        });
+    } else {
+        ui.colored_label(color, text);
+    }
     if let Some(n) = &v.notice {
         ui.weak(n);
     }
@@ -552,7 +563,7 @@ fn transcript_row(ui: &mut Ui, item: &Item) {
 fn badges(ctx: &egui::Context, ed: &mut Editor) {
     let c = &ed.claude;
     let remote = &c.remote.view;
-    let remote_on = matches!(remote.phase, RemotePhase::Online | RemotePhase::Retrying(_));
+    let remote_on = matches!(remote.phase, RemotePhase::Connecting | RemotePhase::Online | RemotePhase::Retrying(_));
     if !c.share_view && !(c.running && !c.open) && !remote_on {
         return;
     }
@@ -581,7 +592,12 @@ fn badges(ctx: &egui::Context, ed: &mut Editor) {
                             ui.label(RichText::new("●").color(Color32::from_rgb(235, 80, 70)));
                             ui.label(RichText::new("Sharing view with Claude").color(Color32::WHITE));
                         }
-                        if remote_on {
+                        if remote.phase == RemotePhase::Connecting {
+                            ui.spinner();
+                            if ui.link(RichText::new(SPINNING_UP).color(Color32::WHITE)).clicked() {
+                                open = true;
+                            }
+                        } else if remote_on {
                             let (dot, text) = match &remote.phase {
                                 RemotePhase::Online if remote.active => {
                                     (Color32::from_rgb(110, 190, 120), "Claude app is working")
@@ -635,12 +651,12 @@ fn badges(ctx: &egui::Context, ed: &mut Editor) {
 
 /// A canned conversation for screenshots (`MEADOW_DEMO_CLAUDE` = chat, running,
 /// closed (working with the panel shut), private (not sharing), setup, or
-/// remote / pairing (Connect to Claude, paired / showing a code)): never
-/// sends anything.
+/// remote / pairing / connecting (Connect to Claude: paired, showing a code, or
+/// still reaching the relay)): never sends anything.
 pub(crate) fn demo(ed: &mut Editor, mode: &str) {
     use serde_json::json;
     let c = &mut ed.claude;
-    if mode == "remote" || mode == "pairing" {
+    if mode == "remote" || mode == "pairing" || mode == "connecting" {
         c.open = true;
         c.enabled = true;
         c.key_hint = Some("sk-ant-…demo".into());
@@ -651,7 +667,7 @@ pub(crate) fn demo(ed: &mut Editor, mode: &str) {
         r.show = true;
         r.relay_url = "https://meadow-sculpt-relay.example.workers.dev".into();
         r.view = RemoteView {
-            phase: RemotePhase::Online,
+            phase: if mode == "connecting" { RemotePhase::Connecting } else { RemotePhase::Online },
             grants: if mode == "remote" { 1 } else { 0 },
             code: (mode == "pairing").then(|| ("K7QM-3XWP".to_owned(), 597)),
             calls: if mode == "remote" { 12 } else { 0 },
@@ -730,6 +746,45 @@ mod tests {
         assert_eq!(c.usage, (10, 3));
         c.apply(ChatEvent::Refused { category: Some("cyber".into()), explanation: None });
         assert!(matches!(c.transcript.last(), Some(Item::Notice { error: true, .. })));
+    }
+
+    #[test]
+    fn connecting_to_the_relay_says_spinning_things_up_in_the_panel_and_on_the_viewport() {
+        let mut ed = Editor::default();
+        demo(&mut ed, "connecting");
+        assert_eq!(ed.claude.remote.view.phase, RemotePhase::Connecting);
+        ed.canvas_full = [0.0, 0.0, 1280.0, 800.0];
+        ed.pixels_per_point = 1.0;
+        // Whether a frame (the second: egui lays out new areas unseen first) shows the text.
+        let shows_spinning_up = |ed: &mut Editor| {
+            let ctx = egui::Context::default();
+            let mut seen = false;
+            for _ in 0..2 {
+                let raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(raw, |ui| show(ui.ctx(), ed));
+                out.textures_delta.clear();
+                seen = out.shapes.iter().any(|s| match &s.shape {
+                    egui::Shape::Text(t) => t.galley.text().contains(SPINNING_UP),
+                    _ => false,
+                });
+            }
+            seen
+        };
+        // The viewport badge, with the panel closed.
+        ed.claude.open = false;
+        assert!(shows_spinning_up(&mut ed), "the badge says it is spinning things up");
+        // The panel's Claude app section.
+        ed.claude.open = true;
+        ed.claude.remote.show = true;
+        assert!(shows_spinning_up(&mut ed), "the Claude app section says it is spinning things up");
+        // Once the relay answers, neither does.
+        ed.claude.remote.view.phase = RemotePhase::Online;
+        assert!(!shows_spinning_up(&mut ed));
+        ed.claude.open = false;
+        assert!(!shows_spinning_up(&mut ed));
     }
 
     #[test]
