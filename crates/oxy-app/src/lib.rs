@@ -5,6 +5,7 @@
 mod agent;
 mod alpha_library;
 mod app;
+mod blend_export;
 mod bridge;
 mod brush_looks;
 mod brush_shelves;

@@ -78,7 +78,7 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   per fur guide a frame, then LZ4), so a reopened project plays straight away. A bake saved
   after edits, or that no longer matches its pieces, opens as out of date.
 
-## Blender: send scenes with physics, open .blend files
+## Blender: send scenes with physics, open and save .blend files
 
 - **File → Export type → Blender (Tessera) .glb**, or any glTF/GLB export with **Include
   physics & animation** ticked (on by default), writes standard glTF 2.0 that also carries the
@@ -103,9 +103,20 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   not, with the classic headers or the larger ones of Blender 5.0+. Tested on files saved by
   Blender 3.0, 5.1 and 5.3. Modifiers,
   shape keys, materials, curves and linked libraries are not applied.
-- **Writing `.blend` files is not offered**: a `.blend` must match Blender's internal data
-  layout for the exact version that opens it, and a file Blender misreads can crash it or lose
-  data. Use the Blender (Tessera) `.glb` export above, which Blender imports reliably.
+- **File → Export type → Blender .blend** (and `oxybrush-cli convert in.oxb out.blend`) writes
+  a Blender file that Blender **4.2 LTS and later** opens directly (verified with Blender 4.2.23
+  LTS and 5.3.1): one mesh object per visible piece with its name, origin at the centre of its
+  bounds, parents, groups as nested collections, quads where Meadow has them, UVs, vertex
+  colour, the sculpting mask and face groups (as Blender's sculpt mask and face sets), a
+  material per piece (base colour, roughness, metallic; Blender 5 shows it as a Principled
+  BSDF) and living-stroke layers as shape keys. With physics in the scene it also writes the
+  roles and settings as custom properties in the keys the **Tessera Projection** add-on uses
+  (`meadow_role`, `meadow_piece`, `meadow_tessera_env`), a baked cloth as one shape key per
+  frame stepped by an action (it plays in plain Blender), cloth pins as the `ClothPins` vertex
+  group, and fur guides as hair curves on their piece with the baked frames stored on them
+  (Tessera plays them). The app's export adds the physics; the command line writes the
+  geometry, parents and materials. Details and limits:
+  [docs/formats/blend-export.md](docs/formats/blend-export.md).
 
 ## Build it yourself
 
