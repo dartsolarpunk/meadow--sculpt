@@ -18,9 +18,15 @@ use std::time::{Duration, Instant};
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
-/// A relay address baked in at build time (`MEADOW_RELAY_URL=https://… cargo build`),
-/// used until the user types one.
-pub const DEFAULT_RELAY_URL: Option<&str> = option_env!("MEADOW_RELAY_URL");
+/// Meadow Sculpt's own relay on Cloudflare Workers (relay/, RFC 0092 §6).
+pub const MEADOW_RELAY: &str = "https://meadow-sculpt-relay.dartmeadow.workers.dev";
+
+/// The relay address used until the user types one: `MEADOW_RELAY_URL` at build time
+/// (`MEADOW_RELAY_URL=https://… cargo build`), or Meadow Sculpt's own relay.
+pub const DEFAULT_RELAY_URL: Option<&str> = match option_env!("MEADOW_RELAY_URL") {
+    Some(url) => Some(url),
+    None => Some(MEADOW_RELAY),
+};
 
 /// Whether this build can reach a relay at all (the `connector` feature).
 pub const NETWORK_BUILT_IN: bool = cfg!(feature = "connector");
