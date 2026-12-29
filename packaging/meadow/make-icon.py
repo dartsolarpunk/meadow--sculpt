@@ -15,8 +15,7 @@ It writes every raster the app and the packages use:
   packaging/meadow/meadow-sculpt-{16..1024}.png, meadow-sculpt.ico   desktop window / Windows icon
   packaging/meadow/meadow-sculpt-wordmark.png                        the icon plus "Meadow Sculpt"
   packaging/meadow/meadow-sculpt-icon.svg                            the logo M and leaf as a vector (white)
-  crates/oxy-app/assets/meadow-sculpt-64.png, -128.png               in-app logo (title bar, splash, about)
-  crates/oxy-app/assets/meadow-sculpt-wordmark.png                   in-app wordmark (start splash)
+  crates/oxy-app/assets/meadow-sculpt-128.png                        in-app logo (title bar, about, menus)
   android/app/src/main/res/mipmap-*/ic_launcher{,_round}.png         legacy launcher icons
   android/app/src/main/res/mipmap-*/ic_launcher_{background,foreground,monochrome}.png   adaptive layers
   android/app/src/main/res/drawable-xxxhdpi/splash_icon.webp         launch splash icon (288 dp)
@@ -552,13 +551,10 @@ def main():
     ico = [16, 24, 32, 48, 64, 128, 256]
     imgs[256].save(os.path.join(MEADOW, "meadow-sculpt.ico"), sizes=[(s, s) for s in ico],
                    append_images=[imgs[s] for s in ico if s != 256])
-    # In-app logos: the full-bleed tile (the app rounds its corners itself) and the wordmark.
-    save_png(tile_icon(64, scene, mark_sh, 0.0), os.path.join(ASSETS, "meadow-sculpt-64.png"))
+    # The in-app logo is the full-bleed tile (the app rounds its corners itself); the wordmark is for the packages.
     save_png(tile_icon(128, scene, mark_sh, 0.0), os.path.join(ASSETS, "meadow-sculpt-128.png"))
     wm = wordmark(tile_icon(1024, scene, mark_sh, 0.0))
     save_png(wm, os.path.join(MEADOW, "meadow-sculpt-wordmark.png"))
-    save_png(wm.resize((round(wm.width * 128 / wm.height), 128), Image.LANCZOS),
-             os.path.join(ASSETS, "meadow-sculpt-wordmark.png"))
 
     # Android adaptive layers: 108 dp, the icon square mapped to the middle 72 dp.
     adaptive = (-0.25, -0.25, 1.5)

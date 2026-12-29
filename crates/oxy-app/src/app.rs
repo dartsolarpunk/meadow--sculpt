@@ -50,6 +50,8 @@ pub struct AutoRun {
     /// Show the start splash with its scene held at this many seconds (`--splash-at`, for
     /// screenshots; automated runs otherwise never show it).
     pub splash_at: Option<f32>,
+    /// Open the Theme window on its Colors tab (`--open-theme`, for screenshots of the icon set).
+    pub open_theme: bool,
 }
 
 type AppliedThemeKey = (
@@ -342,6 +344,10 @@ impl App {
                 if auto.open_keymap.is_some() {
                     e.show_welcome = false;
                     e.show_keymap = true;
+                }
+                if auto.open_theme {
+                    e.show_welcome = false;
+                    e.open_theme(crate::editor::ThemeTab::Colors);
                 }
                 // The start splash, each start while it's wanted; it isn't reopened when Android
                 // brings the running app back, since the editor lives on across that.

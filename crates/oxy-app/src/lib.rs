@@ -199,6 +199,7 @@ pub fn desktop_main() {
                 }
             }
             "--set" => auto.overrides.extend(args.next()),
+            "--open-theme" => auto.open_theme = true,
             "--open-keymap" => {
                 auto.open_keymap = Some(match args.peek().map(String::as_str) {
                     Some("mmb") => {

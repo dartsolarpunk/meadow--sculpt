@@ -1897,6 +1897,8 @@ pub struct Editor {
     /// What color the brush icons' clay is, and the custom one.
     pub brush_icon_color: crate::settings::BrushIconColor,
     pub brush_icon_custom: [u8; 3],
+    /// Chrome-and-gold icons or the painted ones (Theme window > Colors > Icons).
+    pub icon_style: crate::settings::IconStyle,
     /// Maximum triangles allowed during subdivision (0 = unlimited).
     pub max_triangles: usize,
     /// Default extrusion thickness for Mask Extract (in scene units).
@@ -2223,6 +2225,7 @@ impl Default for Editor {
             ui_tint_hue: 210.0,
             brush_icon_color: crate::settings::BrushIconColor::Theme,
             brush_icon_custom: crate::settings::DEFAULT_BRUSH_ICON_RGB,
+            icon_style: crate::settings::IconStyle::Chrome,
             max_triangles: crate::settings::default_max_triangles(),
             extract_thickness: 0.02,
             extract_smooth: 2,
@@ -2642,6 +2645,7 @@ impl Editor {
             ui_brightness: self.ui_brightness,
             brush_icon_color: self.brush_icon_color,
             brush_icon_custom: self.brush_icon_custom,
+            icon_style: self.icon_style,
             max_triangles: self.max_triangles,
             extract_thickness: self.extract_thickness,
             extract_smooth: self.extract_smooth,
@@ -2693,6 +2697,7 @@ impl Editor {
             settings_panel: self.show_inspector,
             shelf_collapsed: self.shelf_collapsed,
             shelf_rail_known: true,
+            midnight_meadow_known: true,
             quick_bar_collapsed: self.quick_bar_collapsed,
             inspector_width: self.inspector_width,
             panel_drag_scroll: self.panel_drag_scroll,
@@ -3015,6 +3020,7 @@ impl Editor {
         }
         self.brush_icon_color = s.brush_icon_color;
         self.brush_icon_custom = s.brush_icon_custom;
+        self.icon_style = s.icon_style;
         self.max_triangles = s.max_triangles;
         self.extract_thickness = s.extract_thickness;
         self.extract_smooth = s.extract_smooth;
@@ -16016,7 +16022,12 @@ mod tests {
         e.theme = ThemePreset::DarkMeadow;
         let blue = e.brush_icon_rgb().expect("Dark Meadow has its own icon clay");
         assert!(blue[2] > blue[0], "Dark Meadow's icons are blue: {blue:?}");
-        for t in [ThemePreset::DarkMeadowSteel, ThemePreset::DarkMeadowBronze, ThemePreset::Midnight] {
+        for t in [
+            ThemePreset::DarkMeadowSteel,
+            ThemePreset::DarkMeadowBronze,
+            ThemePreset::Midnight,
+            ThemePreset::MidnightMeadow,
+        ] {
             e.theme = t;
             assert_ne!(e.brush_icon_rgb(), Some(blue), "{t:?} has a clay of its own");
         }
@@ -21817,7 +21828,7 @@ mod tests {
         use crate::settings::{Settings, ThemePreset, Workspace};
         let mut ed = Editor::default();
         let original = crate::custom_layout::export(&ed);
-        assert_eq!(Settings::from_text("").theme, ThemePreset::DarkMeadow, "Dark Meadow by default");
+        assert_eq!(Settings::from_text("").theme, ThemePreset::MidnightMeadow, "Midnight Meadow by default");
         ed.theme = ThemePreset::Atelier;
         ed.atelier_workspace = Workspace::Presentation;
         ed.atelier_shelf = false;
@@ -21829,7 +21840,7 @@ mod tests {
         assert!(!reopened.atelier_shelf);
         assert_eq!(crate::custom_layout::export(&reopened), original);
         reopened.reset_theme();
-        assert_eq!(reopened.theme, ThemePreset::DarkMeadow);
+        assert_eq!(reopened.theme, ThemePreset::MidnightMeadow);
         assert_eq!(reopened.atelier_workspace, Workspace::Sculpt);
         assert!(reopened.atelier_shelf);
     }
