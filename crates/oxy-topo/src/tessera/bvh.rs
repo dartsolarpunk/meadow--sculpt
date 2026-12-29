@@ -3,8 +3,8 @@
 //! the closest point of the original surface, so the result cannot drift
 //! from the source shape.
 //!
-//! Ported from Tessera Projection by its author, relicensed MIT OR
-//! Apache-2.0 for Meadow Sculpt. The add-on used Blender's BVH tree for
+//! Ported from Tessera Projection by its author; licensed for Meadow
+//! Sculpt under LICENSE-MEADOW. The add-on used Blender's BVH tree for
 //! this query; Blender's code was not used: this is a plain median-split
 //! bounding volume hierarchy written for Meadow Sculpt (Ericson, *Real-Time
 //! Collision Detection*, 2005, §5.1.5 for the point-triangle distance, which

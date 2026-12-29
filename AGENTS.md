@@ -7,8 +7,12 @@ CONTRIBUTING.md and the documents it links win.
 
 ## Project in one paragraph
 
-OxyBrush is an open-source digital sculpting application in Rust
-(MIT OR Apache-2.0). Supported platforms: Windows 10/11, Linux (X11/Wayland)
+This repository is Meadow Sculpt, DART Meadow's sculpting app, built on
+OxyBrush, an open-source digital sculpting application in Rust. Meadow
+Sculpt's own code is proprietary (all rights reserved, `LICENSE-MEADOW`);
+the source is public for reference only. OxyBrush's code stays MIT OR
+Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`); `docs/LICENSING.md` lists
+which files are which. Supported platforms: Windows 10/11, Linux (X11/Wayland)
 and macOS 11+ (universal: Apple Silicon and Intel). Current status and plan:
 [docs/ROADMAP.md](docs/ROADMAP.md). Design rationale:
 [docs/rfcs/0001-oxybrush.md](docs/rfcs/0001-oxybrush.md).
@@ -107,6 +111,14 @@ alone don't show visual regressions.
 - **Licenses.** Dependencies and ported code must be MIT/Apache-2.0/BSD/
   zlib-compatible. **Never copy GPL code**, including Blender's; studying
   behavior and published papers is fine (cite the paper in a comment).
+  New Meadow Sculpt code is under `LICENSE-MEADOW` (proprietary); a new
+  crate gets `license-file = "../../LICENSE-MEADOW"` and `publish = false`
+  in its `Cargo.toml`. Keep OxyBrush's copyright, `LICENSE-MIT`,
+  `LICENSE-APACHE` and the change notice in `NOTICE`. After changing files,
+  run `python3 scripts/license_record.py` (rewrites `docs/LICENSING.md`);
+  after changing dependencies, run `python3 scripts/third_party_notices.py`
+  (rewrites the in-app third-party license list; a test fails until it is
+  current).
 - **Clean-room behavior.** Never consult leaked or decompiled proprietary
   code, and never read the source of copyleft (e.g. GPL) projects whose
   features we reimplement; use their public docs only and log it in

@@ -7,6 +7,8 @@ exclude = ["third_party/winit"]
 [workspace.package]
 version = "6.0.0"
 edition = "2024"
+# The license of the crates that are still pure OxyBrush. Meadow Sculpt's own crates use
+# LICENSE-MEADOW and the crates that mix both say so in their own Cargo.toml (docs/LICENSING.md).
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/crisprintsstuff/OxyBrush"
 rust-version = "1.88"

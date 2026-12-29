@@ -2,8 +2,8 @@
 //! outward orientation, principal curvatures, the Arc Edge size scale,
 //! small/large face classification and the crease-weighted density field.
 //!
-//! Ported from Tessera Projection by its author, relicensed MIT OR
-//! Apache-2.0 for Meadow Sculpt (`arc_flow/core/retopo.py`, "Part 1: NumPy
+//! Ported from Tessera Projection by its author; licensed for Meadow
+//! Sculpt under LICENSE-MEADOW (`arc_flow/core/retopo.py`, "Part 1: NumPy
 //! only"). The NumPy vectorisation is replaced by plain loops; the maths is
 //! the same. Only triangle input is handled here (Meadow Sculpt meshes are
 //! triangles; quads are triangle pairs).

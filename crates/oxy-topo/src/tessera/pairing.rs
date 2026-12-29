@@ -1,8 +1,8 @@
 //! Triangle to quad pairing: neighbouring triangles whose shared edge is
 //! flat enough and whose quad would be well shaped are joined.
 //!
-//! Ported from Tessera Projection by its author, relicensed MIT OR
-//! Apache-2.0 for Meadow Sculpt (`arc_flow/core/retopo_fast.py`,
+//! Ported from Tessera Projection by its author; licensed for Meadow
+//! Sculpt under LICENSE-MEADOW (`arc_flow/core/retopo_fast.py`,
 //! `pair_triangles`): mutual-best matching rounds with a Karp-Sipser style
 //! penalty for triangles with many options, then augmenting rounds that
 //! re-pair a matched neighbour so a stranded triangle can join. The add-on's

@@ -1,7 +1,7 @@
 //! Projection Remesh: the pipeline.
 //!
-//! Ported from Tessera Projection by its author, relicensed MIT OR
-//! Apache-2.0 for Meadow Sculpt (`arc_flow/core/retopo.py`, `remesh_bmesh`
+//! Ported from Tessera Projection by its author; licensed for Meadow
+//! Sculpt under LICENSE-MEADOW (`arc_flow/core/retopo.py`, `remesh_bmesh`
 //! and `_project_all`; `arc_flow/core/retopo_fast.py`). Order of the steps,
 //! as in the add-on: clean-up and outward normals, analysis of the source,
 //! triangle pairing, whole x4 subdivision levels when the resolution asks

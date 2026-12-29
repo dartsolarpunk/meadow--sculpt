@@ -1,0 +1,54 @@
+Meadow Sculpt License (proprietary; all rights reserved)
+
+Copyright (c) 2026 Radical Deepscale LLC (DART Meadow). All rights reserved.
+
+DRAFT - NOT YET REVIEWED BY A LAWYER. This text was written to record the
+owner's decision in plain words. Have it reviewed by a lawyer before Meadow
+Sculpt is sold or published on Google Play.
+
+1. What this license covers
+
+"Meadow Code" means the source code, documentation, artwork and other
+material in the Meadow Sculpt repository that was written by or for
+Radical Deepscale LLC (DART Meadow), including Meadow Sculpt's changes to
+files that came from OxyBrush. docs/LICENSING.md lists, file by file,
+which files are Meadow Code, which are OxyBrush, and which mix the two.
+
+2. What it does not cover
+
+- OxyBrush (https://github.com/crisprintsstuff/OxyBrush), Copyright 2026
+  The OxyBrush Contributors, stays licensed under MIT OR Apache-2.0
+  (LICENSE-MIT and LICENSE-APACHE), including the OxyBrush parts of files
+  that Meadow Sculpt changed.
+- Third-party code, fonts and assets stay under their own licenses: the
+  vendored crates in third_party/, the Inter font (SIL Open Font License
+  1.1), the CC0 base meshes, and the Rust crates listed in the app's
+  Help > Licenses & credits window.
+
+Nothing in this license limits the rights that those licenses give you.
+
+3. What you may do
+
+The source code is published so that people can read it. You may view it
+and read it for reference.
+
+4. What you may not do without written permission
+
+Unless Radical Deepscale LLC (DART Meadow) has given you permission in
+writing, you may not copy, modify, merge, publish, distribute,
+sublicense, sell, or make derivative works of Meadow Code, in whole or in
+part, and you may not include it in another product or service.
+
+5. No warranty
+
+MEADOW CODE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+OR IN CONNECTION WITH MEADOW CODE OR THE USE OF OR OTHER DEALINGS IN IT.
+
+6. Permission
+
+To ask for permission, open an issue in the Meadow Sculpt repository or
+contact DART Meadow.

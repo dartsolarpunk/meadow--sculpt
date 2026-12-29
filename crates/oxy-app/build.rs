@@ -11,7 +11,10 @@ fn main() {
     res.set_icon("../../packaging/meadow/meadow-sculpt.ico")
         .set("ProductName", "OxyBrush")
         .set("FileDescription", "OxyBrush digital sculpting")
-        .set("LegalCopyright", "The OxyBrush Contributors. MIT OR Apache-2.0");
+        .set(
+            "LegalCopyright",
+            "Radical Deepscale LLC (DART Meadow), all rights reserved; built on OxyBrush (MIT OR Apache-2.0)",
+        );
     // A missing resource compiler (e.g. cross-compiling without windres)
     // must not break the build: the exe just has no icon.
     if let Err(e) = res.compile() {

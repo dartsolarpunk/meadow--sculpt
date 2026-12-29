@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "Remote MCP connector relay for Meadow Sculpt (RFC 0092): OAuth 2.1 + Streamable HTTP for Claude, outbound WebSocket for the app.",
-  "license": "MIT OR Apache-2.0",
+  "license": "SEE LICENSE IN ../LICENSE-MEADOW",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",

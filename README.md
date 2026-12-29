@@ -255,8 +255,19 @@ install over old ones), add the repository secrets `MEADOW_KEYSTORE_B64` (the ke
 
 ## Credits and license
 
-Meadow Sculpt is © 2026 Radical Deepscale LLC (DART Meadow) for its changes, and is built on
-[OxyBrush](https://github.com/crisprintsstuff/OxyBrush) © 2026 The OxyBrush Contributors. Both are licensed under
-either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. See [NOTICE](NOTICE) for what
-was changed. Meadow Sculpt is not made or endorsed by the OxyBrush project. OxyBrush's own README is kept in
+Meadow Sculpt is © 2026 Radical Deepscale LLC (DART Meadow). **Meadow Sculpt's own code is not open source**: it is
+proprietary, all rights reserved, under [LICENSE-MEADOW](LICENSE-MEADOW). The source is published so it can be read
+for reference; copying, modifying, redistributing or selling it needs written permission.
+
+Meadow Sculpt is built on [OxyBrush](https://github.com/crisprintsstuff/OxyBrush) © 2026 The OxyBrush Contributors.
+The OxyBrush code, including the OxyBrush parts of files that Meadow Sculpt changed, stays licensed under either of
+[Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. [docs/LICENSING.md](docs/LICENSING.md)
+lists, file by file, which files are Meadow Sculpt's own, which are OxyBrush, and which mix the two (regenerate it
+with `python3 scripts/license_record.py`), and [NOTICE](NOTICE) says what Meadow Sculpt changed. Meadow Sculpt is not
+made or endorsed by the OxyBrush project. OxyBrush's own README is kept in
 [docs/OXYBRUSH_README.md](docs/OXYBRUSH_README.md).
+
+Third-party parts keep their own licenses: the Inter interface font (SIL Open Font License 1.1), the human base meshes
+from Blender's Human Base Meshes bundle (CC0 1.0), the vendored winit crate in `third_party/` (Apache-2.0), and the
+Rust crates compiled into the app. **Help > Licenses & credits** in the app shows all of them, offline, including the
+license text of every crate in the Android build (regenerate that list with `python3 scripts/third_party_notices.py`).

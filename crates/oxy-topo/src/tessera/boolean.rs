@@ -2,8 +2,8 @@
 //! with every vertex of the result projected back onto the exact input
 //! surfaces and the seam pulled onto their intersection curve.
 //!
-//! Ported from Tessera Projection by its author, relicensed MIT OR
-//! Apache-2.0 for Meadow Sculpt (`arc_flow/core/cavity.py`: overlap
+//! Ported from Tessera Projection by its author; licensed for Meadow
+//! Sculpt under LICENSE-MEADOW (`arc_flow/core/cavity.py`: overlap
 //! ("joint") classification on a shared occupancy grid and the closed
 //! manifold check of an operand; `arc_flow/cavitybool.py`: the idea of
 //! the result as a real Boolean that then "receives the LOTBCBP

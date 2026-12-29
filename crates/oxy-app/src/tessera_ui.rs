@@ -1,8 +1,8 @@
 //! The Tessera window: Projection Remesh and Boolean Projection
 //! (`oxy_topo::tessera`), each run off the UI thread as one undo step.
 //!
-//! Ported from Tessera Projection by its author, relicensed MIT OR
-//! Apache-2.0 for Meadow Sculpt: the settings and their defaults follow the
+//! Ported from Tessera Projection by its author; licensed for Meadow
+//! Sculpt under LICENSE-MEADOW: the settings and their defaults follow the
 //! add-on's Remesh tab; the window itself is Meadow Sculpt's own.
 
 use crate::editor::{Editor, JobResult};

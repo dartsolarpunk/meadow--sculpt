@@ -1,8 +1,8 @@
 //! Mirror plane detection with no origin or orientation assumption, and
 //! symmetrize (positions) about it.
 //!
-//! Ported from Tessera Projection by its author, relicensed MIT OR
-//! Apache-2.0 for Meadow Sculpt (`arc_flow/core/retopo.py`:
+//! Ported from Tessera Projection by its author; licensed for Meadow
+//! Sculpt under LICENSE-MEADOW (`arc_flow/core/retopo.py`:
 //! `detect_symmetry`, `classify_symmetry`, `symmetrize_points`,
 //! `choose_side`). Candidate planes are the principal axes of the surface
 //! samples (plus a ring of directions when two eigenvalues are nearly

@@ -3,7 +3,9 @@ name = "oxy-claude"
 description = "Claude in the app: Messages API requests, streaming, the tool loop and API key storage"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# Meadow Sculpt's own code: proprietary, all rights reserved (docs/LICENSING.md).
+license-file = "../../LICENSE-MEADOW"
+publish = false
 repository.workspace = true
 rust-version.workspace = true
 

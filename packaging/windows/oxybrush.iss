@@ -79,6 +79,8 @@ Name: "associate"; Description: "Open OxyBrush projects (.oxb) with {#ProductNam
 [Files]
 Source: "{#SourceDir}\oxybrush.exe"; DestDir: "{app}"; DestName: "{#Executable}"; Flags: ignoreversion
 Source: "{#RepoRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#RepoRoot}\LICENSE-MEADOW"; DestDir: "{app}"; DestName: "LICENSE-MEADOW.txt"; Flags: ignoreversion
+Source: "{#RepoRoot}\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
 Source: "{#RepoRoot}\LICENSE-MIT"; DestDir: "{app}"; DestName: "LICENSE-MIT.txt"; Flags: ignoreversion
 Source: "{#RepoRoot}\LICENSE-APACHE"; DestDir: "{app}"; DestName: "LICENSE-APACHE.txt"; Flags: ignoreversion
 Source: "{#RepoRoot}\crates\oxy-app\assets\fonts\OFL.txt"; DestDir: "{app}"; DestName: "LICENSE-Inter-font-OFL.txt"; Flags: ignoreversion

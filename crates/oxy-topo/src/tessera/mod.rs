@@ -1,9 +1,9 @@
 //! Tessera: Projection Remesh and Boolean Projection.
 //!
-//! Ported from Tessera Projection by its author, relicensed MIT OR
-//! Apache-2.0 for Meadow Sculpt. Tessera Projection is a Blender add-on
+//! Ported from Tessera Projection by its author; licensed for Meadow
+//! Sculpt under LICENSE-MEADOW. Tessera Projection is a Blender add-on
 //! (GPL-3.0-or-later as distributed with Blender) written by Justin, the
-//! author of Meadow Sculpt, who relicensed the ported parts for this app;
+//! author of Meadow Sculpt, who licenses the ported parts for this app;
 //! see `NOTICE` and `docs/CLEAN_ROOM.md`. Only the add-on's own algorithm
 //! code was ported. Everything it delegated to Blender (join triangles,
 //! simple subdivision, Quadriflow, bisect/mirror, the exact and manifold
