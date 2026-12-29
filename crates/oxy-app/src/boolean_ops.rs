@@ -61,11 +61,11 @@ impl PieceBoolean {
 /// Which remesher "Join & retessellate" uses. The Tessera Projection
 /// Remesh port (job `tessera`, `oxy_topo::tessera`) replaces the voxel
 /// remesh here once it lands; everything else stays the same.
-pub const RETESSELLATE_ENGINE: &str = "voxel remesh (until Tessera Projection Remesh lands)";
+pub const RETESSELLATE_ENGINE: &str = "Tessera Projection Remesh";
 
 /// Rebuild `mesh` as one clean surface for Join & retessellate.
-pub(crate) fn retessellate(mesh: &Mesh, opts: oxy_topo::RemeshOptions) -> Result<Mesh, String> {
-    oxy_topo::voxel_remesh(&[mesh], opts).map_err(|e| e.to_string())
+pub(crate) fn retessellate(mesh: &Mesh, _opts: oxy_topo::RemeshOptions) -> Result<Mesh, String> {
+    oxy_topo::projection_remesh(mesh, &oxy_topo::ProjectionRemeshSettings::default()).map_err(|e| e.to_string())
 }
 
 impl Editor {

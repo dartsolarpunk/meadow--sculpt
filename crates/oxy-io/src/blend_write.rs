@@ -2022,8 +2022,10 @@ pub fn build_scene(
         let m = piece.mesh;
         // Collections for the group path, outermost first.
         let mut collection = None;
-        for depth in 1..=info.group_path.len() {
-            let path = info.group_path[..depth].to_vec();
+        // The exporter's own group path, or the piece's (Meadow's groups) when it gives none.
+        let group_path = if info.group_path.is_empty() { &piece.group_path } else { &info.group_path };
+        for depth in 1..=group_path.len() {
+            let path = group_path[..depth].to_vec();
             let c = match groups.get(&path) {
                 Some(&c) => c,
                 None => {

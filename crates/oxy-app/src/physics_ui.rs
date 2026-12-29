@@ -1,7 +1,7 @@
 //! The play bar over the viewport and the Physics & animation window (see `physics_anim`).
 
 use crate::editor::Editor;
-use egui::{Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use glam::Vec3;
 use meadow_sim::Preset;
 use oxy_doc::physics::{ClothRole, FRAME_RATES, HairRole, Physics, Role, WindZone};
@@ -191,85 +191,22 @@ fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui:
     let painter = ui.painter();
     painter.rect(rect, CornerRadius::same(6), fill, Stroke::NONE, StrokeKind::Inside);
     let color = if on { accent } else { v.text_color() };
-    let c = rect.center();
-    let s = size * 0.22;
-    let tri = |dir: f32, x: f32| {
-        vec![
-            pos2(c.x + x - dir * s * 0.8, c.y - s),
-            pos2(c.x + x + dir * s * 0.8, c.y),
-            pos2(c.x + x - dir * s * 0.8, c.y + s),
-        ]
+    // The shared icon set: chrome and gold (gold when on), or flat in the painted style.
+    use crate::widgets::Icon as W;
+    let icon = match icon {
+        Icon::First => W::TransportFirst,
+        Icon::Back => W::TransportBack,
+        Icon::Play => W::Play,
+        Icon::Pause => W::Pause,
+        Icon::Forward => W::TransportForward,
+        Icon::Last => W::TransportLast,
+        Icon::Loop => W::Loop,
+        Icon::Stop => W::Stop,
+        Icon::Gear => W::Gear,
+        Icon::Collapse => W::ChevronDown,
+        Icon::Expand => W::ChevronUp,
     };
-    let fill_poly = |pts: Vec<Pos2>| painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-    let bar = |x: f32| {
-        painter.rect_filled(
-            Rect::from_center_size(pos2(c.x + x, c.y), vec2(s * 0.45, s * 2.0)),
-            CornerRadius::same(1),
-            color,
-        )
-    };
-    match icon {
-        Icon::Play => {
-            fill_poly(tri(1.0, s * 0.15));
-        }
-        Icon::Pause => {
-            bar(-s * 0.45);
-            bar(s * 0.45);
-        }
-        Icon::Back => {
-            bar(-s * 0.75);
-            fill_poly(tri(-1.0, s * 0.25));
-        }
-        Icon::Forward => {
-            fill_poly(tri(1.0, -s * 0.25));
-            bar(s * 0.75);
-        }
-        Icon::First => {
-            bar(-s * 1.0);
-            fill_poly(tri(-1.0, -s * 0.05));
-            fill_poly(tri(-1.0, s * 0.85));
-        }
-        Icon::Last => {
-            fill_poly(tri(1.0, -s * 0.85));
-            fill_poly(tri(1.0, s * 0.05));
-            bar(s * 1.0);
-        }
-        Icon::Stop => {
-            painter.rect_filled(Rect::from_center_size(c, vec2(s * 1.7, s * 1.7)), CornerRadius::same(2), color);
-        }
-        Icon::Loop => {
-            let stroke = Stroke::new(1.8, color);
-            let r = s * 1.05;
-            let pts: Vec<Pos2> = (0..=22)
-                .map(|i| {
-                    let a = 0.35 + i as f32 / 22.0 * (std::f32::consts::TAU - 0.9);
-                    c + vec2(a.cos(), a.sin()) * r
-                })
-                .collect();
-            let tip = *pts.last().unwrap();
-            painter.add(egui::Shape::line(pts, stroke));
-            fill_poly(vec![
-                tip + vec2(-s * 0.55, -s * 0.15),
-                tip + vec2(s * 0.45, -s * 0.35),
-                tip + vec2(0.0, s * 0.55),
-            ]);
-        }
-        Icon::Gear => {
-            let stroke = Stroke::new(1.8, color);
-            painter.circle_stroke(c, s * 0.7, stroke);
-            for i in 0..8 {
-                let a = i as f32 / 8.0 * std::f32::consts::TAU;
-                let d = vec2(a.cos(), a.sin());
-                painter.line_segment([c + d * s * 0.95, c + d * s * 1.35], Stroke::new(2.4, color));
-            }
-        }
-        Icon::Collapse | Icon::Expand => {
-            let dir = if matches!(icon, Icon::Collapse) { 1.0 } else { -1.0 };
-            let stroke = Stroke::new(2.0, color);
-            painter.line_segment([c + vec2(-s, -dir * s * 0.5), c + vec2(0.0, dir * s * 0.5)], stroke);
-            painter.line_segment([c + vec2(0.0, dir * s * 0.5), c + vec2(s, -dir * s * 0.5)], stroke);
-        }
-    }
+    crate::widgets::paint_icon(painter, rect.shrink(size * 0.18), icon, color);
     response.on_hover_text(tip)
 }
 

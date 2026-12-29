@@ -7,12 +7,17 @@
 > estimate, not a promise.
 >
 > Meadow Sculpt: Live physics on the play bar (cloth and hair simulated in real time as it plays, frames kept for scrubbing, reacting to settings and collider changes from the frame on screen, adaptive solver quality); Drape garment bakes onto the timeline (one set of physics settings, Rebake prompt), the play bar plays its range with nothing baked, splash hummingbird wing beats; physics bakes saved in projects (`PBAK`), [physics & animation in glTF for Blender's Tessera add-on](formats/meadow-tessera-gltf.md) (export and import), and `.blend` mesh import. Last updated 2026-12-29.
+>
 > Meadow Sculpt: the Midnight Meadow default theme (indigo panels, gold active, violet hover, indigo-black viewport; old Dark Meadow installs move once), the chrome-and-gold icon set (metal line icons, chrome brush balls, play bar transport and Live icons; painted icons kept as an option) and the new procedurally rendered app icon, Android adaptive layers and wordmark. Last updated 2026-12-29.
+>
 > Meadow Sculpt: Tessera [Projection Remesh and Boolean Projection](../README.md#remesh-and-booleans-from-tessera) ported to Rust (`oxy_topo::tessera`, Tessera window, one undo step each). Last updated 2026-12-29.
+>
 > Meadow Sculpt: groups in the Pieces list (nesting, hide, lock, pick a group to move it with the gizmo; saved as `GRPS`), Move/Rotate/Scale snap toggles with any decimal step, decimal places and a touch handle size kept in settings, typed values for several pieces, Boolean tools on the pick or a group (Join, Union, Difference, Intersection, Join & retessellate), groups kept in GLB/glTF (nodes) and OBJ (`g` lines) and read back on import. Last updated 2026-12-29.
+>
 > Meadow Sculpt: [Claude in the app](rfcs/0092-claude-connector.md): Tools > Claude… chats with your own Anthropic API key (off by default, `claude` feature, on in the Android build) and drives the whole app through the MCP tool layer, now with `list_commands`/`run_command`, `list_menus`/`run_menu`, `scene_summary`, the `activity` feed, `view_snapshot` (only while Share view with Claude is on, with a viewport badge), `transform_piece`, `piece_edit` and `physics`; each edit an undo step labelled Claude. Voice mode and the remote connector (relay core in `oxy-relay`) are designed, not shipped. Last updated 2026-12-29.
 >
 > Meadow Sculpt: Drape garment bakes onto the timeline (one set of physics settings, Rebake prompt), the play bar plays its range with nothing baked, splash hummingbird wing beats; physics bakes saved in projects (`PBAK`), [physics & animation in glTF for Blender's Tessera add-on](formats/meadow-tessera-gltf.md) (export and import), and `.blend` mesh import. Last updated 2026-12-28.
+>
 > Meadow Sculpt: Drape garment bakes onto the timeline (one set of physics settings, Rebake prompt), the play bar plays its range with nothing baked, splash hummingbird wing beats; physics bakes saved in projects (`PBAK`), [physics & animation in glTF for Blender's Tessera add-on](formats/meadow-tessera-gltf.md) (export and import), `.blend` mesh import, and [`.blend` export](formats/blend-export.md) (objects, parents, collections, UVs, vertex colour, materials, cloth bake as shape keys, fur as hair curves, Tessera settings as custom properties; Blender 4.2 LTS and later). Last updated 2026-12-29.
 >
 > [Curved text, surface placement and edge finishes](rfcs/0074-text-and-svg-geometry.md#placement-and-edge-finishes) on Stable. Last updated 2026-12-24.
