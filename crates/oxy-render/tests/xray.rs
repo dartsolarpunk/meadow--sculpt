@@ -63,7 +63,8 @@ fn xray_and_glass_respect_opaque_depth() {
     let tilt = glam::Quat::from_rotation_y(40.0_f32.to_radians());
     pane.replace_positions(pane.positions.iter().map(|p| tilt * (*p * Vec3::new(1.2, 1.1, 0.02))).collect());
     viewport.sync(&device, &queue, 5, &mut pane, oxy_render::DEFAULT_SPLIT_ANGLE_DEG, false);
-    viewport.set_instances(&device, &queue, 1, &[Mat4::IDENTITY]);
+    viewport.set_instances(&device, &queue, 1, &[Mat4::IDENTITY], None);
+    viewport.set_instances(&device, &queue, 2, &[Mat4::IDENTITY], Some(&[(Vec3::Z, Vec3::new(0.0, 0.6, -0.8))]));
     let exact_face_colors = viewport.exact_face_colors();
     if exact_face_colors {
         let mut uniform_group = front.clone();
@@ -198,6 +199,14 @@ fn xray_and_glass_respect_opaque_depth() {
     assert!(a[2] < b[2], "the narrower transition has less blue below its midpoint");
     let undyed = render(&no_paint, &[DrawItem { fur_colors: None, ..strand }], None);
     assert_ne!(sample(&undyed, 32, 42), root, "clearing custom colors restores the piece material");
+    let shade = oxy_mesh::fur::Colors { surface: true, ..oxy_mesh::fur::Colors::new([255; 3], Some([128; 3])) };
+    let painted_strand = DrawItem { instances: Some(2), fur_colors: Some(shade), ..strand };
+    let painted = render(&no_paint, &[painted_strand], None);
+    let (low, high) = (sample(&painted, 32, 42), sample(&painted, 32, 18));
+    assert!(low[2] > 60 && low[2] > low[0] * 2, "the strand takes the blue painted under it: {low:?}");
+    assert!(low[2] > high[2] && high[2] > high[0], "a gray tip shades that blue: {low:?} {high:?}");
+    let ignored = render(&no_paint, &[DrawItem { fur_colors: Some(gradient), ..painted_strand }], None);
+    assert!(sample(&ignored, 32, 42)[0] > sample(&ignored, 32, 42)[2], "other coats keep their own colors");
 
     assert_ne!(center(&solid), center(&ghost));
     assert_ne!(center(&bg), center(&ghost));

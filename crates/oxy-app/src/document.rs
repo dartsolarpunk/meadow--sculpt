@@ -231,6 +231,8 @@ pub struct Document {
     // Links, Bridge, Job, Watches
     pub link: Option<Link>,
     pub bridge: Option<Bridge>,
+    /// Opened from the demo built into the app: a copy with no file of its own yet.
+    pub(crate) demo: bool,
     pub import_scale: Option<f32>,
     pub(crate) uv_watch: HashMap<u64, (u64, bool)>,
     pub job: Option<Job>,
@@ -485,6 +487,7 @@ impl Document {
             part_placement: None,
             link: None,
             bridge: None,
+            demo: false,
             import_scale: None,
             uv_watch: HashMap::new(),
             job: None,
@@ -498,9 +501,15 @@ impl Document {
             Some(p) => p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Untitled".into()),
             None => match &self.bridge {
                 Some(b) => format!("{} link", b.app()),
+                None if self.demo => "Coral demo".into(),
                 None => "Untitled".into(),
             },
         }
+    }
+
+    /// The file name Save offers for a project that has no file yet.
+    pub(crate) fn suggested_file_name(&self) -> &'static str {
+        if self.demo { "my coral.oxb" } else { "sculpt.oxb" }
     }
 
     pub(crate) fn add_library_alpha(&mut self, alpha: Arc<Alpha>) {

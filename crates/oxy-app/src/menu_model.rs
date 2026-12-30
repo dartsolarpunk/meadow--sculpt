@@ -323,6 +323,7 @@ fn file_menu(ed: &Editor) -> Vec<Node> {
     recent.push(item(MenuId::ClearRecent, "Clear list"));
     v.push(Node::Sub { label: "Open recent".into(), enabled: !ed.recent_files.is_empty(), items: recent });
     v.extend([
+        cmd(Cmd::OpenDemo, "Open the Coral demo"),
         cmd(Cmd::Import, "Import mesh as piece…"),
         Node::Separator,
         cmd(Cmd::Save, "Save"),
