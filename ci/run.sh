@@ -10,7 +10,7 @@ shot() { # name width height scale args...
   WINIT_X11_SCALE_FACTOR=$s timeout 150 xvfb-run -a -s "-screen 0 ${pw}x${ph}x24" ./target/debug/oxybrush --layout touch --screenshot out/$n.png "$@" > out/$n.log 2>&1
 }
 python3 ci/shell.py /tmp/shell.obj
-M=/tmp/shell.obj; T="--set window=1280,800,false"
+M=crates/oxy-app/assets/demo/coral.oxb; T="--set window=1280,800,false"
 shot tablet 1280 800 1.5 $T $M
 shot tablet-shelf 1280 800 1.5 $T --set shelf_collapsed=false --set quick_bar_collapsed=false $M
 shot tablet-gizmo 1280 800 1.5 $T --gizmo piece $M
