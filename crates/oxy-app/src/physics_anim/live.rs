@@ -433,8 +433,13 @@ mod tests {
         assert_eq!(e.timeline.frame, 1);
         // Playback never shows a frame the solver hasn't finished.
         let mut seen_waiting_or_moving = false;
+        // On a busy computer the solve is lightened to keep up, never before its seventh frame.
+        let mut full = 6;
         poll_until(&mut e, |e| {
             let c = e.timeline.cache.as_ref().unwrap();
+            if e.live_status().is_some_and(|s| s.lightness == 0) {
+                full = full.max(c.end);
+            }
             assert!(e.timeline.frame <= c.end, "playhead {} ahead of the solver {}", e.timeline.frame, c.end);
             c.end == 13
         });
@@ -451,7 +456,7 @@ mod tests {
         assert!(e.live_cache().is_some_and(|c| c.end == 13));
         e.anim_set_frame(9);
         assert_eq!(e.anim_posed_pieces(), vec![towel]);
-        // A bake of the same scene gives the same frames (same solver, full quality).
+        // A bake of the same scene gives the same frames (same solver) as long as live ran at full quality.
         e.physics_bake();
         let deadline = Instant::now() + Duration::from_secs(60);
         while e.job.is_some() && Instant::now() < deadline {
@@ -459,7 +464,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         let cache = e.timeline.cache.as_ref().unwrap();
-        for (f, x) in (2..=13).zip(&live) {
+        for (f, x) in (2..=full).zip(&live) {
             let b = cache.cloth_at(towel, f).unwrap();
             let worst = b.iter().zip(x).map(|(a, b)| a.distance(*b)).fold(0.0f32, f32::max);
             assert!(worst < 2e-3, "frame {f} differs by {worst}");

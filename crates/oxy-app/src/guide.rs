@@ -237,7 +237,7 @@ The Spray slider scatters dabs around the stroke. The Stabilizer slider makes th
     },
     Topic {
         title: "Cloth and painted pins",
-        keywords: "cloth drape garment pin pins paint weight belt jeans skirt solid collide collision self-collision",
+        keywords: "cloth drape garment pin pins paint weight belt jeans skirt solid collide collision self",
         body: "Tools > Drape garment lists every visible object. Set the ones that fall and fold to Cloth; the rest are Solid already, so cloth lands on them and never passes through. Ignore lets cloth pass. Simulate bakes the motion onto the play bar, and Apply frame keeps the shape on screen.\n\n\
 To hold cloth somewhere, choose the object under Pin to and press Paint pins. Red is fully pinned. The color fades through yellow, green and blue to the object's own color, where the cloth is free. Paint a belt round a waist and jeans or a skirt hang from it. Pin, Erase and Soften work like brushes, two fingers move the view, and each stroke is one undo step. With Live on in the play bar, the pins go along when the object is moved or posed.",
     },
