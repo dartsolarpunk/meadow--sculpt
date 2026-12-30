@@ -20,8 +20,8 @@ npx wrangler login   # your own Cloudflare account
 npx wrangler deploy  # prints https://meadow-sculpt-relay.<you>.workers.dev
 ```
 
-Then in Meadow Sculpt: Tools › Claude… › Claude app, paste that address,
-tick the switch. In Claude: Settings › Connectors › Add custom connector,
+Then in Meadow Sculpt: Claude › Connect my Claude account, paste that address
+under Good to know at the bottom, turn step 1 on. In Claude: Customize › Connectors › Add custom connector,
 URL `https://meadow-sculpt-relay.<you>.workers.dev/mcp`, and type the code
 the app shows. In Claude Code:
 `claude mcp add --transport http meadow-sculpt https://meadow-sculpt-relay.<you>.workers.dev/mcp`.

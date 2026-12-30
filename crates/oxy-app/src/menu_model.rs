@@ -75,6 +75,7 @@ pub enum MenuId {
     ManagePlugins,
     ReportBug,
     Feedback,
+    Privacy,
     CopySystemInfo,
     OpenLogFolder,
     TestingGuide,
@@ -561,18 +562,23 @@ fn tools_menu(ed: &Editor, busy: bool) -> Vec<Node> {
         }
     }
     vec![
-        cmd(Cmd::ClaudePanel, "Claude…"),
-        Node::Separator,
-        cmd(Cmd::Measure, "Measure…"),
+        cmd(Cmd::SelectTool, "Select…"),
+        sub("Transform", gizmo),
         cmd(Cmd::DeformWindow, "Deform…"),
-        cmd(Cmd::ClothFilter, "Cloth Filter…"),
-        cmd(Cmd::DrapeGarment, "Drape garment…"),
-        cmd_check(Cmd::ClothBrush, "Cloth Brush", ed.cloth_brush),
-        cmd_check(Cmd::DenseCloth, "Allow dense cloth meshes", ed.cloth_dense),
+        cmd(Cmd::Measure, "Measure…"),
+        Node::Separator,
+        sub(
+            "Cloth",
+            vec![
+                cmd(Cmd::ClothFilter, "Cloth Filter…"),
+                cmd(Cmd::DrapeGarment, "Drape garment…"),
+                cmd_check(Cmd::ClothBrush, "Cloth Brush", ed.cloth_brush),
+                cmd_check(Cmd::DenseCloth, "Allow dense cloth meshes", ed.cloth_dense),
+            ],
+        ),
         cmd(Cmd::SurfaceNoiseWindow, "Surface Noise…"),
         cmd(Cmd::OxyMorph, "OxyMorph (Beta)…"),
         cmd(Cmd::ScaleCoverWindow, "Scale cover…"),
-        sub("Transform", gizmo),
         cmd(Cmd::RadialSymmetry, "Radial symmetry…"),
         sub("Symmetrize", symmetrize),
         Node::Separator,
@@ -729,11 +735,13 @@ fn plugins_menu(ed: &Editor, busy: bool) -> Vec<Node> {
         v.push(Node::Separator);
     }
     v.extend([
-        item(MenuId::InstallAddon, "Install add-on…"),
+        item(MenuId::InstallAddon, "Install plugin…"),
         cmd(Cmd::RunScript, "Run Python script…"),
         item(MenuId::OpenPluginsFolder, "Open plugins folder"),
         item(MenuId::ReloadPlugins, "Reload plugins"),
         item(MenuId::ManagePlugins, "Manage plugins…"),
+        Node::Separator,
+        cmd(Cmd::ClaudePanel, "Claude…"),
     ]);
     v
 }
@@ -756,6 +764,7 @@ fn help_menu(ed: &Editor) -> Vec<Node> {
         cmd(Cmd::CheckUpdates, "Check for updates…"),
         item(MenuId::TestingGuide, "Testing guide (online)"),
         item(MenuId::Changelog, "Changelog"),
+        item(MenuId::Privacy, "Privacy policy"),
         item(MenuId::Licenses, "Licenses & credits"),
         // About Meadow Sculpt is in the application menu on macOS.
     ]
@@ -842,6 +851,7 @@ pub fn activate(ed: &mut Editor, ctx: &egui::Context, id: MenuId) -> Option<UiAc
         }
         MenuId::TestingGuide => open(format!("{REPO_URL}/blob/main/docs/TESTING_GUIDE.md")),
         MenuId::Changelog => open(format!("{REPO_URL}/blob/main/CHANGELOG.md")),
+        MenuId::Privacy => open(crate::support::PRIVACY_URL.to_string()),
         MenuId::Splash => ed.open_splash(),
         MenuId::About => ed.show_about = true,
         MenuId::Licenses => ed.licenses.open = true,
@@ -995,28 +1005,18 @@ mod tests {
             oxy_doc::Scene::new(oxy_doc::Piece::new("Sheet", oxy_mesh::primitives::plane(8, 1.0))),
             None,
         );
-        let tools = tools_menu(&ed, false);
-        let find = |command| {
-            tools
-                .iter()
-                .find_map(|node| match node {
-                    Node::Item(item) if item.id == MenuId::Cmd(command) => Some(item),
-                    _ => None,
-                })
-                .unwrap()
-        };
-        let filter = find(Cmd::ClothFilter);
+        // In Tools > Cloth, on their own: not a step inside Deform.
+        let find = |ed: &Editor, command| items(ed).into_iter().find(|item| item.id == MenuId::Cmd(command)).unwrap();
+        let filter = find(&ed, Cmd::ClothFilter);
         activate(&mut ed, &ctx, filter.id);
         assert!(ed.cloth.is_some());
         assert!(!ed.show_deform);
-        let brush = find(Cmd::ClothBrush);
+        let brush = find(&ed, Cmd::ClothBrush);
         assert_eq!(brush.checked, Some(false));
         activate(&mut ed, &ctx, brush.id);
         assert!(ed.cloth.is_none());
         assert!(ed.cloth_brush);
-        assert!(tools_menu(&ed, false).iter().any(|node| matches!(
-            node, Node::Item(item) if item.id == brush.id && item.checked == Some(true)
-        )));
+        assert_eq!(find(&ed, Cmd::ClothBrush).checked, Some(true));
     }
 
     #[test]

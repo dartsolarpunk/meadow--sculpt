@@ -110,6 +110,7 @@ commands! {
     DrapeGarment => "Drape garment…", "", "Simulate the active piece as cloth (Tessera solver) falling onto the other visible pieces, baked onto the timeline: fabric presets, pins from the mask, a height or a face group, wind. Play or scrub it on the play bar, Apply a frame as one undo step; change a setting and Rebake.";
     ClothBrush => "Cloth Brush", "", "Toggle the Cloth Brush. Drag on the mesh to pull local folds.";
     DenseCloth => "Allow dense cloth meshes", "", "Raise the cloth mesh limit from 24,000 to 250,000 triangles for this session. Dense cloth can take longer to preview.";
+    SelectTool => "Select…", "", "Draw a box, a loop, a circle, an ellipse or a line to select part of the active piece, then sculpt, move, hide, split or delete just that part.";
     ClaudePanel => "Claude…", "", "Chat with Claude, who can run the app for you: menus, brushes, pieces, physics and strokes, each step undoable. Uses your own Anthropic API key; off until you turn it on.";
     SurfaceNoiseWindow => "Surface Noise…", "", "Open Surface Noise: displace the whole piece along its normals with procedural noise (scale, strength, octaves, seed, pattern). Preview live; Apply bakes one undo step. Masked parts stay put.";
     OxyMorph => "OxyMorph (Beta)…", "", "Sculpt matched variants side by side, paint the live blend, and create a new piece from the mix.";
@@ -456,16 +457,28 @@ pub fn check_plain(ui: &mut Ui, on: &mut bool, label: &str, tip: &str) -> Respon
 pub fn menu(ui: &mut Ui, title: &str, tip: &str, add: impl FnOnce(&mut Ui)) {
     // Menus never grow past the window: a long one scrolls instead of
     // running off the screen.
-    let max_height = (ui.ctx().content_rect().height() - 48.0).max(160.0);
-    let inner = ui.menu_button(title, |ui| {
-        egui::ScrollArea::vertical()
-            .id_salt(("menu_scroll", title))
-            .max_height(max_height)
-            // Grow to fit the menu up to the window height before scrolling.
-            .min_scrolled_height(max_height)
-            .show(ui, add);
-    });
+    let max_height = menu_height(ui.ctx());
+    let inner = ui.menu_button(title, |ui| scroll_menu(ui, title, max_height, add));
     hover(inner.response, tip);
+}
+
+/// The most a menu's contents may be tall: the window, less the menu's own
+/// frame and a little air above and below it.
+pub fn menu_height(ctx: &egui::Context) -> f32 {
+    (ctx.content_rect().height() - 40.0).max(160.0)
+}
+
+/// A menu's rows, close together so more of them fit, scrolling when they
+/// still don't, with an arrow at the edge that has more.
+pub fn scroll_menu(ui: &mut Ui, id: &str, max_height: f32, add: impl FnOnce(&mut Ui)) {
+    ui.spacing_mut().item_spacing.y = ui.spacing().item_spacing.y.min(3.0);
+    let out = egui::ScrollArea::vertical()
+        .id_salt(("menu_scroll", id))
+        .max_height(max_height)
+        // Grow to fit the menu up to the window height before scrolling.
+        .min_scrolled_height(max_height)
+        .show(ui, add);
+    crate::widgets::more_arrows(ui, &out);
 }
 
 /// Attach the standard tooltip.
@@ -751,6 +764,9 @@ pub mod plain {
     pub const SYMMETRIZE: &str = "Make this piece symmetric: keep one half, replace the other with its mirror image, and weld them along the middle. The axis gizmo's colored ends are the + sides.";
     pub const SYMMETRIZE_AXIS: &str =
         "Keep the first half named and mirror it onto the second, across the piece's symmetry centre. One undo step.";
+    pub const CLOTH_MENU: &str =
+        "Make cloth: simulate folds on a piece, drape a garment over the model, or brush folds in.";
+    pub const CLAUDE_BUTTON: &str = "Claude · Connect your own Claude account so Claude can work in Meadow Sculpt for you, or chat with Claude right here.";
     pub const TRANSFORM_MENU: &str = "Move, rotate or scale the active piece.";
     pub const ARRANGE: &str = "Where the brush shelf, the settings and the size bar sit.";
     pub const UPDATES: &str = "Whether Meadow Sculpt looks for new versions. Off unless you turn it on.";
@@ -799,9 +815,13 @@ pub mod plain {
     pub const LOAD_IMAGE: &str = "Import PNG, JPEG, TIFF, WebP or a PSD composite into your alpha library. White is full strength, black is none.";
     pub const CAPTURE_SIZE: &str = "Size of the next captured alpha, in pixels. Larger sizes give smoother edges; 4096 takes a few seconds on a dense model.";
     pub const REMOVE_MATCAP: &str = "Remove this material from your library. The file is deleted.";
-    pub const ORBIT: &str = "Drag to orbit. You can also drag empty space in the view.";
-    pub const PAN: &str = "Drag to pan. You can also right-drag in the view.";
-    pub const ZOOM: &str = "Drag up or down to zoom. You can also use the mouse wheel.";
+    pub const STRIP_TRANSFORM: &str = "Transform · Move, turn and scale the picked piece with handles. Its settings open in the settings panel. Tap again to put the handles away.";
+    pub const STRIP_SELECT: &str = "Select · Draw a box, a loop, a circle or a line to pick part of the model, then sculpt, move, hide or split just that part. Tap again when you're done.";
+    pub const ORBIT: &str =
+        "Turn the view · Drag on this button. Dragging empty space in the view does it too. The model doesn't change.";
+    pub const PAN: &str = "Slide the view · Drag on this button. Two fingers, or the right mouse button, do it in the view too. The model doesn't change.";
+    pub const ZOOM: &str =
+        "Zoom · Drag up or down on this button. Pinching, or the mouse wheel, does it in the view too.";
     pub const AXIS_GIZMO: &str = "Click an axis end to view the model from that side, or drag to orbit.";
     pub const GIZMO_DONE: &str = "Close the transform gizmo; your changes stay. (With Preferences > General > \"Closing the gizmo puts back changes not applied\" on, changes you haven't applied are put back, like Cancel.)";
     pub const GIZMO_SNAP: &str = "Snap gizmo drags to steps. Move, Rotate and Scale snap on their own (the toggles next to Snap); set the steps in Steps. Holding Shift while dragging snaps all three.";
@@ -814,7 +834,7 @@ pub mod plain {
     pub const GIZMO_CENTRE: &str = "Where the middle of what the gizmo moves is, in world coordinates. Type a value and press Enter to move it exactly there.";
     pub const GIZMO_CANCEL: &str =
         "Put back everything changed with the gizmo since it opened or since the last Apply. Redo brings it back.";
-    pub const PLUGINS_MENU: &str = "Run installed plugins, install add-ons and manage plugins.";
+    pub const PLUGINS_MENU: &str = "Run installed plugins, install new ones from a file and manage them.";
     pub const GIZMO_MASKED: &str = "Masked parts stay put. A soft mask edge bends instead of tearing.";
     pub const PIECE_HIDE: &str =
         "Hide this piece. Hidden pieces are not sculpted or exported. Alt-click isolates this piece.";
@@ -1021,6 +1041,8 @@ pub mod plain {
     pub const SPLASH: &str = "Open the start splash: the night meadow, new sculpt shapes, recent files and help links.";
     pub const ABOUT: &str = "Version, license, and the computer Meadow Sculpt is running on.";
     pub const LICENSES: &str = "Meadow Sculpt's license, OxyBrush's licenses and notice, and the licenses of the fonts, assets and libraries in the app. Works offline.";
+    pub const PRIVACY: &str =
+        "What Meadow Sculpt keeps, what leaves this device and when, and how to delete it. Opens a web page.";
     pub const CHECK_NOW: &str = "Look for a new version now.";
     pub const SKIP_VERSION: &str = "Do not offer this version again.";
     pub const INSTALL: &str = "Install the downloaded version and restart.";
@@ -1218,6 +1240,10 @@ pub mod plain {
         FOCAL_SLIDER,
         FOCAL_RESET,
         LENS_STRIP,
+        CLOTH_MENU,
+        CLAUDE_BUTTON,
+        STRIP_TRANSFORM,
+        STRIP_SELECT,
         DISCARD_RECOVERY,
         AGENT_ENABLED,
         AGENT_COPY,

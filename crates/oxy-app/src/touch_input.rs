@@ -159,6 +159,9 @@ impl Touches {
                     if ed.is_stroking() {
                         ed.pointer_up();
                     }
+                    // Two fingers move the view: not a tap, and no selection.
+                    ed.cancel_drawn_selection();
+                    ed.touch_press = None;
                     self.two_finger_start = Some(Instant::now());
                     let pts: Vec<Vec2> = self.viewport.values().map(|tp| tp.pos).collect();
                     self.prev_dist = Some(pts[0].distance(pts[1]));

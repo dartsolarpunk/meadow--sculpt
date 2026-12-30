@@ -7,7 +7,7 @@ factual descriptions). Nothing here has been submitted; nothing below was run
 against a deployed relay or a real Claude account.*
 
 Today people can already use Meadow Sculpt from their own Claude as a
-**custom connector** (Settings › Connectors › Add custom connector, URL
+**custom connector** (Customize › Connectors › Add custom connector, URL
 `https://<relay>/mcp`; see [RFC 0092 §6](rfcs/0092-claude-connector.md#6-remote-connector-meadow-sculpt-in-the-claude-apps-connector-list)).
 A directory listing is the next step: Meadow Sculpt then shows up in Claude's
 connector list without anyone pasting a URL. This page lists what Anthropic
@@ -308,7 +308,7 @@ connect. What would work (nothing set up, no account opened):
 
 - **A demo device:** the desktop build (Linux, under `xvfb-run` on an
   always-on machine, or a spare tablet left on charge) running Meadow Sculpt
-  with *Let my Claude app control Meadow Sculpt* on, a sample scene with a
+  with *Let my Claude work in Meadow Sculpt* on, a sample scene with a
   few pieces (a bust, a sphere with cloth, a hair piece), and *Share view
   with Claude* on so `view_snapshot` works. Its files confined to a demo
   folder, and its scene reset regularly (for example on restart).

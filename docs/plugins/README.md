@@ -36,11 +36,13 @@ grouped Undo, and temporary desktop render previews. [Python SDK guide](../../py
 
 - **Plugins** in the menu bar lists every in-app plugin. Each one has a
   submenu with its commands and its **panel**, where you set it up.
-- **Settings > Plugins** shows what each plugin is allowed to do ("reads
-  meshes", "changes topology", …). It also lists any plugin that failed to
+- **Manage plugins…** (Settings > Plugins) shows what each plugin is allowed to do ("Read the
+  shape of your pieces", "Add new pieces", …). It also lists any plugin that failed to
   load, and why, and has **Remove** for plugins you installed.
-- **Install add-on…** installs an `.oxyaddon` file: a plugin packed into
-  one file. **Open plugins folder** shows where plugins live, and **Reload
+- **Install plugin…** installs an `.oxyaddon` file: a plugin packed into
+  one file. It first shows what the plugin can do, and asks. On Android,
+  **Browse this device…** opens the system file picker, and a plugin file
+  can be opened with or shared to the app. **Open plugins folder** shows where plugins live, and **Reload
   plugins** picks up changes.
 - **The command palette** lists every plugin command as
   `Plugin: <name> — <command>`.
@@ -268,7 +270,7 @@ oxybrush-cli addon pack my_plugin my_plugin.oxyaddon
 oxybrush-cli addon inspect my_plugin.oxyaddon
 ```
 
-To install one, use **Plugins > Install add-on…**, or open the file with
+To install one, use **Plugins > Install plugin…**, or open the file with
 OxyBrush. Installing never runs the plugin. A broken plugin is refused, with
 the reason, before anything is installed.
 

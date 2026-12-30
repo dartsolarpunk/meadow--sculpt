@@ -3,16 +3,34 @@
 //! the on-screen one (focusing the text box raises it on a tablet).
 //!
 //! Claude is off by default. Setup (in the panel) turns it on and saves the
-//! user's own Anthropic API key on this device. "Share view with Claude"
+//! user's own Anthropic API key on this device. "Let Claude see the model"
 //! sends a picture of the viewport with each message and lets Claude ask for
 //! one; it is off at every launch and shows a badge on the viewport while on.
 
 use crate::editor::Editor;
+use crate::panel_kit::{cells, note, row};
 use egui::{Color32, RichText, Ui, pos2, vec2};
 use oxy_claude::ChatEvent;
 use oxy_claude::Effort;
 use oxy_claude::stream::Delta;
 use serde_json::Value;
+
+/// Which part of the panel shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Page {
+    /// The two ways to work with Claude, and which one to pick.
+    #[default]
+    Start,
+    /// The user's own Claude app drives Meadow Sculpt.
+    MyClaude,
+    /// Chat in this window with the user's own API key.
+    ChatHere,
+}
+
+/// Where a custom connector is added in Claude.
+const CONNECTORS_PAGE: &str = "https://claude.ai/customize/connectors";
+/// Where an API key is made.
+const KEYS_PAGE: &str = "https://platform.claude.com/settings/keys";
 
 /// What the panel asks the engine (`claude_host::tick`) to do.
 #[derive(Debug, Clone, PartialEq)]
@@ -50,6 +68,8 @@ pub struct ClaudeState {
     /// The saved key, masked (`sk-ant-…abcd`), when there is one.
     pub key_hint: Option<String>,
     pub key_entry: String,
+    pub page: Page,
+    /// The key and model settings, on the chat page.
     pub show_setup: bool,
     pub requests: Vec<Request>,
     /// Tokens used in this chat (input, output).
@@ -67,10 +87,10 @@ pub struct RemoteState {
     pub on: bool,
     /// The relay's address, e.g. `https://meadow-sculpt-relay.you.workers.dev`.
     pub relay_url: String,
-    /// The section is open in the panel.
-    pub show: bool,
     pub view: RemoteView,
     pub requests: Vec<RemoteRequest>,
+    /// The address was copied (says so under the button).
+    pub copied: bool,
     /// A canned view for screenshots (`MEADOW_DEMO_CLAUDE=remote`); never connects.
     pub demo: bool,
 }
@@ -205,9 +225,15 @@ fn first_lines(text: &str, n: usize) -> String {
 
 impl Editor {
     pub(crate) fn claude_open(&mut self) {
-        self.claude.open = true;
-        if !self.claude.enabled || self.claude.key_hint.is_none() {
-            self.claude.show_setup = true;
+        let c = &mut self.claude;
+        c.open = true;
+        if c.page == Page::Start {
+            // Straight to the way that is already set up.
+            if c.remote.on {
+                c.page = Page::MyClaude;
+            } else if c.enabled && c.key_hint.is_some() {
+                c.page = Page::ChatHere;
+            }
         }
     }
 }
@@ -219,15 +245,17 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
         return;
     }
     let mut open = true;
-    let height = crate::ui::tool_window_max_height(ctx, ed).max(260.0);
+    let height = crate::ui::tool_window_max_height(ctx, ed).max(260.0).min(ctx.content_rect().height() - 84.0);
     let touch = ed.layout == crate::settings::UiLayout::Touch;
     egui::Window::new("Claude")
         .open(&mut open)
         .default_pos(crate::ui::tool_window_pos(ctx, ed))
-        .default_width(360.0)
+        .default_width(if touch { 420.0 } else { 360.0 })
         .min_width(280.0)
         .default_height(if touch { height } else { height.min(620.0) })
         .max_height(height)
+        // A phone on its side: the whole panel scrolls.
+        .vscroll(height < 360.0)
         .resizable(true)
         .show(ctx, |ui| panel(ui, ed));
     if !open {
@@ -238,36 +266,172 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
 fn panel(ui: &mut Ui, ed: &mut Editor) {
     let touch = ed.layout == crate::settings::UiLayout::Touch;
     let c = &mut ed.claude;
-    ui.horizontal_wrapped(|ui| {
-        let label = if c.share_view { "● Sharing view" } else { "Share view with Claude" };
-        let share = ui.toggle_value(&mut c.share_view, label).on_hover_text(
-            "Send a picture of the viewport with each message, and let Claude look when it needs to. \
-                 Pictures go to Anthropic with your messages. Off at every launch.",
-        );
-        if share.changed() && c.share_view {
-            c.notice("Sharing the view: each message now includes a picture of the viewport.", false);
-        }
-        if ui.add_enabled(!c.running && !c.transcript.is_empty(), egui::Button::new("New chat")).clicked() {
-            c.requests.push(Request::NewChat);
-        }
-        if ui.selectable_label(c.show_setup, "Setup").clicked() {
-            c.show_setup = !c.show_setup;
-        }
-        let remote_label = if c.remote.view.connected() { "● Claude app" } else { "Claude app" };
-        if ui
-            .selectable_label(c.remote.show, remote_label)
-            .on_hover_text("Connect to Claude (remote): control Meadow Sculpt from your own Claude app or Claude Code")
-            .clicked()
-        {
-            c.remote.show = !c.remote.show;
+    cells(ui, 3, |cells| {
+        let mine = if c.remote.view.connected() { "● My Claude" } else { "My Claude" };
+        for (page, label, tip) in [
+            (Page::Start, "Start here", "The two ways to work with Claude"),
+            (Page::MyClaude, mine, "Connect the Claude you already use, on your phone, computer or the web"),
+            (Page::ChatHere, "Chat here", "Chat in this window with your own API key"),
+        ] {
+            if cells.choice(c.page == page, label, tip) {
+                c.page = page;
+            }
         }
     });
+    ui.separator();
+    match c.page {
+        Page::Start => scrolled(ui, "claude_start", |ui| start(ui, c)),
+        Page::MyClaude => scrolled(ui, "claude_mine", |ui| my_claude(ui, c, touch)),
+        Page::ChatHere if !c.enabled || c.key_hint.is_none() => {
+            scrolled(ui, "claude_setup", |ui| first_setup(ui, c));
+        }
+        Page::ChatHere => chat(ui, c, touch),
+    }
+}
+
+fn scrolled(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
+    egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, true]).show(ui, |ui| {
+        // Clear of the scroll bar.
+        ui.set_max_width(ui.available_width() - 8.0);
+        add(ui);
+    });
+}
+
+fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui);
+    });
+    ui.add_space(4.0);
+}
+
+/// A wide button. RETURNS: whether it was pressed.
+fn wide(ui: &mut Ui, on: bool, label: &str) -> bool {
+    cells(ui, 1, |c| c.button(on, label, ""))
+}
+
+/// The two ways side by side, in plain words.
+fn start(ui: &mut Ui, c: &mut ClaudeState) {
+    ui.label("Ask Claude to add pieces, sculpt, run tools or set up physics. There are two ways.");
+    ui.add_space(4.0);
+    card(ui, |ui| {
+        ui.label(RichText::new("Use my Claude account").strong());
+        ui.label("Talk to Claude in the Claude app or on claude.ai, and it works here. Uses your own Claude plan.");
+        if wide(ui, true, "Connect my Claude account") {
+            c.page = Page::MyClaude;
+        }
+    });
+    card(ui, |ui| {
+        ui.label(RichText::new("Chat in this window").strong());
+        ui.label("Type to Claude right here. Needs an API key, paid by use; a Claude plan doesn't cover it.");
+        if wide(ui, true, "Chat here with an API key") {
+            c.page = Page::ChatHere;
+        }
+    });
+    note(ui, "Both are off until you turn them on. Every change Claude makes is an undo step.");
+}
+
+/// One numbered step of a walkthrough, ticked once it is done.
+fn step(ui: &mut Ui, n: usize, done: bool, title: &str) {
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::hover());
+        let v = ui.visuals();
+        let green = Color32::from_rgb(110, 190, 120);
+        let fill = if done { green } else { v.selection.bg_fill };
+        ui.painter().circle_filled(rect.center(), 11.0, fill);
+        let color = if done { Color32::BLACK } else { v.selection.stroke.color };
+        if done {
+            let at = |x: f32, y: f32| rect.center() + vec2(x, y);
+            let tick = vec![at(-4.5, 0.5), at(-1.5, 3.5), at(5.0, -3.5)];
+            ui.painter().add(egui::Shape::line(tick, egui::Stroke::new(2.0, color)));
+        } else {
+            let font = egui::FontId::proportional(14.0);
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, n.to_string(), font, color);
+        }
+        ui.add(egui::Label::new(RichText::new(title).strong()).wrap());
+    });
+}
+
+fn share_view(ui: &mut Ui, c: &mut ClaudeState) {
+    let share = ui.checkbox(&mut c.share_view, "Let Claude see the model").on_hover_text(
+        "Sends pictures of the viewport to Anthropic with your messages, and lets Claude look when it needs to. \
+         Off at every launch.",
+    );
+    if share.changed() && c.share_view {
+        c.notice("Sharing the view: each message now includes a picture of the viewport.", false);
+    }
+}
+
+/// Chatting here needs a key first: where to get one, and the switch.
+fn first_setup(ui: &mut Ui, c: &mut ClaudeState) {
+    if !crate::claude_host::NETWORK_BUILT_IN {
+        ui.colored_label(ui.visuals().warn_fg_color, "This build has no network access for Claude.");
+    }
+    ui.label("Three steps, once. The key stays on this device, and Anthropic bills its use to you.");
+    step(ui, 1, c.key_hint.is_some(), "Make an API key");
+    note(ui, "Sign in on Anthropic's page, make a key and copy it. It starts with sk-ant.");
+    if wide(ui, true, "Open the API keys page") {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(KEYS_PAGE));
+    }
+    step(ui, 2, c.key_hint.is_some(), "Put the key here");
+    key_row(ui, c);
+    step(ui, 3, c.enabled, "Turn it on");
+    internet_switch(ui, c);
+    if c.key_hint.is_none() {
+        note(ui, "No API key? Use My Claude instead: it works with the Claude account you already have.");
+    }
+}
+
+fn internet_switch(ui: &mut Ui, c: &mut ClaudeState) {
+    let was = c.enabled;
+    ui.checkbox(&mut c.enabled, "Let Claude use the internet").on_hover_text(
+        "Off by default. When on, your messages, tool results and (only while sharing) viewport pictures \
+         go to Anthropic (api.anthropic.com) with your own key. Nothing goes to Meadow Sculpt's servers.",
+    );
+    if was != c.enabled {
+        c.requests.push(Request::SavePrefs);
+    }
+}
+
+fn key_row(ui: &mut Ui, c: &mut ClaudeState) {
+    if let Some(hint) = c.key_hint.clone() {
+        row(ui, "API key", |ui| {
+            ui.monospace(hint);
+            if ui.small_button("Remove").clicked() {
+                c.requests.push(Request::ForgetKey);
+            }
+        });
+        return;
+    }
+    ui.add(
+        egui::TextEdit::singleline(&mut c.key_entry).password(true).hint_text("sk-ant-…").desired_width(f32::INFINITY),
+    );
+    cells(ui, if crate::dialogs::CAN_PASTE { 2 } else { 1 }, |cells| {
+        if crate::dialogs::CAN_PASTE
+            && cells.button(true, "Paste", "Paste the key you copied")
+            && let Some(text) = crate::dialogs::clipboard_text()
+        {
+            c.key_entry = text.trim().to_owned();
+        }
+        if cells.button(!c.key_entry.trim().is_empty(), "Save key", "Keep the key on this device") {
+            c.requests.push(Request::SaveKey(std::mem::take(&mut c.key_entry)));
+        }
+    });
+}
+
+fn chat(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
+    cells(ui, 2, |cells| {
+        if cells.button(!c.running && !c.transcript.is_empty(), "New chat", "Start again with an empty chat") {
+            c.requests.push(Request::NewChat);
+        }
+        if cells.choice(c.show_setup, "Key and model", "Your API key, the model and how hard it thinks") {
+            c.show_setup = !c.show_setup;
+        }
+    });
+    share_view(ui, c);
     if c.show_setup {
         setup(ui, c);
-        ui.separator();
-    }
-    if c.remote.show {
-        remote_section(ui, &mut c.remote, touch);
         ui.separator();
     }
     // The transcript fills what the input row leaves.
@@ -337,98 +501,156 @@ fn panel(ui: &mut Ui, ed: &mut Editor) {
     }
 }
 
+/// The key, the switch and the model, once chatting works.
 fn setup(ui: &mut Ui, c: &mut ClaudeState) {
-    ui.label(RichText::new("Setup").strong());
-    if !crate::claude_host::NETWORK_BUILT_IN {
-        ui.colored_label(ui.visuals().warn_fg_color, "This build has no network access for Claude.");
-    }
-    let was = c.enabled;
-    ui.checkbox(&mut c.enabled, "Let Claude use the internet (api.anthropic.com)").on_hover_text(
-        "Off by default. When on, your messages, tool results and (only while sharing) viewport pictures \
-         go to Anthropic's API with your own key. Nothing goes to Meadow Sculpt's servers.",
-    );
-    if was != c.enabled {
-        c.requests.push(Request::SavePrefs);
-    }
-    ui.horizontal_wrapped(|ui| {
-        ui.label("API key");
-        match &c.key_hint {
-            Some(hint) => {
-                ui.monospace(hint);
-                if ui.small_button("Remove").clicked() {
-                    c.requests.push(Request::ForgetKey);
-                }
-            }
-            None => {
-                ui.add(
-                    egui::TextEdit::singleline(&mut c.key_entry)
-                        .password(true)
-                        .hint_text("sk-ant-…")
-                        .desired_width(170.0),
-                );
-                if ui.add_enabled(!c.key_entry.trim().is_empty(), egui::Button::new("Save")).clicked() {
-                    c.requests.push(Request::SaveKey(std::mem::take(&mut c.key_entry)));
-                }
-            }
-        }
-    });
-    ui.weak(
-        "Use your own key from the Anthropic Console (platform.claude.com, API keys). It is stored only on this \
-         device and billed to your Console account. Claude.ai subscriptions can't sign in to other apps.",
-    );
-    ui.horizontal(|ui| {
-        ui.label("Model");
-        let before = (c.model.clone(), c.effort);
-        let label = oxy_claude::api::model_info(&c.model).map_or(c.model.clone(), |m| m.label.to_owned());
+    internet_switch(ui, c);
+    key_row(ui, c);
+    let before = (c.model.clone(), c.effort);
+    let label = oxy_claude::api::model_info(&c.model).map_or(c.model.clone(), |m| m.label.to_owned());
+    row(ui, "Model", |ui| {
         egui::ComboBox::from_id_salt("claude_model").selected_text(label).show_ui(ui, |ui| {
             for m in oxy_claude::MODELS {
                 ui.selectable_value(&mut c.model, m.id.to_owned(), m.label);
             }
         });
+    });
+    row(ui, "Effort", |ui| {
         egui::ComboBox::from_id_salt("claude_effort").selected_text(c.effort.label()).show_ui(ui, |ui| {
             for e in Effort::ALL {
                 ui.selectable_value(&mut c.effort, e, e.label());
             }
         });
-        if before != (c.model.clone(), c.effort) {
-            c.requests.push(Request::SavePrefs);
-        }
     });
+    if before != (c.model.clone(), c.effort) {
+        c.requests.push(Request::SavePrefs);
+    }
 }
 
-/// "Connect to Claude (remote)": the switch, the relay address, the pairing
-/// code, who is connected, and the ways to end it.
-fn remote_section(ui: &mut Ui, r: &mut RemoteState, touch: bool) {
-    ui.label(RichText::new("Connect to Claude (remote)").strong());
+/// Connect the user's own Claude: the steps, each ticked as it is done, then
+/// who is connected and the ways to end it.
+fn my_claude(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
+    let r = &mut c.remote;
+    let v = r.view.clone();
     if !crate::claude_remote::NETWORK_BUILT_IN {
-        ui.colored_label(ui.visuals().warn_fg_color, "This build has no network access for the remote connector.");
+        ui.colored_label(ui.visuals().warn_fg_color, "This build has no network access for the connector.");
     }
+    if v.connected() {
+        ui.label(RichText::new("Your Claude is connected").strong().color(Color32::from_rgb(110, 190, 120)));
+        ui.label(
+            "In a Claude chat, ask for something like \"In Meadow Sculpt, add a torus above the sphere\". Keep this app open while Claude works.",
+        );
+    } else {
+        ui.label("Four steps, once. After that you just ask Claude, and it works here.");
+    }
+    step(ui, 1, v.phase == RemotePhase::Online, "Turn it on");
     let was = r.on;
-    ui.checkbox(&mut r.on, "Let my Claude app control Meadow Sculpt").on_hover_text(
-        "Off by default. When on, Meadow Sculpt connects out to the relay below (it never listens for \
-         connections) so the Claude app you pair can use the same tools as this panel. Every change is an undo \
-         step labelled Claude. Viewport pictures go only while Share view is on.",
+    ui.checkbox(&mut r.on, "Let my Claude work in Meadow Sculpt").on_hover_text(
+        "Off by default. When on, Meadow Sculpt connects out to its relay (it never listens for connections), \
+         so only a Claude you pair with a code can use the same tools as this panel. Every change is an undo \
+         step labelled Claude. Viewport pictures go only while \"Let Claude see the model\" is on.",
     );
-    ui.horizontal(|ui| {
-        ui.label("Relay");
+    if was != r.on {
+        r.requests.push(RemoteRequest::Changed);
+    }
+    remote_status(ui, &v);
+
+    step(ui, 2, v.connected(), "Add Meadow Sculpt to your Claude");
+    let url =
+        if v.mcp_url.is_empty() { format!("{}/mcp", r.relay_url.trim_end_matches('/')) } else { v.mcp_url.clone() };
+    note(
+        ui,
+        "Open Claude's connectors page and sign in. Tap Add, then Add custom connector, and paste this address. Name it Meadow Sculpt.",
+    );
+    ui.add(egui::Label::new(RichText::new(&url).monospace().small()).wrap());
+    cells(ui, 2, |cells| {
+        if cells.button(true, "Copy address", "Copy the connector's address") {
+            cells.ui().ctx().copy_text(url.clone());
+            r.copied = true;
+        }
+        if cells.button(true, "Open Claude", "Open Claude's connectors page in your browser") {
+            cells.ui().ctx().open_url(egui::OpenUrl::new_tab(CONNECTORS_PAGE));
+        }
+    });
+    if r.copied {
+        note(ui, "Address copied.");
+    }
+
+    step(ui, 3, v.connected(), "Get a code");
+    match &v.code {
+        Some((code, secs)) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(code).monospace().size(if touch { 28.0 } else { 22.0 }).strong());
+                ui.weak(format!("{}:{:02} left", secs / 60, secs % 60));
+                if ui.small_button("Cancel").clicked() {
+                    r.requests.push(RemoteRequest::CancelPair);
+                }
+            });
+        }
+        None => {
+            let ready = v.phase == RemotePhase::Online;
+            let label = if v.connected() { "Get a code for another Claude" } else { "Get a code" };
+            if wide(ui, ready, label) {
+                r.requests.push(RemoteRequest::Pair);
+            }
+            if !ready {
+                note(ui, "This works once step 1 says it's online.");
+            }
+        }
+    }
+    step(ui, 4, v.connected(), "Tap Connect in Claude and type the code");
+    note(ui, "That's it. This page says so when your Claude is connected.");
+    if touch {
+        note(
+            ui,
+            "Meadow Sculpt has to stay on screen while Claude works. Put the two apps side by side (split screen), or use Claude on your phone or computer.",
+        );
+    }
+
+    ui.add_space(6.0);
+    share_view(ui, c);
+    let r = &mut c.remote;
+    if v.grants > 0 && wide(ui, true, "Disconnect every Claude") {
+        r.requests.push(RemoteRequest::Revoke);
+    }
+    if let Some(tool) = &v.last_tool {
+        note(
+            ui,
+            format!("Claude has done {} thing{} here. Last: {tool}", v.calls, if v.calls == 1 { "" } else { "s" }),
+        );
+    }
+    crate::widgets::section(ui, "Good to know", "Plans, Claude Code and the relay's address", false, |ui| {
+        note(
+            ui,
+            "Works with every Claude plan. The free plan allows one custom connector. On a Team or Enterprise plan, an owner adds it for everyone first.",
+        );
+        note(ui, format!("In Claude Code: claude mcp add --transport http meadow-sculpt {url}"));
+        ui.label("Relay address");
         let edit = ui.add(
             egui::TextEdit::singleline(&mut r.relay_url)
                 .hint_text("https://meadow-sculpt-relay.you.workers.dev")
-                .desired_width(if touch { 230.0 } else { 210.0 }),
+                .desired_width(f32::INFINITY),
         );
         if edit.lost_focus() {
             r.requests.push(RemoteRequest::Changed);
         }
+        if cells(ui, 1, |cells| {
+            cells.button(
+                v.phase == RemotePhase::Online,
+                "Forget this device",
+                "Removes this device from the relay entirely and turns the switch off.",
+            )
+        }) {
+            r.requests.push(RemoteRequest::Forget);
+        }
     });
-    if was != r.on {
-        r.requests.push(RemoteRequest::Changed);
-    }
-    let v = r.view.clone();
+}
+
+fn remote_status(ui: &mut Ui, v: &RemoteView) {
     let (text, color) = match &v.phase {
         RemotePhase::Off => ("Off".to_owned(), ui.visuals().weak_text_color()),
         RemotePhase::Connecting => (SPINNING_UP.to_owned(), ui.visuals().text_color()),
         RemotePhase::Online if v.grants == 0 => {
-            ("Online, no Claude app paired yet".to_owned(), ui.visuals().text_color())
+            ("Online, waiting for your Claude".to_owned(), ui.visuals().text_color())
         }
         RemotePhase::Online => (
             format!("Connected: {} Claude app{}", v.grants, if v.grants == 1 { "" } else { "s" }),
@@ -437,62 +659,18 @@ fn remote_section(ui: &mut Ui, r: &mut RemoteState, touch: bool) {
         RemotePhase::Retrying(e) => (format!("{e} Retrying…"), ui.visuals().warn_fg_color),
         RemotePhase::Unavailable(e) => (e.clone(), ui.visuals().warn_fg_color),
     };
-    if v.phase == RemotePhase::Connecting {
-        // Until the relay answers: the owner wants it to read as starting up, not stuck.
-        ui.horizontal(|ui| {
+    if v.phase == RemotePhase::Off {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        if v.phase == RemotePhase::Connecting {
+            // Until the relay answers: the owner wants it to read as starting up, not stuck.
             ui.spinner();
-            ui.colored_label(color, text);
-        });
-    } else {
+        }
         ui.colored_label(color, text);
-    }
+    });
     if let Some(n) = &v.notice {
-        ui.weak(n);
-    }
-    if v.phase == RemotePhase::Online {
-        match &v.code {
-            Some((code, secs)) => {
-                ui.horizontal(|ui| {
-                    ui.label("Pairing code");
-                    ui.label(RichText::new(code).monospace().size(if touch { 26.0 } else { 20.0 }).strong());
-                    ui.weak(format!("{}:{:02} left", secs / 60, secs % 60));
-                });
-                if ui.small_button("Cancel code").clicked() {
-                    r.requests.push(RemoteRequest::CancelPair);
-                }
-            }
-            None => {
-                if ui.button("Get pairing code").clicked() {
-                    r.requests.push(RemoteRequest::Pair);
-                }
-            }
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(v.grants > 0, egui::Button::new("Disconnect all Claude apps"))
-                .on_hover_text("Ends access for every paired Claude app at once. Pair again with a new code.")
-                .clicked()
-            {
-                r.requests.push(RemoteRequest::Revoke);
-            }
-            if ui
-                .small_button("Forget this device")
-                .on_hover_text("Removes this device from the relay entirely and turns the switch off.")
-                .clicked()
-            {
-                r.requests.push(RemoteRequest::Forget);
-            }
-        });
-        if let Some(tool) = &v.last_tool {
-            ui.weak(format!("{} call{} so far; last: {tool}", v.calls, if v.calls == 1 { "" } else { "s" }));
-        }
-    }
-    if !v.mcp_url.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            ui.weak("In Claude: Settings › Connectors › Add custom connector, URL");
-            ui.monospace(&v.mcp_url);
-        });
-        ui.weak(format!("In Claude Code: claude mcp add --transport http meadow-sculpt {}", v.mcp_url));
+        note(ui, n.clone());
     }
 }
 
@@ -644,13 +822,13 @@ fn badges(ctx: &egui::Context, ed: &mut Editor) {
     if open {
         ed.claude.open = true;
         if remote_on {
-            ed.claude.remote.show = true;
+            ed.claude.page = Page::MyClaude;
         }
     }
 }
 
 /// A canned conversation for screenshots (`MEADOW_DEMO_CLAUDE` = chat, running,
-/// closed (working with the panel shut), private (not sharing), setup, or
+/// closed (working with the panel shut), private (not sharing), start (the two ways), setup, or
 /// remote / pairing / connecting (Connect to Claude: paired, showing a code, or
 /// still reaching the relay)): never sends anything.
 pub(crate) fn demo(ed: &mut Editor, mode: &str) {
@@ -661,10 +839,10 @@ pub(crate) fn demo(ed: &mut Editor, mode: &str) {
         c.enabled = true;
         c.key_hint = Some("sk-ant-…demo".into());
         c.model = oxy_claude::DEFAULT_MODEL.into();
+        c.page = Page::MyClaude;
         let r = &mut c.remote;
         r.demo = true;
         r.on = true;
-        r.show = true;
         r.relay_url = "https://meadow-sculpt-relay.example.workers.dev".into();
         r.view = RemoteView {
             phase: if mode == "connecting" { RemotePhase::Connecting } else { RemotePhase::Online },
@@ -679,6 +857,10 @@ pub(crate) fn demo(ed: &mut Editor, mode: &str) {
         return;
     }
     c.open = mode != "closed";
+    if mode == "start" {
+        return;
+    }
+    c.page = Page::ChatHere;
     c.model = oxy_claude::DEFAULT_MODEL.into();
     c.key_hint = Some("sk-ant-…demo".into());
     c.enabled = true;
@@ -783,7 +965,7 @@ mod tests {
         assert!(shows_spinning_up(&mut ed), "the badge says it is spinning things up");
         // The panel's Claude app section.
         ed.claude.open = true;
-        ed.claude.remote.show = true;
+        ed.claude.page = Page::MyClaude;
         assert!(shows_spinning_up(&mut ed), "the Claude app section says it is spinning things up");
         // Once the relay answers, neither does.
         ed.claude.remote.view.phase = RemotePhase::Online;
@@ -793,9 +975,18 @@ mod tests {
     }
 
     #[test]
-    fn opening_without_a_key_shows_setup() {
+    fn opening_shows_both_ways_first_and_then_the_one_that_is_set_up() {
         let mut ed = Editor::default();
         ed.claude_open();
-        assert!(ed.claude.open && ed.claude.show_setup);
+        assert!(ed.claude.open);
+        assert_eq!(ed.claude.page, Page::Start);
+        ed.claude.enabled = true;
+        ed.claude.key_hint = Some("sk-ant-…abcd".into());
+        ed.claude_open();
+        assert_eq!(ed.claude.page, Page::ChatHere);
+        ed.claude.page = Page::Start;
+        ed.claude.remote.on = true;
+        ed.claude_open();
+        assert_eq!(ed.claude.page, Page::MyClaude);
     }
 }

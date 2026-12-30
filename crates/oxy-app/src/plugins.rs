@@ -8,6 +8,10 @@ use std::process::Command;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
+/// Whether Python plugins can run here: they need Python 3 and a program of
+/// their own, which Android doesn't allow.
+pub const PYTHON: bool = !cfg!(target_os = "android");
+
 /// Metadata and path of a discovered Python plugin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginInfo {

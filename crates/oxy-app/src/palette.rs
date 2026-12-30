@@ -248,7 +248,18 @@ fn commands_always(ed: &Editor) -> Vec<Entry> {
             Editor::drape_open,
         ),
         cmd(ed, Cmd::ClothBrush, "cloth fabric pull folds wrinkles", Editor::cloth_toggle_brush),
-        cmd(ed, Cmd::ClaudePanel, "claude ai assistant chat agent help voice anthropic", Editor::claude_open),
+        cmd(
+            ed,
+            Cmd::SelectTool,
+            "select selection lasso rectangle circle ellipse curve area region",
+            Editor::open_select_tool,
+        ),
+        cmd(
+            ed,
+            Cmd::ClaudePanel,
+            "claude ai assistant chat agent help voice anthropic connect connector account mcp",
+            Editor::claude_open,
+        ),
         cmd(ed, Cmd::DenseCloth, "cloth mesh limit dense 24000 250000 triangles", Editor::cloth_toggle_dense),
         cmd(
             ed,
@@ -412,7 +423,11 @@ fn commands_always(ed: &Editor) -> Vec<Entry> {
             },
         ),
         cmd(ed, Cmd::RunScript, "plugins python script execute run api macro", |e| {
-            e.request_run_script = true;
+            if crate::plugins::PYTHON {
+                e.request_run_script = true;
+            } else {
+                e.status = "Python scripts need a computer. In-app plugins work here.".into();
+            }
         }),
         cmd(ed, Cmd::BackgroundWindow, "view color picker backdrop theme", |e| {
             e.open_theme(crate::editor::ThemeTab::Colors)

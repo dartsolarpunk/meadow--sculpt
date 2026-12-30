@@ -89,7 +89,7 @@ pub enum PointerButton {
     Secondary,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Modifiers {
     pub shift: bool,
     pub ctrl: bool,
@@ -857,6 +857,8 @@ pub enum SelectAction {
         piece: u64,
         group: Option<u32>,
     },
+    /// The Select tool: select the area on the active piece.
+    Area(crate::select_tool::SelectCombine),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1525,6 +1527,22 @@ pub struct Editor {
     pub pressure_shape_size: [f32; 4],
     /// The shape masking and visibility selections draw.
     pub selection_shape: SelectShape,
+    /// The Select tool is open: one finger (or the left button) draws a
+    /// selection (see `select_tool`).
+    pub select_tool: bool,
+    pub select_combine: crate::select_tool::SelectCombine,
+    /// Select the far side of the model too.
+    pub select_through: bool,
+    /// With symmetry on, select the mirrored part as well.
+    pub select_mirror: bool,
+    /// The piece whose mask is a finished selection turned round, so that
+    /// only what was selected can change.
+    pub(crate) selection_outside: Option<u64>,
+    /// Where a finger went down while the transform handles are on: a tap
+    /// there picks the piece under it.
+    pub(crate) touch_press: Option<Vec2>,
+    /// The tool pane at the top of the settings panel.
+    pub(crate) side_pane: crate::ui::SidePane,
     /// None uses the ordinary Paint Groups brush stroke.
     pub group_paint_shape: Option<SelectShape>,
     /// Cutter shape for Plane Clip / Line Split / Cut Away (#492). Defaults
@@ -1869,6 +1887,10 @@ pub struct Editor {
     pub request_run_script: bool,
     /// Set by the UI to ask for an `.oxyaddon` file to install.
     pub request_install_addon: bool,
+    /// A file another app handed over that couldn't be opened, and why.
+    pub(crate) file_problem: Option<String>,
+    /// A plugin file waiting for a yes (see `plugins_ui`).
+    pub(crate) addon_review: Option<crate::plugins_ui::Review>,
     /// A plugin whose Remove was clicked once (click again to confirm).
     pub confirm_remove_plugin: Option<PathBuf>,
     /// Set by the UI to run a specific discovered plugin script.
@@ -2039,6 +2061,13 @@ impl Default for Editor {
             pressure_shape: LINEAR_PRESSURE_SHAPE,
             pressure_shape_size: LINEAR_PRESSURE_SHAPE,
             selection_shape: SelectShape::Rectangle,
+            select_tool: false,
+            select_combine: Default::default(),
+            select_through: false,
+            select_mirror: true,
+            selection_outside: None,
+            touch_press: None,
+            side_pane: Default::default(),
             group_paint_shape: None,
             cut_shape: CutterShape::Line,
             cut_limit_segment: false,
@@ -2226,6 +2255,8 @@ impl Default for Editor {
             plugins: crate::plugins::discover_plugins(),
             request_run_script: false,
             request_install_addon: false,
+            file_problem: None,
+            addon_review: None,
             confirm_remove_plugin: None,
             request_run_plugin: None,
             request_open_plugins_dir: false,
@@ -3135,15 +3166,6 @@ impl Editor {
         self.look_kind = Some(self.brush_kind);
     }
 
-    /// Install an `.oxyaddon` into the plugins folder and reload plugins.
-    pub fn install_addon(&mut self, path: &Path) {
-        let Some(dir) = crate::plugins::plugins_dir() else {
-            self.status = "No plugins folder on this system".into();
-            return;
-        };
-        self.install_addon_into(path, &dir);
-    }
-
     pub(crate) fn install_addon_into(&mut self, path: &Path, dir: &Path) {
         let result = std::fs::read(path)
             .map_err(|e| format!("{}: {e}", path.display()))
@@ -3395,6 +3417,10 @@ impl Editor {
         if self.select_curve_click(p) {
             return;
         }
+        if self.select_tool_active() {
+            self.select_press(p, button);
+            return;
+        }
         // An open armature takes every click in the viewport.
         if self.spheres_pointer_down(p) {
             return;
@@ -3412,6 +3438,17 @@ impl Editor {
             return;
         }
         if self.gizmo.is_some() && self.start_gizmo_drag(p) {
+            return;
+        }
+        // Fingers: with the handles on, a drag that misses them turns the
+        // view instead of sculpting, and a tap picks the piece under it.
+        if self.gizmo.is_some()
+            && self.poly_edit.is_none()
+            && self.layout == crate::settings::UiLayout::Touch
+            && self.active_modifiers() == Modifiers::default()
+        {
+            self.touch_press = Some(p);
+            self.drag = Drag::Orbit;
             return;
         }
         // A new press means "no" to an unanswered curve question.
@@ -4838,7 +4875,7 @@ impl Editor {
             }
             Drag::ShapeCut { points, shape, pan_from, .. } => {
                 *pan_from = None;
-                if *shape == SelectShape::Lasso {
+                if matches!(shape, SelectShape::Lasso | SelectShape::Curve) {
                     if points.last().is_none_or(|l| l.distance(pos) > 3.0) {
                         points.push(pos);
                     }
@@ -5304,6 +5341,14 @@ impl Editor {
             *released = true;
             return;
         }
+        if let Some(start) = self.touch_press.take()
+            && matches!(self.drag, Drag::Orbit)
+            && self
+                .pointer
+                .is_some_and(|p| p.distance(start) < crate::select_tool::TAP_PT * self.pixels_per_point.max(0.1))
+        {
+            self.tap_picks_piece(start);
+        }
         match std::mem::replace(&mut self.drag, Drag::None) {
             Drag::Orbit => self.performance_operation = Some(crate::performance_report::Operation::Orbit),
             Drag::Stroke { mut stroke, dyn_topo, hold, .. } => self.commit_freehand_stroke(&mut stroke, dyn_topo, hold),
@@ -5394,6 +5439,9 @@ impl Editor {
                     let samples = c.samples.clone();
                     self.living_resculpt_path(id, &samples, false);
                 }
+            }
+            Drag::Select { action: SelectAction::Area(combine), points, shape, .. } => {
+                self.finish_area(combine, &points, shape);
             }
             Drag::Select { action, points, shape, click_group, .. } => {
                 // Alt pressed after a mask box (not held from the start,
@@ -5493,6 +5541,10 @@ impl Editor {
         }
         if matches!(self.drag, Drag::MultiGizmo(_)) {
             self.multi_gizmo_cancel();
+            return;
+        }
+        if matches!(self.drag, Drag::None) && self.select_tool {
+            self.finish_select_tool();
             return;
         }
         match std::mem::replace(&mut self.drag, Drag::None) {
@@ -6065,7 +6117,7 @@ impl Editor {
                 // A click on empty space inverts the mask (with no mask,
                 // that masks everything).
                 (SelectAction::Mask | SelectAction::Unmask, _) => self.invert_mask(),
-                (SelectAction::PaintGroup { .. }, _) => {}
+                (SelectAction::PaintGroup { .. } | SelectAction::Area(_), _) => {}
             }
             return;
         }
@@ -6099,6 +6151,7 @@ impl Editor {
         let projected = |p: Vec3| camera.project(p, size).is_some_and(&inside);
         match action {
             SelectAction::PaintGroup { piece, group } => self.paint_group_region(piece, group, inside),
+            SelectAction::Area(_) => {}
             SelectAction::Mask | SelectAction::Unmask => {
                 // Masking follows symmetry like a stroke: a vertex is picked
                 // when it or any of its mirror or radial copies is inside.
@@ -6585,6 +6638,7 @@ impl Editor {
             boolean_operand: None,
             untinted_preview: None,
             show_mask: saved.show_mask,
+            mask_color: oxy_render::MASKED_TINT,
             show_groups: saved.show_groups,
             show_vertex_color: saved.show_vertex_color,
             inactive_look: oxy_render::InactiveLook::from_key(&saved.inactive_look)
@@ -7297,9 +7351,9 @@ impl Editor {
     pub fn open(&mut self, path: &Path) {
         self.show_welcome = false;
         let is_project = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(format::EXTENSION));
-        let is_addon = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(oxy_plugin::addon::EXTENSION));
+        let is_addon = crate::plugins_ui::is_plugin_file(path);
         if is_addon {
-            self.install_addon(path);
+            self.review_addon(path);
         } else if crate::bridge::is_manifest(path) {
             self.open_link(path);
         } else if is_project {
@@ -11506,7 +11560,7 @@ impl Editor {
             }
             self.camera.project(pivot + axis_dirs[a] * length * pose::CUBE_AT, size)
         });
-        let scale_ring = combined.then_some(pose::SCALE_RING_PT * self.pixels_per_point * self.gizmo_handle_scale);
+        let scale_ring = combined.then_some(pose::SCALE_RING_PT * self.pixels_per_point * self.gizmo_scale());
         Some(pose::Layout { pivot, center, axes, planes, axis_dirs, length, rings, cubes, scale_ring })
     }
 
@@ -11713,9 +11767,13 @@ impl Editor {
             return;
         }
         self.gizmo = if self.gizmo == Some(mode) { None } else { Some(mode) };
+        if self.gizmo.is_some() && self.select_tool {
+            self.finish_select_tool();
+        }
         self.status = match self.gizmo {
             Some(m) => {
-                format!("{} gizmo: drag an axis handle or the centre. Mask parts to hold them still.", m.label())
+                let what = if m == GizmoMode::Combined { "move, turn or scale" } else { m.label() };
+                format!("Drag the handles to {} the piece", what.to_lowercase())
             }
             None => "Gizmo off".into(),
         };
@@ -12709,7 +12767,7 @@ fn aabb_span(b: oxy_mesh::Aabb) -> f32 {
 /// imports as mesh pieces.
 fn opens_as_document(path: &Path) -> bool {
     let ext = |e: &str| path.extension().is_some_and(|x| x.eq_ignore_ascii_case(e));
-    ext(format::EXTENSION) || ext(oxy_plugin::addon::EXTENSION) || crate::bridge::is_manifest(path)
+    ext(format::EXTENSION) || crate::plugins_ui::is_plugin_file(path) || crate::bridge::is_manifest(path)
 }
 
 pub(crate) fn import_unit_scale(imported: f32, scene: f32) -> Option<f32> {

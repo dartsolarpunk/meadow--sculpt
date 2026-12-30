@@ -11,6 +11,9 @@ What Meadow Sculpt adds:
 
 - **Android.** The whole app runs natively on phones and tablets (arm64) and on Chromebooks and emulators (x86_64), drawing
   with Vulkan or OpenGL ES through wgpu, with the touch layout on by default.
+- **Built for a finger.** The right side has **Tools** (Transform, Select) apart from **View** (Turn, Slide, Zoom, Fit),
+  each with its name. Transform and Select open their settings as a pane in the right sidebar. Panels and windows fit
+  the screen and scroll only up and down.
 - **The Midnight Meadow look (default).** Deep blue-purple-black panels with soft gradients, gold for whatever is
   active or selected, soft violet on hover and an indigo-black viewport, with a chrome-and-gold icon set: silver
   metal icons with gold accents, the brushes as chrome balls with their effect picked out in gold, and the play bar
@@ -33,12 +36,23 @@ What Meadow Sculpt adds:
 
 ## Install on Android
 
-1. Open the repository's **Actions** tab, choose the latest **Android APK** run, and download **MeadowSculpt-android-apk**.
-   Tagged versions (`v6.0.0-meadow.1` and later) are also on the **Releases** page.
+1. Open the [latest release](https://github.com/dartsolarpunk/meadow--sculpt/releases/latest) and download the `.apk`.
 2. Open the `.apk` on the phone or tablet and allow installs from that source when asked.
 
 Projects you save go to **Documents/Meadow Sculpt** (or the app's own files folder if the system doesn't allow that).
-To open a mesh or project, copy it into that folder first; the Open window lists what's there.
+To open a mesh, project or plugin, tap **Browse this device…** in the Open window: Android's file picker reaches
+Downloads, Drive and other apps. You can also open a file with Meadow Sculpt, or share it to Meadow Sculpt, from another
+app. Such a file is copied into the app first; a project is copied into the Meadow Sculpt folder.
+
+## Move, turn, scale and select
+
+- **Transform** (the four-way arrow on the right) shows the handles on the piece and opens their pane in the sidebar:
+  Move, Rotate, Scale or all three, exact numbers, snapping, handle size. A tap on another piece picks it; a drag
+  beside the handles turns the view. **Done** closes it.
+- **Select** picks part of the piece with a **Rectangle, Lasso, Circle, Ellipse or Curve**. The selection shows in
+  blue. **New, Add** and **Remove** say what the next shape does; **Through the model** also takes the far side, and
+  **Both sides** follows symmetry. Then invert, grow, shrink, soften, move, split off, hide or delete it. **Done** keeps
+  the selection, and only that part can be sculpted until you clear it.
 
 ## Remesh and Booleans from Tessera
 
@@ -135,12 +149,12 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   the group. Every change is one undo step (folding is not). A piece parented under another piece is in its
   parent's group. Groups are saved in projects (a new `GRPS` section that older versions skip).
 - **Move a group as one.** Click a group's name: its pieces become the pick, and the transform gizmo (**T**) moves,
-  turns and scales them together, as one undo step per drag. The gizmo bar then shows **Move / Rotate / Scale**
+  turns and scales them together, as one undo step per drag. The Transform pane then shows **Move / Rotate / Scale**
   fields for all of them (world axes, about their middle); **Apply** or Enter applies them as one undo step.
 - **The gimbal on each object** is the combined gizmo: arrows move along an axis, squares move in a plane, the centre
   dot moves in the view, the coloured rings turn about an axis and the outer ring about the view, the cubes scale
-  along an axis and the circle round the centre scales evenly. Its bar has the typed values for the piece.
-- **Snapping.** **Snap** in the gizmo bar, then **Move**, **Rotate** and **Scale** next to it switch each kind on or
+  along an axis and the circle round the centre scales evenly. The pane has the typed values for the piece.
+- **Snapping.** **Snap** in the Transform pane, then **Move**, **Rotate** and **Scale** next to it switch each kind on or
   off on its own. **Steps** sets the move step and the scale step (any decimal, e.g. 0.25 or 0.1), the angle
   (e.g. 15°), the decimal places the fields show, and the **Handle size** (Large for fingers on a tablet; the
   Android build starts at Large). Holding Shift while dragging snaps all three. All of it is kept in your settings.
@@ -195,17 +209,17 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
 
 ## Claude in the app
 
-**Tools > Claude…** opens a chat with Claude, who can run the app for you: menus and commands, brushes, pieces,
+**Claude** (top bar, or **☰ > Claude…** under Plugins) shows both ways to work with Claude, step by step. **Chat here with an API key** opens a chat with Claude, who can run the app for you: menus and commands, brushes, pieces,
 transforms, physics (roles, settings, bake, play), export, the camera and strokes in the viewport. Every change is one
 undo step labelled **Claude:**, and each tool call shows in the chat as it runs. Type with the keyboard, or on a
 tablet tap the box to bring up the on-screen keyboard (its dictation key works too; a hands-free voice mode is
 designed but not in this build).
 
-- **Your own key, off by default.** In the panel's **Setup**, tick *Let Claude use the internet* and paste an API key
+- **Your own key, off by default.** On the first visit, tick *Let Claude use the internet* and paste an API key
   from the [Anthropic Console](https://platform.claude.com) (API keys). The key stays on this device, in its own file
   beside the settings, readable only by you; usage is billed to your Console account. Claude.ai subscriptions can't
   sign in to other apps. Pick the model (Claude Opus 5.6 by default) and how hard it thinks.
-- **Share view with Claude** is a switch in the panel, off at every launch. While it's on, a red-dot badge sits on the
+- **Let Claude see the model** is a switch in the panel, off at every launch. While it's on, a red-dot badge sits on the
   viewport and each message carries a picture of it; with it off, Claude follows along from the scene summary and the
   activity feed (what's loaded, operations as they run, their results).
 - Nothing goes to Meadow Sculpt's servers. Automated runs never connect.
@@ -216,11 +230,14 @@ You can also drive Meadow Sculpt from the Claude you already use (claude.ai, the
 Claude Code) with your own Claude account, no API key needed. It goes through a small relay that whoever builds the
 app deploys for free on Cloudflare ([relay/](relay/README.md)).
 
-1. In Meadow Sculpt: **Tools > Claude… > Claude app**, check the relay address and tick *Let my Claude app control
-   Meadow Sculpt*. A pairing code appears.
-2. In Claude: **Settings > Connectors > Add custom connector**, URL `https://<relay>/mcp`, then **Connect** and type the
+1. In Meadow Sculpt: **Claude > Connect my Claude account**, then follow the four steps: turn it on, copy the address, get a
+   code.
+2. In Claude: **Customize > Connectors > + > Add custom connector**, URL `https://<relay>/mcp`, then **Connect** and type the
    code. In Claude Code: `claude mcp add --transport http meadow-sculpt https://<relay>/mcp`, then authenticate from
    `/mcp`.
+
+Meadow Sculpt has to stay on screen while Claude works. On one tablet, put the two apps side by side (split screen), or
+use Claude on another device.
 
 While a Claude app is connected a badge on the viewport says so, with **Disconnect**. Claude gets the same tools and
 limits as the panel (pictures only while Share view is on), every change is an undo step labelled **Claude:**, and the
@@ -244,14 +261,19 @@ cargo ndk -t arm64-v8a -t x86_64 -P 26 -o android/app/src/main/jniLibs build --r
 gradle -p android assembleRelease        # android/app/build/outputs/apk/release/app-release.apk
 ```
 
-The Android app is a NativeActivity with no Java code: `crates/meadow-android` exports `android_main`, which starts the
-same app as the desktop build (`oxy_app::android_run`). On Android the system file dialogs are replaced by an in-app
-Open/Save window (`crates/oxy-app/src/dialogs.rs`), and the app redraws into a fresh surface each time it comes back on
+The Android app is one small Java class around the Rust library: `MeadowActivity` (a NativeActivity) asks Android for
+the file picker, opened and shared files and the clipboard, and `crates/meadow-android` exports `android_main`, which
+starts the same app as the desktop build (`oxy_app::android_run`). The Open/Save window
+(`crates/oxy-app/src/dialogs.rs`) lists the Meadow Sculpt folder and opens the system picker for everything else, and the app redraws into a fresh surface each time it comes back on
 screen.
 
 The `.github/workflows/android.yml` workflow builds the APK on every push. To sign it with a fixed key (so new versions
 install over old ones), add the repository secrets `MEADOW_KEYSTORE_B64` (the keystore, base64) and
 `MEADOW_KEYSTORE_PASSWORD`; without them it's signed with a debug key.
+
+The same run also builds the **Google Play bundle** (`MeadowSculpt-google-play-bundle`, an `.aab`), signed with the same
+key, which is then the *upload key* in Play Console. It is only on the run's page, not on the public release. A bundle
+signed with the debug key is refused by Google Play, so the two secrets are needed.
 
 ## Credits and license
 

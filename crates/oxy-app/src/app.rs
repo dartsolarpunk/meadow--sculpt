@@ -427,6 +427,16 @@ impl App {
                 let _ = p.send_event(());
             }
         });
+        #[cfg(target_os = "android")]
+        {
+            // A lock only because the callback is shared between threads.
+            let p = std::sync::Mutex::new(proxy.clone());
+            crate::dialogs::listen(move || {
+                if let Ok(p) = p.lock() {
+                    let _ = p.send_event(());
+                }
+            });
+        }
         self.proxy = Some(proxy);
     }
 
@@ -953,6 +963,12 @@ impl App {
             &mut self.performance_report,
             &mut out.platform_output,
         );
+        // Android: what is copied here can be pasted in other apps.
+        for command in &out.platform_output.commands {
+            if let egui::OutputCommand::CopyText(text) = command {
+                crate::dialogs::set_clipboard_text(text);
+            }
+        }
         g.egui_state.handle_platform_output(&g.window, out.platform_output);
         let ppp = out.pixels_per_point;
         ed.pixels_per_point = ppp;
@@ -1803,6 +1819,22 @@ impl App {
         }
     }
 
+    /// Open the files another app opened with, or shared to, Meadow Sculpt (Android).
+    fn open_from_other_apps(&mut self) {
+        if self.gfx.is_none() {
+            return; // Starting up: `resumed` asks again.
+        }
+        let opened = crate::dialogs::take_opened();
+        if !opened.files.is_empty() {
+            self.editor.close_splash();
+            self.editor.open_dropped(&opened.files);
+        }
+        if let Some(why) = opened.error {
+            self.editor.close_splash();
+            self.editor.file_problem = Some(why);
+        }
+    }
+
     fn spawn_dialog<F>(&mut self, future: F, map: impl FnOnce(Option<PathBuf>) -> DialogReply + Send + 'static)
     where
         F: std::future::Future<Output = Option<crate::dialogs::FileHandle>> + Send + 'static,
@@ -2271,7 +2303,7 @@ impl App {
                     return;
                 }
                 let mut dialog =
-                    crate::dialogs::AsyncFileDialog::new().add_filter("Meadow Sculpt add-on", &["oxyaddon"]);
+                    crate::dialogs::AsyncFileDialog::new().add_filter("Meadow Sculpt plugin", &["oxyaddon", "zip"]);
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -2463,7 +2495,7 @@ impl App {
                     self.run_python_script(&p);
                 }
                 DialogReply::InstallAddon(Some(p)) => {
-                    self.editor.install_addon(&p);
+                    self.editor.review_addon(&p);
                 }
                 _ => {}
             }
@@ -2747,6 +2779,7 @@ impl ApplicationHandler for App {
         self.poll_agent();
         self.poll_plugin();
         self.poll_dialog();
+        self.open_from_other_apps();
         if let Some(g) = &self.gfx {
             g.window.request_redraw();
         }
@@ -2891,6 +2924,7 @@ impl ApplicationHandler for App {
         } else if let Some((paths, active)) = self.pending_session.take() {
             self.editor.restore_session(&paths, active);
         }
+        self.open_from_other_apps();
         self.sync_agent();
         if let Some(g) = &self.gfx {
             g.window.request_redraw();

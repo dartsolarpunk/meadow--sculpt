@@ -13,6 +13,7 @@
 //! always mean those jobs; only the keyboard keys move.
 
 use crate::editor::Editor;
+use crate::panel_kit::FitScreen;
 use std::path::{Path, PathBuf};
 
 /// File format this build writes. Higher versions are still read: known
@@ -1716,6 +1717,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
         .open(&mut open)
         .resizable(true)
         .default_width(680.0)
+        .fit_screen(ctx)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 16.0))
         .show(ctx, |ui| {
             ui.label("Rebind any command, brush or view. Conflicts are marked, and the first command in the list wins until you change one.");
@@ -1726,7 +1728,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                 .weak(),
             );
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new("Shortcuts:").strong());
                 for s in ShortcutsPreset::ALL {
                     let is_sel = ed.keymap.shortcuts == s;
@@ -1735,7 +1737,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                     }
                 }
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new("Navigation:").strong());
                 for preset in Preset::ALL {
                     if ui.radio(ed.keymap.preset == preset, preset.label()).on_hover_text(preset.description()).clicked()
@@ -1834,7 +1836,7 @@ fn navigation_section(ui: &mut egui::Ui, ed: &mut Editor) {
     );
     let mut remove = None;
     for i in 0..ed.keymap.nav.len() {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             button_combo(ui, ("nav_btn", i), &mut ed.keymap.nav[i].button);
             mod_combo(ui, ("nav_shift", i), "Shift", &mut ed.keymap.nav[i].shift);
             mod_combo(ui, ("nav_ctrl", i), "Ctrl", &mut ed.keymap.nav[i].ctrl);
@@ -1858,7 +1860,7 @@ fn navigation_section(ui: &mut egui::Ui, ed: &mut Editor) {
         ed.keymap.wheel_zoom,
         egui::Checkbox::new(&mut ed.keymap.invert_wheel_zoom, "Invert mouse wheel zoom"),
     );
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Snap orbit to 45° while holding");
         let label = ed.keymap.snap.map(ModKey::label).unwrap_or("Off");
         egui::ComboBox::from_id_salt("snap_mod").selected_text(label).show_ui(ui, |ui| {
@@ -1896,7 +1898,7 @@ fn action_combo(ui: &mut egui::Ui, i: usize, action: &mut NavAction) {
 
 fn gesture_section(ui: &mut egui::Ui, ed: &mut Editor) {
     ui.label(egui::RichText::new("Sculpt modifiers").strong());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         modkey_combo(ui, "role_smooth", "Smooth", &mut ed.keymap.smooth);
         modkey_combo(ui, "role_mask", "Mask", &mut ed.keymap.mask);
         modkey_combo(ui, "role_invert", "Invert", &mut ed.keymap.invert);
@@ -1909,7 +1911,7 @@ fn gesture_section(ui: &mut egui::Ui, ed: &mut Editor) {
     if clear != (ed.keymap.mask_empty == MaskEmpty::Clear) {
         ed.keymap.mask_empty = if clear { MaskEmpty::Clear } else { MaskEmpty::Box };
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(!ed.keymap.is_standard_gestures(), egui::Button::new("Standard modifiers")).clicked() {
             ed.keymap.use_standard_gestures();
         }
@@ -1946,7 +1948,7 @@ fn brush_key_section(ui: &mut egui::Ui, ed: &mut Editor) {
     );
     let mut remove = None;
     for (k, chord) in ed.keymap.brush_keys.clone() {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.add_sized([210.0, 18.0], egui::Label::new(format!("{} brush", k.label())).truncate());
             let mut text = egui::RichText::new(chord.label()).monospace();
             let shadowed = ed.keymap.command_for(chord);
@@ -1991,7 +1993,7 @@ fn command_section(ui: &mut egui::Ui, ed: &mut Editor) {
         for id in ids {
             let overlaps = ed.keymap.overlaps_with(id);
             let name = command_meta(id).name;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add_sized([210.0, 18.0], egui::Label::new(name).truncate());
                 let n = ed.keymap.chords(id).len();
                 if n == 0 {
@@ -2002,7 +2004,7 @@ fn command_section(ui: &mut egui::Ui, ed: &mut Editor) {
                     if removed {
                         break;
                     }
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         let label = ed.keymap.chords(id)[i].label();
                         let mut text = egui::RichText::new(label).monospace();
                         if !overlaps.is_empty() {

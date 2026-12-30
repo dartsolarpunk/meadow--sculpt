@@ -203,6 +203,11 @@ impl BackgroundStyle {
     }
 }
 
+/// `ViewSettings::mask_color` for a mask: the held part goes dark.
+pub const MASKED_TINT: [f32; 3] = [0.25, 0.3, 0.45];
+/// `ViewSettings::mask_color` while the mask is a selection: it goes bright blue.
+pub const SELECTED_TINT: [f32; 3] = [0.35, 1.25, 2.4];
+
 /// Per-frame display options.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ViewSettings {
@@ -211,6 +216,9 @@ pub struct ViewSettings {
     /// Draw this preview with its material while keeping preview depth and X-ray behavior.
     pub untinted_preview: Option<u64>,
     pub show_mask: bool,
+    /// What a mask multiplies the surface color by (linear RGB): darker for
+    /// parts held still, bright for a selection.
+    pub mask_color: [f32; 3],
     pub show_groups: bool,
     /// Tint the surface with vertex color (painted or imported). Off shows
     /// the plain material; the colors are kept.
@@ -351,6 +359,7 @@ impl Default for ViewSettings {
             boolean_operand: None,
             untinted_preview: None,
             show_mask: true,
+            mask_color: MASKED_TINT,
             show_groups: false,
             show_vertex_color: true,
             inactive_look: InactiveLook::GreyOut,
@@ -2193,7 +2202,7 @@ impl ViewportRenderer {
                 aspect,
                 if settings.background_style == BackgroundStyle::Flat { 1.0 } else { 0.0 },
             ],
-            mask_color: [0.25, 0.3, 0.45, 1.0],
+            mask_color: [settings.mask_color[0], settings.mask_color[1], settings.mask_color[2], 1.0],
             bg_center: rgba(settings.background_center),
             bg_edge: rgba(settings.background),
             wireframe_color: rgba(settings.wireframe_color),

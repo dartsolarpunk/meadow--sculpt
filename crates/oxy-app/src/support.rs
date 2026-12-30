@@ -12,6 +12,9 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 pub const REPO_URL: &str = "https://github.com/dartsolarpunk/meadow--sculpt";
+/// Help > Privacy policy: the whole app's policy, served by the Claude connector's relay (relay/src/pages.ts).
+/// Google Play requires a link to it inside the app.
+pub const PRIVACY_URL: &str = "https://meadow-sculpt-relay.dartmeadow.workers.dev/privacy";
 /// The project Meadow Sculpt is built on.
 pub const UPSTREAM_URL: &str = "https://github.com/crisprintsstuff/OxyBrush";
 

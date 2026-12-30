@@ -9,6 +9,7 @@
 //! window opens. A test fails when `Cargo.lock` changed since it was made.
 
 use crate::editor::Editor;
+use crate::panel_kit::header_text;
 use egui::{RichText, Ui};
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -208,7 +209,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) -> bool {
         .open(&mut open)
         .default_pos(pos)
         .default_size(size)
-        .max_width(screen.width() - 16.0)
+        .max_width(screen.width() - 40.0)
         .max_height(height.max(240.0))
         .resizable(true)
         .collapsible(false)
@@ -242,7 +243,7 @@ fn contents(ui: &mut Ui, w: &mut LicensesWindow, touch: bool) {
             if !w.filter.is_empty() && ui.button("Clear").clicked() {
                 w.filter.clear();
             }
-            let width = ui.available_width();
+            let width = (ui.available_width() - 2.0 * ui.spacing().button_padding.x - 4.0).max(60.0);
             ui.add(egui::TextEdit::singleline(&mut w.filter).hint_text("crate, license or text").desired_width(width));
         });
     });
@@ -258,7 +259,7 @@ fn contents(ui: &mut Ui, w: &mut LicensesWindow, touch: bool) {
             if !hit {
                 continue;
             }
-            egui::CollapsingHeader::new(RichText::new(&section.title).strong())
+            egui::CollapsingHeader::new(RichText::new(header_text(ui, &section.title)).strong())
                 .id_salt(("licenses_section", i))
                 .default_open(i == 0)
                 .open(searching.then_some(true))
@@ -267,7 +268,7 @@ fn contents(ui: &mut Ui, w: &mut LicensesWindow, touch: bool) {
                         if body.is_empty() {
                             ui.label(title.as_str());
                         } else {
-                            egui::CollapsingHeader::new(title.as_str())
+                            egui::CollapsingHeader::new(header_text(ui, title))
                                 .id_salt(("licenses_text", i, j))
                                 .default_open(i == 0)
                                 .show(ui, |ui| license_text(ui, body));
@@ -297,21 +298,24 @@ fn contents(ui: &mut Ui, w: &mut LicensesWindow, touch: bool) {
                         );
                         for i in matches {
                             let c = &data.crates[i];
-                            egui::CollapsingHeader::new(format!("{} {}  ·  {}", c.name, c.version, c.license))
-                                .id_salt(("licenses_crate", i))
-                                .show(ui, |ui| {
-                                    ui.label(RichText::new(format!("Source: {}", c.source)).weak().small());
-                                    if let Some(r) = &c.repository {
-                                        ui.label(RichText::new(r).weak().small());
-                                    }
-                                    if let Some(n) = &c.note {
-                                        ui.label(RichText::new(n).weak().small());
-                                    }
-                                    for (name, t) in &c.files {
-                                        ui.label(RichText::new(name).strong().small());
-                                        license_text(ui, &data.texts[*t]);
-                                    }
-                                });
+                            egui::CollapsingHeader::new(header_text(
+                                ui,
+                                &format!("{} {}  ·  {}", c.name, c.version, c.license),
+                            ))
+                            .id_salt(("licenses_crate", i))
+                            .show(ui, |ui| {
+                                ui.label(RichText::new(format!("Source: {}", c.source)).weak().small());
+                                if let Some(r) = &c.repository {
+                                    ui.label(RichText::new(r).weak().small());
+                                }
+                                if let Some(n) = &c.note {
+                                    ui.label(RichText::new(n).weak().small());
+                                }
+                                for (name, t) in &c.files {
+                                    ui.label(RichText::new(name).strong().small());
+                                    license_text(ui, &data.texts[*t]);
+                                }
+                            });
                         }
                     });
             }

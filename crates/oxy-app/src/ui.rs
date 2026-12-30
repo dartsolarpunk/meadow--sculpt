@@ -3,6 +3,7 @@
 use crate::editor::{Drag, Editor, Pending, StrokeMode};
 use crate::keymap::{self, CommandId};
 use crate::menu_dock::{self, DockMenu};
+use crate::panel_kit::{self, FitScreen, row};
 use crate::pose::{GizmoMode, Handle};
 use crate::settings::{
     AccentPreset, Choice, CornerStyle, PanelSide, QuickBar, ShelfPosition, SliderSize, ThemePreset, UiLayout,
@@ -759,6 +760,8 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
         ui.ctx().all_styles_mut(|s| s.interaction.selectable_labels = selectable);
     }
 
+    sync_side_pane(ui.ctx(), ed);
+
     let own_bar = ed.own_title_bar;
     let slim = slim_touch(ed);
     // Hide UI (the viewport's corner button, or Tab): every bar and panel goes
@@ -884,11 +887,20 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                             let area =
                                 egui::ScrollArea::vertical().id_salt("brush_shelf_scroll").auto_shrink([false, false]);
                             area.show(ui, |ui| {
-                                if shelf_pickers {
+                                // All four in one row across a tablet's shelf.
+                                let one_row = ed.layout == UiLayout::Touch && !ed.narrow_shelf;
+                                if shelf_pickers && one_row {
+                                    ui.horizontal_top(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 6.0;
+                                        let size = ((ui.available_width() - 18.0) / 4.0).floor().clamp(40.0, 66.0);
+                                        current_pickers(ui, ed, PickerLook::Small(size));
+                                        selection_control(ui, ed, PickerLook::Small(size));
+                                    });
+                                } else if shelf_pickers {
                                     current_pickers(ui, ed, PickerLook::Tile);
                                 }
                                 poly_mode_buttons(ui, ed, false);
-                                if shelf_pickers {
+                                if shelf_pickers && !one_row {
                                     selection_picker(ui, ed, PickerLook::Tile);
                                 }
                                 ui.add_space(4.0);
@@ -930,26 +942,37 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                 m.inspector_width
             };
             let default_w = preferred.min(max_w);
+            // Fingers need wider controls: two buttons side by side at least.
+            let min_w = if ed.layout == UiLayout::Touch { 270.0f32.min(max_w) } else { 200.0f32.min(max_w) };
             let inspector_panel = if std::mem::take(&mut ed.apply_imported_inspector_width) {
                 // Replace the previously remembered egui size for this arrangement.
                 inspector_panel.exact_size(default_w)
             } else {
-                inspector_panel.resizable(true).min_size(180.0).max_size(max_w).default_size(default_w)
+                inspector_panel.resizable(true).min_size(min_w).max_size(max_w).default_size(default_w)
             };
-            let panel_r = inspector_panel.show(ui, |ui| {
+            // The same margin on both sides, the right one holding the scroll bar.
+            let frame = egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin {
+                left: 12,
+                right: 3,
+                top: 2,
+                bottom: 2,
+            });
+            let panel_r = inspector_panel.frame(frame).show(ui, |ui| {
                 widgets::metal_panel(ui);
-                // Sliders give way on a narrow panel (a portrait tablet), so label,
-                // slider and value rows fit instead of pushing the panel wider than
-                // its place and under the view strip beside it.
-                let fit = (ui.available_width() - 210.0).max(70.0);
-                ui.spacing_mut().slider_width = ui.spacing().slider_width.min(fit);
                 // Fill the panel's width whatever is open: a scroll area that
                 // shrinks to its content made the panel grow and shrink as
                 // sections opened and closed (#80). Dragging its edge still
                 // resizes it; the width is remembered in settings.
-                // Both ways: anything still wider than the panel scrolls inside it
-                // rather than spilling out under the view strip.
-                egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| inspector(ui, ed, busy));
+                // Up and down only: everything in it is laid out to the panel's
+                // width (panel_kit), so nothing is left to scroll to sideways.
+                let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+                if std::mem::take(&mut ed.side_pane.to_top) {
+                    area = area.vertical_scroll_offset(0.0);
+                }
+                area.show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() - 9.0);
+                    inspector(ui, ed, busy);
+                });
             });
             let w = panel_r.response.rect.width();
             let limited = opposite_tray && remembered > max_w && w >= max_w - 0.5;
@@ -1012,6 +1035,8 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::physics_ui::show(ui.ctx(), ed);
     crate::claude_panel::show(ui.ctx(), ed);
     crate::licenses::window(ui.ctx(), ed);
+    crate::plugins_ui::review_window(ui.ctx(), ed);
+    file_problem_window(ui.ctx(), ed);
     if crate::surface_noise_ui::surface_noise_window(ui.ctx(), ed) {
         action = Some(UiAction::LoadSurfaceNoiseAlpha);
     }
@@ -1064,7 +1089,9 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
         if slim || hidden {
             status_toast(ui.ctx(), ed, canvas);
         }
-        if !hidden && ed.quick_bar != QuickBar::Toolbar && ed.layout != UiLayout::Workstation {
+        // Fingers can't brush while a tool with handles or shapes is open.
+        let brushing = ed.layout != UiLayout::Touch || ed.side_pane.tool.is_none();
+        if !hidden && brushing && ed.quick_bar != QuickBar::Toolbar && ed.layout != UiLayout::Workstation {
             floating_quick_bar(ui.ctx(), ed, canvas);
         }
         crate::parts_ui::show_parts_bin_drawer(ui.ctx(), ed, canvas);
@@ -1081,6 +1108,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     let measuring = crate::measure_ui::active(ed);
     if !ed.show_welcome && !viewing_shot && !measuring {
         transform_gizmo(ui.ctx(), ed, canvas);
+        side_tool_bar(ui.ctx(), ed, canvas);
     }
     crate::references::alignment_overlay(ui, ed, canvas);
     draw_curve(ui, ed, canvas);
@@ -1212,9 +1240,11 @@ fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy:
         if ui.button("Export screenshot…").clicked() {
             ed.open_screenshot_export();
         }
-        ui.separator();
-        if tips::button(ui, "Run Python script…", Cmd::RunScript).clicked() {
-            ed.request_run_script = true;
+        if crate::plugins::PYTHON {
+            ui.separator();
+            if tips::button(ui, "Run Python script…", Cmd::RunScript).clicked() {
+                ed.request_run_script = true;
+            }
         }
         ui.separator();
         if tips::button(ui, "Quit", Cmd::Quit).clicked() {
@@ -1297,6 +1327,10 @@ fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy:
         });
     }
     tips::menu(ui, "Plugins", plain::PLUGINS_MENU, |ui| crate::wasm_plugins::plugins_menu(ui, ed));
+    if tips::button(ui, "Claude…", Cmd::ClaudePanel).clicked() {
+        ed.claude_open();
+        ui.close();
+    }
     ui.menu_button("Custom", |ui| {
         for node in crate::menu_model::custom_menu(ed) {
             draw_menu_node(ui, ed, node, action);
@@ -1755,6 +1789,9 @@ fn settings_window(ctx: &egui::Context, ed: &mut Editor) {
     }
     let mut open = true;
     let window_id = egui::Id::unique("oxy_preferences");
+    let screen = ctx.content_rect().size();
+    let narrow = screen.x < 780.0;
+    let room = egui::vec2(screen.x - 40.0, screen.y - 84.0);
     let mut window = egui::Window::new("Preferences").id(window_id);
     // After the interface scale changed, keep the window where it was on
     // the screen: its position is stored in points, which just changed size.
@@ -1768,48 +1805,69 @@ fn settings_window(ctx: &egui::Context, ed: &mut Editor) {
         .open(&mut open)
         .resizable(true)
         .collapsible(false)
-        .default_size(egui::vec2(780.0, 520.0))
-        .min_size(egui::vec2(600.0, 400.0))
+        .default_size(egui::vec2(780.0, 520.0).min(room))
+        .min_size(egui::vec2(600.0, 400.0).min(room))
+        .max_size(room)
         .show(ctx, |ui| {
-            ui.horizontal_top(|ui| {
-                // Left category navigation
-                ui.vertical(|ui| {
-                    ui.set_width(140.0);
-                    ui.add_space(4.0);
-                    for tab in crate::editor::SettingsTab::ALL {
-                        let selected = ed.settings_tab == tab;
-                        let text = tab.label();
-                        let tip = match tab {
-                            crate::editor::SettingsTab::General => plain::SETTINGS,
-                            crate::editor::SettingsTab::Pen => plain::PEN_SETTINGS,
-                            crate::editor::SettingsTab::Interface => {
-                                "Theme, colors, layout presets, UI scaling and shelf options"
-                            }
-                            crate::editor::SettingsTab::Plugins => plain::PLUGINS,
-                            crate::editor::SettingsTab::Keymap => plain::KEYMAP_SETTINGS,
-                            crate::editor::SettingsTab::Agent => plain::AGENT_ENABLED,
-                            crate::editor::SettingsTab::Updates => plain::UPDATES,
-                        };
-                        let btn = ui
-                            .add_sized([130.0, 28.0], egui::Button::selectable(selected, RichText::new(text).strong()));
-                        if tips::hover(btn, tip).clicked() {
-                            ed.settings_tab = tab;
+            // The tabs down the left side, or over the page where the window
+            // is too narrow for both.
+            let layout = if narrow {
+                egui::Layout::top_down(egui::Align::Min)
+            } else {
+                egui::Layout::left_to_right(egui::Align::Min)
+            };
+            ui.with_layout(layout, |ui| {
+                let nav = if narrow {
+                    egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.allocate_ui_with_layout(
+                    egui::vec2(if narrow { ui.available_width() } else { 140.0 }, 0.0),
+                    nav,
+                    |ui| {
+                        if !narrow {
+                            ui.set_width(140.0);
                         }
-                    }
-                });
+                        ui.add_space(4.0);
+                        for tab in crate::editor::SettingsTab::ALL {
+                            let selected = ed.settings_tab == tab;
+                            let text = tab.label();
+                            let tip = match tab {
+                                crate::editor::SettingsTab::General => plain::SETTINGS,
+                                crate::editor::SettingsTab::Pen => plain::PEN_SETTINGS,
+                                crate::editor::SettingsTab::Interface => {
+                                    "Theme, colors, layout presets, UI scaling and shelf options"
+                                }
+                                crate::editor::SettingsTab::Plugins => plain::PLUGINS,
+                                crate::editor::SettingsTab::Keymap => plain::KEYMAP_SETTINGS,
+                                crate::editor::SettingsTab::Agent => plain::AGENT_ENABLED,
+                                crate::editor::SettingsTab::Updates => plain::UPDATES,
+                            };
+                            let btn = ui.add_sized(
+                                [if narrow { 96.0 } else { 130.0 }, 28.0],
+                                egui::Button::selectable(selected, RichText::new(text).strong()),
+                            );
+                            if tips::hover(btn, tip).clicked() {
+                                ed.settings_tab = tab;
+                            }
+                        }
+                    },
+                );
                 ui.separator();
                 // Right content panel - explicitly vertical
                 ui.vertical(|ui| {
                     egui::ScrollArea::vertical().id_salt("preferences_tab_content").auto_shrink([false, false]).show(
                         ui,
                         |ui| {
-                            ui.set_min_width(520.0);
+                            // Clear of the scroll bar.
+                            ui.set_max_width(ui.available_width() - 8.0);
                             ui.add_space(4.0);
                             match ed.settings_tab {
                                 crate::editor::SettingsTab::General => settings_general_tab(ui, ed),
                                 crate::editor::SettingsTab::Pen => settings_pen_tab(ui, ed),
                                 crate::editor::SettingsTab::Interface => settings_interface_tab(ui, ed),
-                                crate::editor::SettingsTab::Plugins => settings_plugins_tab(ui, ed),
+                                crate::editor::SettingsTab::Plugins => crate::plugins_ui::settings_tab(ui, ed),
                                 crate::editor::SettingsTab::Keymap => settings_keymap_tab(ui, ed),
                                 crate::editor::SettingsTab::Agent => settings_agent_tab(ui, ed),
                                 crate::editor::SettingsTab::Updates => settings_updates_tab(ui, ed),
@@ -1828,152 +1886,158 @@ fn print_tools_dialog(ctx: &egui::Context, ed: &mut Editor) {
         return;
     }
     let mut open = ed.show_print_dialog;
-    egui::Window::new("3D print").open(&mut open).default_width(360.0).resizable(true).show(ctx, |ui| {
-        let (good, warn) = (good_color(ui), ui.visuals().warn_fg_color);
-        let busy = ed.job.is_some();
-        ui.label(RichText::new("Size").strong());
-        egui::Grid::new("print_size").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-            ui.label("Scale");
-            if tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_scale_mm_per_unit, 0.1..=100.0).suffix(" mm per unit"),
-                )),
-                plain::PRINT_SCALE,
-            )
-            .changed()
-            {
+    egui::Window::new("3D print").open(&mut open).default_width(360.0).resizable(true).fit_screen(ctx).show(
+        ctx,
+        |ui| {
+            let (good, warn) = (good_color(ui), ui.visuals().warn_fg_color);
+            let busy = ed.job.is_some();
+            ui.label(RichText::new("Size").strong());
+            egui::Grid::new("print_size").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                ui.label("Scale");
+                if tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_scale_mm_per_unit, 0.1..=100.0).suffix(" mm per unit"),
+                    )),
+                    plain::PRINT_SCALE,
+                )
+                .changed()
+                {
+                    ed.update_print_dimensions();
+                }
+                ui.end_row();
+            });
+            if ed.print_dimensions_cache.is_none() {
                 ed.update_print_dimensions();
             }
-            ui.end_row();
-        });
-        if ed.print_dimensions_cache.is_none() {
-            ed.update_print_dimensions();
-        }
-        if let Some(dims) = &ed.print_dimensions_cache {
-            ui.label(format!("{:.1} × {:.1} × {:.1} mm", dims.size_mm.x, dims.size_mm.y, dims.size_mm.z));
-            ui.label(
-                RichText::new(format!(
-                    "Volume {:.2} cm³ · surface {:.1} cm² · about {:.1} g of resin or {:.1} g of PLA",
-                    dims.volume_cm3, dims.surface_area_cm2, dims.resin_weight_grams, dims.pla_weight_grams
-                ))
-                .weak()
-                .small(),
-            );
-            if dims.is_watertight {
-                ui.colored_label(good, "Closed surface: ready to print");
-            } else {
-                ui.colored_label(warn, "Open edges or non-manifold edges: close holes before printing");
-            }
-        }
-        if tips::hover(ui.small_button("Measure again"), plain::PRINT_MEASURE).clicked() {
-            ed.update_print_dimensions();
-        }
-
-        ui.separator();
-        ui.label(RichText::new("Wall thickness check").strong());
-        egui::Grid::new("print_walls").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-            ui.label("Thinnest wall");
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_wall_thickness_mm, 0.5..=10.0).suffix(" mm"),
-                )),
-                plain::PRINT_MIN_WALL,
-            );
-            ui.end_row();
-        });
-        if tips::hover(ui.add_enabled(!busy, egui::Button::new("Check walls")), plain::PRINT_CHECK_WALLS).clicked() {
-            ed.analyze_print_wall_thickness();
-        }
-        if let Some(rep) = &ed.wall_thickness_report {
-            if rep.thin_ratio > 0.0 {
-                ui.colored_label(
-                    warn,
-                    format!(
-                        "{:.1}% of the surface is thinner than {:.1} mm (thinnest {:.2} mm)",
-                        rep.thin_ratio * 100.0,
-                        ed.print_wall_thickness_mm,
-                        rep.min_thickness_mm
-                    ),
+            if let Some(dims) = &ed.print_dimensions_cache {
+                ui.label(format!("{:.1} × {:.1} × {:.1} mm", dims.size_mm.x, dims.size_mm.y, dims.size_mm.z));
+                ui.label(
+                    RichText::new(format!(
+                        "Volume {:.2} cm³ · surface {:.1} cm² · about {:.1} g of resin or {:.1} g of PLA",
+                        dims.volume_cm3, dims.surface_area_cm2, dims.resin_weight_grams, dims.pla_weight_grams
+                    ))
+                    .weak()
+                    .small(),
                 );
-            } else {
-                ui.colored_label(good, format!("Every wall is at least {:.1} mm", ed.print_wall_thickness_mm));
+                if dims.is_watertight {
+                    ui.colored_label(good, "Closed surface: ready to print");
+                } else {
+                    ui.colored_label(warn, "Open edges or non-manifold edges: close holes before printing");
+                }
             }
-        }
+            if tips::hover(ui.small_button("Measure again"), plain::PRINT_MEASURE).clicked() {
+                ed.update_print_dimensions();
+            }
 
-        ui.separator();
-        ui.label(RichText::new("Hollow").strong());
-        egui::Grid::new("print_hollow").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-            ui.label("Wall");
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_hollow_thickness_mm, 1.0..=8.0).suffix(" mm"),
-                )),
-                plain::PRINT_HOLLOW_WALL,
-            );
-            ui.end_row();
-            ui.label("Drain holes");
-            tips::hover(
-                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_drain_hole_count, 0..=4))),
-                plain::PRINT_DRAIN_COUNT,
-            );
-            ui.end_row();
-            ui.label("Hole radius");
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_drain_hole_radius_mm, 1.0..=10.0).suffix(" mm"),
-                )),
-                plain::PRINT_DRAIN_RADIUS,
-            );
-            ui.end_row();
-        });
-        if tips::hover(ui.add_enabled(!busy, egui::Button::new("Hollow")), plain::PRINT_HOLLOW).clicked() {
-            ed.hollow_active_piece();
-        }
-
-        ui.separator();
-        ui.label(RichText::new("Split with alignment pins").strong());
-        let Some(bounds) = ed.scene.try_active().map(|p| p.mesh.bounds()) else {
-            ui.label(RichText::new(Editor::NEED_PIECE).weak().small());
-            return;
-        };
-        let (min_val, max_val) = match ed.print_split_axis {
-            oxy_topo::SplitAxis::X => (bounds.min.x, bounds.max.x),
-            oxy_topo::SplitAxis::Y => (bounds.min.y, bounds.max.y),
-            oxy_topo::SplitAxis::Z => (bounds.min.z, bounds.max.z),
-        };
-        egui::Grid::new("print_split").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-            ui.label("Cut across");
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::X, "X");
-                ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::Y, "Y");
-                ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::Z, "Z");
+            ui.separator();
+            ui.label(RichText::new("Wall thickness check").strong());
+            egui::Grid::new("print_walls").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                ui.label("Thinnest wall");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_wall_thickness_mm, 0.5..=10.0).suffix(" mm"),
+                    )),
+                    plain::PRINT_MIN_WALL,
+                );
+                ui.end_row();
             });
-            ui.end_row();
-            ui.label("Cut at");
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_split_offset, min_val..=max_val).max_decimals(2),
-                )),
-                plain::PRINT_CUT_AT,
-            );
-            ui.end_row();
-            ui.label("Pin radius");
-            ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_pin_radius_mm, 1.0..=10.0).suffix(" mm")));
-            ui.end_row();
-            ui.label("Pin height");
-            ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_pin_height_mm, 2.0..=20.0).suffix(" mm")));
-            ui.end_row();
-            ui.label("Clearance");
-            tips::hover(
-                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_clearance_mm, 0.05..=1.0).suffix(" mm"))),
-                plain::PRINT_CLEARANCE,
-            );
-            ui.end_row();
-        });
-        if tips::hover(ui.add_enabled(!busy, egui::Button::new("Split")), plain::PRINT_SPLIT).clicked() {
-            ed.split_active_piece_with_keys();
-        }
-    });
+            if tips::hover(ui.add_enabled(!busy, egui::Button::new("Check walls")), plain::PRINT_CHECK_WALLS).clicked()
+            {
+                ed.analyze_print_wall_thickness();
+            }
+            if let Some(rep) = &ed.wall_thickness_report {
+                if rep.thin_ratio > 0.0 {
+                    ui.colored_label(
+                        warn,
+                        format!(
+                            "{:.1}% of the surface is thinner than {:.1} mm (thinnest {:.2} mm)",
+                            rep.thin_ratio * 100.0,
+                            ed.print_wall_thickness_mm,
+                            rep.min_thickness_mm
+                        ),
+                    );
+                } else {
+                    ui.colored_label(good, format!("Every wall is at least {:.1} mm", ed.print_wall_thickness_mm));
+                }
+            }
+
+            ui.separator();
+            ui.label(RichText::new("Hollow").strong());
+            egui::Grid::new("print_hollow").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                ui.label("Wall");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_hollow_thickness_mm, 1.0..=8.0).suffix(" mm"),
+                    )),
+                    plain::PRINT_HOLLOW_WALL,
+                );
+                ui.end_row();
+                ui.label("Drain holes");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_drain_hole_count, 0..=4))),
+                    plain::PRINT_DRAIN_COUNT,
+                );
+                ui.end_row();
+                ui.label("Hole radius");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_drain_hole_radius_mm, 1.0..=10.0).suffix(" mm"),
+                    )),
+                    plain::PRINT_DRAIN_RADIUS,
+                );
+                ui.end_row();
+            });
+            if tips::hover(ui.add_enabled(!busy, egui::Button::new("Hollow")), plain::PRINT_HOLLOW).clicked() {
+                ed.hollow_active_piece();
+            }
+
+            ui.separator();
+            ui.label(RichText::new("Split with alignment pins").strong());
+            let Some(bounds) = ed.scene.try_active().map(|p| p.mesh.bounds()) else {
+                ui.label(RichText::new(Editor::NEED_PIECE).weak().small());
+                return;
+            };
+            let (min_val, max_val) = match ed.print_split_axis {
+                oxy_topo::SplitAxis::X => (bounds.min.x, bounds.max.x),
+                oxy_topo::SplitAxis::Y => (bounds.min.y, bounds.max.y),
+                oxy_topo::SplitAxis::Z => (bounds.min.z, bounds.max.z),
+            };
+            egui::Grid::new("print_split").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                ui.label("Cut across");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::X, "X");
+                    ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::Y, "Y");
+                    ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::Z, "Z");
+                });
+                ui.end_row();
+                ui.label("Cut at");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_split_offset, min_val..=max_val).max_decimals(2),
+                    )),
+                    plain::PRINT_CUT_AT,
+                );
+                ui.end_row();
+                ui.label("Pin radius");
+                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_pin_radius_mm, 1.0..=10.0).suffix(" mm")));
+                ui.end_row();
+                ui.label("Pin height");
+                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_pin_height_mm, 2.0..=20.0).suffix(" mm")));
+                ui.end_row();
+                ui.label("Clearance");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_clearance_mm, 0.05..=1.0).suffix(" mm"),
+                    )),
+                    plain::PRINT_CLEARANCE,
+                );
+                ui.end_row();
+            });
+            if tips::hover(ui.add_enabled(!busy, egui::Button::new("Split")), plain::PRINT_SPLIT).clicked() {
+                ed.split_active_piece_with_keys();
+            }
+        },
+    );
     ed.show_print_dialog = open;
 }
 
@@ -2446,81 +2510,6 @@ fn settings_interface_tab(ui: &mut Ui, ed: &mut Editor) {
     });
 }
 
-fn settings_plugins_tab(ui: &mut Ui, ed: &mut Editor) {
-    let mut remove = None;
-    ui.heading("Plugins");
-    ui.label(RichText::new("Extend Meadow Sculpt with custom Python scripts and add-ons.").weak().small());
-    ui.add_space(6.0);
-
-    if let Some(dir) = crate::plugins::plugins_dir() {
-        ui.label(RichText::new(format!("Plugins folder: {}", dir.display())).small().weak());
-    }
-
-    ui.horizontal(|ui| {
-        if tips::hover(ui.button("Run Python script…"), plain::RUN_SCRIPT).clicked() {
-            ed.request_run_script = true;
-        }
-        if tips::hover(ui.button("Open plugins folder…"), plain::OPEN_PLUGINS_DIR).clicked() {
-            ed.request_open_plugins_dir = true;
-        }
-        if tips::hover(ui.button("Reload plugins"), plain::RELOAD_PLUGINS).clicked() {
-            ed.request_reload_plugins = true;
-        }
-        if ui
-            .button("Install add-on…")
-            .on_hover_text("Install an .oxyaddon file: an in-app (WebAssembly) or Python plugin in one file.")
-            .clicked()
-        {
-            ed.request_install_addon = true;
-        }
-    });
-    ui.add_space(8.0);
-
-    ui.separator();
-    ui.label(RichText::new("Installed plugins").strong());
-    if ed.plugins.is_empty() {
-        ui.label("No plugins found in the plugins directory.");
-        ui.label(
-            RichText::new("Save .py scripts with a manifest or docstring into the plugins folder to see them here.")
-                .weak()
-                .small(),
-        );
-    } else {
-        for plugin in &ed.plugins.clone() {
-            egui::Frame::group(ui.style()).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(&plugin.name).strong());
-                        if !plugin.description.is_empty() {
-                            ui.label(RichText::new(&plugin.description).weak().small());
-                        }
-                        ui.label(RichText::new(plugin.path.display().to_string()).weak().small().monospace());
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        crate::wasm_plugins::remove_button(
-                            ui,
-                            &mut ed.confirm_remove_plugin,
-                            &mut remove,
-                            &plugin.path,
-                            false,
-                        );
-                        if ui.button("Run").clicked() {
-                            ed.request_run_plugin = Some(plugin.path.clone());
-                        }
-                    });
-                });
-            });
-            ui.add_space(4.0);
-        }
-    }
-    if let Some(path) = remove {
-        ed.remove_plugin(&path);
-    }
-    ui.add_space(8.0);
-    ui.separator();
-    crate::wasm_plugins::settings_section(ui, ed);
-}
-
 fn settings_keymap_tab(ui: &mut Ui, ed: &mut Editor) {
     ui.heading("Keymap");
     ui.label(RichText::new("Configure mouse orbit, pan, zoom, and keyboard shortcuts.").weak().small());
@@ -2871,10 +2860,12 @@ fn theme_mix_controls(ui: &mut Ui, ed: &mut Editor) {
 fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     ui.label(RichText::new("Accent color").strong());
     ui.label(RichText::new("Highlights what is selected or active.").weak().small());
+    // Fewer to a row where there is less room.
+    let cols = ((ui.available_width() / 150.0) as usize).clamp(1, 4);
     egui::Grid::new("accent_swatches").spacing([10.0, 4.0]).show(ui, |ui| {
         for (k, a) in AccentPreset::ALL.into_iter().enumerate() {
             let [r, g, b] = a.rgb(ed.custom_accent);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
                 ui.painter().rect_filled(rect, widgets::rounding(3.0), Color32::from_rgb(r, g, b));
                 let label = ui.selectable_label(ed.accent == a, short_label(a.label())).on_hover_text(a.label());
@@ -2882,13 +2873,13 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
                     ed.accent = a;
                 }
             });
-            if k % 4 == 3 {
+            if k % cols == cols - 1 {
                 ui.end_row();
             }
         }
     });
     if ed.accent == AccentPreset::Custom {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Custom color:");
             let mut rgb = ed.custom_accent.map(|c| c as f32 / 255.0);
             if ui.color_edit_button_rgb(&mut rgb).changed() {
@@ -2901,7 +2892,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     ui.label(RichText::new("Color tint and brightness intensity for panels, windows and chrome.").weak().small());
 
     // Hue slider
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Color hue:");
         let mut hue = ed.ui_tint_hue;
         let slider = egui::Slider::new(&mut hue, 0.0..=360.0).suffix("°").show_value(true);
@@ -2923,7 +2914,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     });
 
     // Color intensity slider
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Color intensity:");
         let mut intensity_pct = (ed.ui_tint_intensity * 100.0).round();
         let slider = egui::Slider::new(&mut intensity_pct, 0.0..=100.0).suffix("%").show_value(true);
@@ -2936,7 +2927,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     });
 
     // UI brightness intensity slider
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("UI brightness:");
         let mut brightness_pct = (ed.ui_brightness * 100.0).round();
         let slider = egui::Slider::new(&mut brightness_pct, -50.0..=50.0).suffix("%").show_value(true);
@@ -2946,7 +2937,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     });
 
     // Quick swatches and custom color picker + Reset button
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (name, maybe_rgb) in [
             ("Neutral", None),
             ("Slate", Some([80, 120, 180])),
@@ -2994,7 +2985,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     });
     ui.add_space(8.0);
     ui.label(RichText::new("Buttons").strong());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let mut custom = ed.button_color.is_some();
         if tips::hover(ui.checkbox(&mut custom, "Custom button color"), plain::BUTTON_COLOR).changed() {
             // Start from the theme's own button fill.
@@ -3051,7 +3042,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
         }
     });
     // A row of icons in the chosen color.
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let ctx = ui.ctx().clone();
         widgets::set_brush_clay(ed.brush_icon_rgb());
         widgets::set_chrome_icons(ed.icon_style == crate::settings::IconStyle::Chrome && !ed.high_contrast);
@@ -3664,6 +3655,14 @@ fn scene_status(ui: &mut Ui, ed: &mut Editor) {
     if widgets::icon_button(ui, Icon::Help, ed.show_shortcuts, true, &Cmd::Shortcuts.tip_in(&ed.keymap)).clicked() {
         ed.show_shortcuts = !ed.show_shortcuts;
     }
+    // Claude is in the ☰ menu too, for a bar too narrow for this.
+    if ed.layout == UiLayout::Touch && ui.available_width() > 100.0 {
+        let connected = ed.claude.remote.view.connected();
+        let button = egui::Button::new(if connected { "Claude on" } else { "Claude" }).selected(ed.claude.open);
+        if tips::hover(ui.add(button), plain::CLAUDE_BUTTON).clicked() {
+            if ed.claude.open { ed.claude.open = false } else { ed.claude_open() }
+        }
+    }
     ui.separator();
     if let Some(app) = ed.bridge.as_ref().map(|b| b.app().to_owned()) {
         let badge = egui::Button::new(RichText::new(format!("Linked to {app}")).small())
@@ -3729,14 +3728,16 @@ fn toolbar(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bo
                     ui.painter()
                         .line_segment([egui::pos2(rect.min.x + 11.0, y), egui::pos2(rect.max.x - 11.0, y)], stroke);
                 }
-                let response = response
-                    .on_hover_text("Menus: File, Edit, Pieces, Mesh, Tools, Groups, Mask, View, Plugins and Help");
+                let response = response.on_hover_text(
+                    "Menus: File, Edit, Pieces, Mesh, Tools, Groups, Mask, View, Plugins, Claude and Help",
+                );
                 // egui's default: a command closes the whole menu, a submenu
                 // opens on tap. (Close-on-click-outside would be inherited by
                 // every submenu, leaving the menu open after each command.)
                 egui::Popup::menu(&response).id(egui::Id::unique("slim_main_menu")).show(|ui| {
                     ui.set_min_width(200.0);
-                    main_menus(ui, ed, action, busy);
+                    let height = tips::menu_height(ui.ctx()) - rect.bottom();
+                    tips::scroll_menu(ui, "main", height, |ui| main_menus(ui, ed, action, busy));
                 });
                 ui.separator();
             }
@@ -3943,7 +3944,13 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, form: ShelfForm) {
                     }
                     _ => (3, 8.0),
                 };
-                egui::Grid::new("brush_grid").spacing([gap, gap]).show(ui, |ui| {
+                // Spread across the shelf, so the same room is left on both sides.
+                let across = if layout == UiLayout::Touch {
+                    ((ui.available_width() - cols as f32 * 66.0) / (cols - 1) as f32).clamp(gap, 28.0)
+                } else {
+                    gap
+                };
+                egui::Grid::new("brush_grid").spacing([across, gap]).show(ui, |ui| {
                     for (i, k) in order.iter().enumerate() {
                         item(ui, named.is_none().then_some(i), *k, ed, true);
                         if i % cols == cols - 1 {
@@ -4210,6 +4217,12 @@ fn apply_arrangement(ctx: &egui::Context, ed: &mut Editor) {
 
 /// Raise / Carve, size, strength and focal shift: the controls used most while sculpting.
 fn quick_controls(ui: &mut Ui, ed: &mut Editor) {
+    raise_carve(ui, ed);
+    ui.separator();
+    brush_docks::grouped(ui, ed);
+}
+
+fn raise_carve(ui: &mut Ui, ed: &mut Editor) {
     let (raise_text, carve_text) = ("Raise", "Carve");
     let raise =
         egui::Button::selectable(!ed.carve, RichText::new(raise_text).strong()).min_size(egui::vec2(58.0, 26.0));
@@ -4220,8 +4233,6 @@ fn quick_controls(ui: &mut Ui, ed: &mut Editor) {
     if tips::hover(ui.add(carve), Cmd::Carve.tip()).clicked() {
         ed.carve = true;
     }
-    ui.separator();
-    brush_docks::grouped(ui, ed);
 }
 
 /// Size/strength menu at the cursor (right click on the viewport, or hold Q).
@@ -4476,12 +4487,22 @@ fn floating_quick_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) 
         let response = frame
             .show(ui, |ui| {
                 ui.set_max_width(max_width);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().slider_width = slider_width;
-                    let fold = if top { Icon::ChevronUp } else { Icon::ChevronDown };
-                    if widgets::small_icon_button(ui, fold, "Fold the quick bar to a small brush button").clicked() {
+                let fold = |ui: &mut Ui, ed: &mut Editor| {
+                    let icon = if top { Icon::ChevronUp } else { Icon::ChevronDown };
+                    if widgets::small_icon_button(ui, icon, "Fold the quick bar to a small brush button").clicked() {
                         ed.quick_bar_collapsed = true;
                     }
+                };
+                if touch {
+                    brush_docks::grid(ui, ed, max_width.min(660.0), |ui, ed| {
+                        fold(ui, ed);
+                        raise_carve(ui, ed);
+                    });
+                    return;
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().slider_width = slider_width;
+                    fold(ui, ed);
                     quick_controls(ui, ed);
                 });
             })
@@ -4652,7 +4673,7 @@ fn poly_mode_buttons(ui: &mut Ui, ed: &mut Editor, rail: bool) {
     }
 }
 
-fn selection_shapes() -> [(crate::editor::SelectShape, &'static str); 5] {
+pub(crate) fn selection_shapes() -> [(crate::editor::SelectShape, &'static str); 5] {
     use crate::editor::SelectShape;
     [
         (SelectShape::Rectangle, plain::SELECTION_RECT),
@@ -4753,6 +4774,10 @@ fn selection_control(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
                 };
             } else if let Some(CutterShape::Shape(selection)) = shape {
                 ed.selection_shape = selection;
+                if ed.layout == UiLayout::Touch {
+                    // No Ctrl to hold: picking a shape is asking to select with it.
+                    ed.open_select_tool();
+                }
             }
             ed.select_curve = None;
             ui.close();
@@ -4765,6 +4790,8 @@ fn selection_control(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
 enum PickerLook {
     /// Tiles with a caption (the shelf).
     Tile,
+    /// Tiles with a caption, of this side.
+    Small(f32),
     /// Text buttons (the Atelier header).
     Text,
     /// Square icons of this side, no caption (the shelf's icon rail).
@@ -4780,6 +4807,7 @@ fn picker_button(
 ) -> egui::Response {
     match look {
         PickerLook::Tile => return widgets::tile(ui, preview, label, tip, CURRENT_TILE),
+        PickerLook::Small(size) => return widgets::tile(ui, preview, label, tip, size),
         // Named like the captioned tile; the hover also says what is current.
         PickerLook::Icon(size) => return widgets::tile_icon(ui, preview, tip, &format!("{label} — {tip}"), size),
         PickerLook::Text => {}
@@ -4799,7 +4827,7 @@ fn current_pickers(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
     // Side by side, or stacked in the narrow shelf and the side rail.
     let stacked = match look {
         PickerLook::Tile => ed.narrow_shelf && ed.shelf != ShelfPosition::Bottom,
-        PickerLook::Text => false,
+        PickerLook::Text | PickerLook::Small(_) => false,
         PickerLook::Icon(_) => ed.shelf != ShelfPosition::Bottom,
     };
     let layout = if stacked {
@@ -5679,6 +5707,7 @@ fn shading_window(ctx: &egui::Context, ed: &mut Editor) {
         .default_width(300.0)
         .pivot(egui::Align2::RIGHT_TOP)
         .default_pos(screen.right_top() + egui::vec2(-64.0, 48.0))
+        .fit_screen(ctx)
         .show(ctx, |ui| shading_controls(ui, ed));
     ed.show_shading = open;
 }
@@ -5699,8 +5728,117 @@ fn focal_length_window(ctx: &egui::Context, ed: &mut Editor) {
     ed.show_focal_length = open;
 }
 
-/// Vertical strip beside the viewport: navigation you can drag (useful with
-/// a pen or touch screen) and view toggles.
+/// A tool that has a pane of its own at the top of the settings panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SideTool {
+    Transform,
+    Select,
+}
+
+/// Keeps the settings panel in step with the tool that has a pane in it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct SidePane {
+    tool: Option<SideTool>,
+    /// The brush when the tool opened: picking another one leaves the tool.
+    brush: Option<BrushKind>,
+    /// The panel was closed and the tool opened it, so it closes again after.
+    opened_panel: bool,
+    /// Scroll the panel to its top, where the pane is.
+    to_top: bool,
+}
+
+/// Narrower windows keep the viewport clear: there a tool shows its bar over
+/// the viewport and the settings panel stays as it was.
+const PANE_OPENS_PANEL: f32 = 700.0;
+
+/// Open or close the settings panel as the transform and select tools come
+/// and go, and leave a tool when a brush is picked.
+fn sync_side_pane(ctx: &egui::Context, ed: &mut Editor) {
+    let before = ed.side_pane;
+    if ed.select_tool && !ed.select_tool_active() {
+        ed.select_tool = false;
+    }
+    // One at a time: the one that just came on wins.
+    if ed.select_tool && ed.gizmo.is_some() {
+        if before.tool == Some(SideTool::Transform) { ed.gizmo = None } else { ed.select_tool = false }
+    }
+    if before.tool.is_some() && before.brush.is_some_and(|b| b != ed.brush_kind) {
+        if ed.select_tool {
+            ed.finish_select_tool();
+        } else if ed.layout == UiLayout::Touch && ed.gizmo.is_some() && ed.poly_edit.is_none() {
+            // A finger can't sculpt while the handles are on.
+            ed.gizmo = None;
+        }
+    }
+    let tool = if ed.select_tool {
+        Some(SideTool::Select)
+    } else if ed.gizmo.is_some() && !ed.scene.pieces.is_empty() {
+        Some(SideTool::Transform)
+    } else {
+        None
+    };
+    ed.view.mask_color = if ed.select_tool { oxy_render::SELECTED_TINT } else { oxy_render::MASKED_TINT };
+    ed.side_pane.brush = Some(ed.brush_kind);
+    if tool == before.tool {
+        return;
+    }
+    ed.side_pane.tool = tool;
+    if tool.is_some() {
+        ed.side_pane.to_top = true;
+        let wide = ctx.input(|i| i.viewport_rect()).width() >= PANE_OPENS_PANEL;
+        if !ed.show_inspector && ed.show_panels && wide {
+            ed.show_inspector = true;
+            ed.side_pane.opened_panel = true;
+        }
+    } else if std::mem::take(&mut ed.side_pane.opened_panel) {
+        ed.show_inspector = false;
+    }
+}
+
+/// The heading of a tool's pane, with Done at its right. RETURNS: whether
+/// Done was pressed.
+pub(crate) fn pane_title(ui: &mut Ui, title: &str, tip: &str) -> bool {
+    let h = ui.spacing().interact_size.y;
+    ui.horizontal(|ui| {
+        ui.set_min_height(h);
+        ui.label(RichText::new(title).heading().strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            tips::hover(ui.button(RichText::new("Done").strong()), tip).clicked()
+        })
+        .inner
+    })
+    .inner
+}
+
+/// The bar over the viewport for the transform and select tools while their
+/// pane can't be seen.
+fn side_tool_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
+    let Some(tool) = ed.side_pane.tool else { return };
+    if ed.show_panels && ed.show_inspector {
+        return;
+    }
+    let up = if ed.quick_bar == QuickBar::ViewportBottom && ed.show_panels { 64.0 } else { 12.0 };
+    egui::Area::new(egui::Id::unique("side_tool_bar"))
+        .pivot(egui::Align2::CENTER_BOTTOM)
+        .fixed_pos(canvas.center_bottom() - egui::vec2(0.0, up))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).corner_radius(widgets::rounding(10.0)).show(ui, |ui| {
+                ui.set_max_width((canvas.width() - 40.0).max(160.0));
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.spacing_mut().button_padding.x = 10.0;
+                    match tool {
+                        SideTool::Transform => crate::transform_ui::viewport_bar(ui, ed),
+                        SideTool::Select => crate::select_ui::viewport_bar(ui, ed),
+                    }
+                });
+            });
+        });
+}
+
+/// Vertical strip beside the viewport: the transform and select tools, then
+/// navigation you can drag (useful with a pen or touch screen) and view
+/// toggles. The Touch layout has the room to name each button.
 fn view_strip(ui: &mut Ui, ed: &mut Editor) {
     let m = metrics(ed.layout);
     // The strip sits on the same side as the settings panel, next to the viewport.
@@ -5711,8 +5849,8 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
     panel.resizable(false).exact_size(m.strip_width).show(ui, |ui| {
         widgets::metal_panel(ui);
         ui.add_space(6.0);
+        ui.spacing_mut().item_spacing.y = 6.0;
         ui.vertical_centered(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
             // Hide or show the settings panel beside the strip (#260). It's at
             // the top so it stays in the same place either way.
             let icon = if ed.panels == PanelSide::Right { Icon::PanelRight } else { Icon::PanelLeft };
@@ -5720,98 +5858,176 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
             if widgets::icon_button(ui, icon, ed.show_inspector, true, &tip).clicked() {
                 ed.toggle_settings_panel();
             }
-            ui.separator();
-            // Camera moves first, so they stay in reach on a short screen: press
-            // and drag on one (a finger, a pen or the mouse) to orbit, truck
-            // (pan) or dolly (zoom), like dragging in the viewport.
-            let ppp = ed.pixels_per_point;
-            use keymap::NavAction::{Orbit, Pan, Zoom};
-            for (icon, tip, action) in
-                [(Icon::Orbit, plain::ORBIT, Orbit), (Icon::Pan, plain::PAN, Pan), (Icon::Zoom, plain::ZOOM, Zoom)]
-            {
-                let r = widgets::drag_button(ui, icon, tip);
-                if r.dragged() {
-                    let d = r.drag_delta() * ppp;
-                    let delta = Vec2::new(d.x, d.y);
-                    if ed.viewing_shot().is_some() {
-                        ed.drag_shot(action, delta);
-                    } else {
-                        match action {
-                            Orbit => ed.orbit_by(delta),
-                            Pan => ed.pan_by(delta),
-                            Zoom => ed.zoom_camera(-r.drag_delta().y * 0.05),
-                        }
-                    }
-                }
-                if r.drag_stopped() && action == Orbit {
-                    ed.snap_orbit = None;
-                }
-            }
-            if widgets::icon_button(ui, Icon::Frame, false, true, &Cmd::Frame.tip_in(&ed.keymap)).clicked() {
-                ed.frame();
-            }
         });
-        // The rest scrolls when the window is too short for all of it (a phone
-        // held sideways); drag the strip to scroll.
-        egui::ScrollArea::vertical()
+        // The tools and the camera moves stay in reach on a short screen; the
+        // toggles under them scroll. On a very short one everything scrolls.
+        let pinned = ui.available_height() > strip_pinned_height(ed.layout) + 120.0;
+        if pinned {
+            strip_tools(ui, ed);
+        }
+        let out = egui::ScrollArea::vertical()
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .auto_shrink([false, false])
-            .show(ui, |ui| view_strip_toggles(ui, ed));
+            .show(ui, |ui| {
+                if !pinned {
+                    strip_tools(ui, ed);
+                }
+                view_strip_toggles(ui, ed)
+            });
+        widgets::more_arrows(ui, &out);
+    });
+}
+
+/// Room the pinned top of the strip takes: two tools and four camera moves,
+/// with their headings and captions in the Touch layout.
+fn strip_pinned_height(layout: UiLayout) -> f32 {
+    let button = metrics(layout).interact_height.max(30.0) + 6.0;
+    if layout == UiLayout::Touch { 6.0 * (button + 14.0) + 60.0 } else { 6.0 * button + 24.0 }
+}
+
+/// A small heading over a group of strip buttons (the Touch layout; the
+/// others have a thin line).
+fn strip_heading(ui: &mut Ui, ed: &Editor, text: &str) {
+    ui.separator();
+    if ed.layout == UiLayout::Touch {
+        ui.label(RichText::new(text).size(11.0).strong());
+    }
+}
+
+/// The word under a strip button, in the Touch layout.
+fn strip_caption(ui: &mut Ui, ed: &Editor, text: &str, on: bool) {
+    if ed.layout != UiLayout::Touch {
+        return;
+    }
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 12.0), egui::Sense::hover());
+    let color = if on { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+    let font = egui::FontId::proportional(11.0);
+    // Close under its own button, clear of the next one.
+    ui.painter().text(rect.center_top() - egui::vec2(0.0, 4.0), egui::Align2::CENTER_TOP, text, font, color);
+}
+
+/// One strip button: its icon, then its name in the Touch layout.
+fn strip_button(
+    ui: &mut Ui,
+    ed: &Editor,
+    icon: Icon,
+    name: &str,
+    on: bool,
+    enabled: bool,
+    tip: &str,
+) -> egui::Response {
+    let r = widgets::icon_button(ui, icon, on, enabled, tip);
+    strip_caption(ui, ed, name, on);
+    r
+}
+
+/// The top of the strip: what changes the model, then what only moves your view.
+fn strip_tools(ui: &mut Ui, ed: &mut Editor) {
+    ui.vertical_centered(|ui| {
+        strip_heading(ui, ed, "Tools");
+        let on = ed.gizmo.is_some();
+        if strip_button(ui, ed, Icon::Transform, "Transform", on, true, plain::STRIP_TRANSFORM).clicked() {
+            if on {
+                ed.gizmo = None;
+            } else {
+                ed.toggle_gizmo(GizmoMode::Combined);
+            }
+        }
+        let on = ed.select_tool;
+        let icon = Icon::Selection(ed.selection_shape);
+        if strip_button(ui, ed, icon, "Select", on, true, plain::STRIP_SELECT).clicked() {
+            if on {
+                ed.finish_select_tool();
+            } else {
+                ed.open_select_tool();
+            }
+        }
+        strip_heading(ui, ed, "View");
+        // Press and drag on one (a finger, a pen or the mouse) to orbit, truck
+        // (pan) or dolly (zoom), like dragging in the viewport.
+        let ppp = ed.pixels_per_point;
+        use keymap::NavAction::{Orbit, Pan, Zoom};
+        for (icon, name, tip, action, hint) in [
+            (Icon::Orbit, "Turn", plain::ORBIT, Orbit, "Drag on this button to turn the view"),
+            (Icon::Pan, "Slide", plain::PAN, Pan, "Drag on this button to slide the view"),
+            (Icon::Zoom, "Zoom", plain::ZOOM, Zoom, "Drag up or down on this button to zoom"),
+        ] {
+            let r = widgets::drag_button(ui, icon, tip);
+            strip_caption(ui, ed, name, r.dragged());
+            if r.clicked() {
+                ed.status = format!("{hint}. The model itself doesn't change.");
+            }
+            if r.dragged() {
+                let d = r.drag_delta() * ppp;
+                let delta = Vec2::new(d.x, d.y);
+                if ed.viewing_shot().is_some() {
+                    ed.drag_shot(action, delta);
+                } else {
+                    match action {
+                        Orbit => ed.orbit_by(delta),
+                        Pan => ed.pan_by(delta),
+                        Zoom => ed.zoom_camera(-r.drag_delta().y * 0.05),
+                    }
+                }
+            }
+            if r.drag_stopped() && action == Orbit {
+                ed.snap_orbit = None;
+            }
+        }
+        if strip_button(ui, ed, Icon::Frame, "Fit", false, true, &Cmd::Frame.tip_in(&ed.keymap)).clicked() {
+            ed.frame();
+        }
     });
 }
 
 /// The view strip's undo/redo (Touch) and view toggles, under its camera moves.
 fn view_strip_toggles(ui: &mut Ui, ed: &mut Editor) {
     ui.vertical_centered(|ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
         ui.separator();
         if ed.layout == UiLayout::Touch {
             // Undo/redo within thumb reach (no keyboard on a tablet).
-            if widgets::icon_button(ui, Icon::Undo, false, ed.can_undo(), &Cmd::Undo.tip()).clicked() {
+            let (undo, redo) = (ed.can_undo(), ed.can_redo());
+            if strip_button(ui, ed, Icon::Undo, "Undo", false, undo, &Cmd::Undo.tip()).clicked() {
                 ed.undo();
             }
-            if widgets::icon_button(ui, Icon::Redo, false, ed.can_redo(), &Cmd::Redo.tip()).clicked() {
+            if strip_button(ui, ed, Icon::Redo, "Redo", false, redo, &Cmd::Redo.tip()).clicked() {
                 ed.redo();
             }
-            ui.separator();
+            strip_heading(ui, ed, "Show");
         }
         let ortho = ed.camera.orthographic;
-        if widgets::icon_button(ui, Icon::Ortho, ortho, true, &Cmd::Ortho.tip_in(&ed.keymap)).clicked() {
+        if strip_button(ui, ed, Icon::Ortho, "Flat", ortho, true, &Cmd::Ortho.tip_in(&ed.keymap)).clicked() {
             ed.camera.orthographic = !ortho;
         }
-        if widgets::icon_button(ui, Icon::Lens, ed.show_focal_length, true, plain::LENS_STRIP).clicked() {
+        if strip_button(ui, ed, Icon::Lens, "Lens", ed.show_focal_length, true, plain::LENS_STRIP).clicked() {
             ed.show_focal_length = !ed.show_focal_length;
         }
         let mask = ed.view.show_mask;
-        if widgets::icon_button(ui, Icon::Mask, mask, true, &Cmd::ShowMask.tip_in(&ed.keymap)).clicked() {
+        if strip_button(ui, ed, Icon::Mask, "Mask", mask, true, &Cmd::ShowMask.tip_in(&ed.keymap)).clicked() {
             ed.view.show_mask = !mask;
         }
         let groups = ed.view.show_groups;
-        if widgets::icon_button(ui, Icon::Groups, groups, true, &Cmd::GroupColors.tip_in(&ed.keymap)).clicked() {
+        if strip_button(ui, ed, Icon::Groups, "Groups", groups, true, &Cmd::GroupColors.tip_in(&ed.keymap)).clicked() {
             ed.view.show_groups = !groups;
         }
         let shading = ed.shading_on();
-        if widgets::icon_button(ui, Icon::Shading, shading, true, &Cmd::Shading.tip()).clicked() {
+        if strip_button(ui, ed, Icon::Shading, "Shade", shading, true, &Cmd::Shading.tip()).clicked() {
             ed.toggle_shading();
         }
-        let xray = widgets::icon_button(
-            ui,
-            Icon::Xray,
-            ed.view.xray,
-            true,
-            "X-ray · Fade meshes to see geometry behind them
-Right-click for X-ray settings",
-        );
+        let touch = ed.layout == UiLayout::Touch;
+        let more = if touch { "Hold" } else { "Right-click" };
+        let tip = format!("X-ray · Fade meshes to see geometry behind them\n{more} for X-ray settings");
+        let xray = strip_button(ui, ed, Icon::Xray, "X-ray", ed.view.xray, true, &tip);
         if xray.clicked() {
             ed.view.xray = !ed.view.xray;
         }
         xray.context_menu(|ui| {
-            ui.set_min_width(320.0);
+            ui.set_width(320.0);
             xray_controls(ui, ed);
         });
         let wireframe = ed.view.wireframe;
-        let tip = format!("{}\nRight-click for wireframe settings", Cmd::Wireframe.tip_in(&ed.keymap));
-        let btn = widgets::icon_button(ui, Icon::Wireframe, wireframe, true, &tip);
+        let tip = format!("{}\n{more} for wireframe settings", Cmd::Wireframe.tip_in(&ed.keymap));
+        let btn = strip_button(ui, ed, Icon::Wireframe, "Wires", wireframe, true, &tip);
         btn.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, wireframe, "Wireframe"));
         if btn.clicked() {
             ed.view.wireframe = !wireframe;
@@ -5821,31 +6037,22 @@ Right-click for X-ray settings",
             wireframe_controls(ui, ed);
         });
         let floor = ed.floor_grid;
-        if widgets::icon_button(ui, Icon::Floor, floor, true, &Cmd::FloorGrid.tip_in(&ed.keymap)).clicked() {
+        if strip_button(ui, ed, Icon::Floor, "Floor", floor, true, &Cmd::FloorGrid.tip_in(&ed.keymap)).clicked() {
             ed.floor_grid = !floor;
         }
-        let on = ed.gizmo.is_some();
-        if widgets::icon_button(ui, Icon::Transform, on, true, &Cmd::GizmoMove.tip_in(&ed.keymap)).clicked() {
-            if on {
-                ed.gizmo = None;
-            } else {
-                ed.toggle_gizmo(GizmoMode::Move);
-            }
-        }
         let solo = ed.scene.is_solo();
-        if widgets::icon_button(ui, Icon::Solo, solo, ed.scene.pieces.len() > 1, &Cmd::Solo.tip_in(&ed.keymap))
-            .clicked()
-        {
+        let several = ed.scene.pieces.len() > 1;
+        if strip_button(ui, ed, Icon::Solo, "Solo", solo, several, &Cmd::Solo.tip_in(&ed.keymap)).clicked() {
             ed.solo_active();
         }
         ui.add_space(6.0);
     });
 }
 
-const AXIS_COLORS: [Color32; 3] =
-    [Color32::from_rgb(230, 80, 80), Color32::from_rgb(110, 200, 90), Color32::from_rgb(80, 140, 240)];
+use crate::transform_ui::AXIS_COLORS;
 
-/// Transform gizmo over the model, plus its mode bar at the bottom of the viewport.
+/// The transform handles over the model. Their settings are in the pane at
+/// the top of the settings panel (`transform_ui`).
 fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
     if ed.svg_draft.is_some() {
         if let Some(layout) = crate::svg_ui::gizmo_layout(ed) {
@@ -5857,98 +6064,6 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
         return;
     }
     let Some(mode) = ed.gizmo else { return };
-    egui::Area::new(egui::Id::unique("gizmo_bar"))
-        .pivot(egui::Align2::CENTER_BOTTOM)
-        .fixed_pos(
-            canvas.center_bottom()
-                - egui::vec2(0.0, if ed.quick_bar == QuickBar::ViewportBottom { 64.0 } else { 12.0 }),
-        )
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .corner_radius(widgets::rounding(10.0))
-                .inner_margin(egui::Margin::symmetric(10, 6))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Transform").strong());
-                        for m in GizmoMode::ALL {
-                            let label = if m == GizmoMode::Combined {
-                                tips::menu_text_km(&ed.keymap, m.label(), Cmd::GizmoAll)
-                            } else {
-                                m.label().to_owned()
-                            };
-                            if tips::hover(ui.selectable_label(mode == m, label), tips::gizmo_mode_tip(m)).clicked() {
-                                ed.gizmo = Some(m);
-                            }
-                        }
-                        ui.separator();
-                        // In Poly Edit the gizmo works on what's picked:
-                        // the piece's pivot, operators and totals don't apply.
-                        let poly = ed.poly_edit.is_some();
-                        if poly {
-                            ui.label(RichText::new("On what's picked · Shift+drag extrudes").weak().small());
-                            ui.separator();
-                            crate::gimbal_ui::snap_controls(ui, ed);
-                            poly_gizmo_axes_menu(ui, ed);
-                            if ed.poly_gizmo_customized() && ui.button("Reset pivot").clicked() {
-                                ed.poly_reset_gizmo();
-                            }
-                            if tips::hover(ui.button("Done"), plain::GIZMO_DONE).clicked() {
-                                ed.gizmo = None;
-                            }
-                            return;
-                        }
-                        // Several pieces picked with Ctrl/Cmd+click: they move together, about
-                        // their middle; the one-piece pivot and totals don't apply.
-                        let pieces = ed.gizmo_pieces().len();
-                        if pieces > 1 && !ed.piece_pick.is_empty() {
-                            tips::hover(
-                                ui.label(RichText::new(format!("{pieces} pieces together")).weak().small()),
-                                plain::GIZMO_PIECES,
-                            );
-                            ui.separator();
-                            crate::gimbal_ui::snap_controls(ui, ed);
-                            if tips::hover(ui.button("One piece"), plain::GIZMO_ONE_PIECE).clicked() {
-                                ed.piece_pick.clear();
-                            }
-                            if tips::hover(ui.button("Done"), plain::GIZMO_DONE).clicked() {
-                                ed.gizmo = None;
-                            }
-                            return;
-                        }
-                        if pieces > 1 {
-                            ui.label(RichText::new(format!("{pieces} pieces (with children)")).weak().small());
-                        } else {
-                            tips::hover(
-                                ui.label(RichText::new("Masked parts stay put").weak().small()),
-                                plain::GIZMO_MASKED,
-                            );
-                        }
-                        ui.separator();
-                        crate::gimbal_ui::snap_controls(ui, ed);
-                        gizmo_pivot_menu(ui, ed);
-                        gizmo_ops_menu(ui, ed);
-                        if (ed.custom_gizmo_pivot.is_some() || ed.custom_gizmo_rotation.is_some())
-                            && tips::hover(
-                                ui.button("Reset pivot"),
-                                "Reset the gizmo pivot and orientation back to the unmasked center",
-                            )
-                            .clicked()
-                        {
-                            ed.reset_gizmo_pivot();
-                        }
-                        if tips::hover(ui.button("Done"), plain::GIZMO_DONE).clicked() {
-                            ed.gizmo = None;
-                        }
-                    });
-                    if ed.poly_edit.is_none() && ed.gizmo_pieces().len() < 2 {
-                        gizmo_numeric_row(ui, ed, mode);
-                        gizmo_absolute_row(ui, ed);
-                    } else if ed.poly_edit.is_none() {
-                        // Several pieces or a picked group: typed values for all of them.
-                        crate::gimbal_ui::multi_numeric_row(ui, ed);
-                    }
-                });
-        });
     let Some(layout) = ed.gizmo_layout() else { return };
     paint_transform_gizmo(ctx, ed, canvas, mode, layout);
 }
@@ -5966,7 +6081,7 @@ fn paint_transform_gizmo(
     let hover =
         ed.pointer.and_then(|p| layout.pick(p - origin, ed.gizmo_pick_px())).filter(|_| matches!(ed.drag, Drag::None));
     // Bigger handles for fingers (Snap > Steps > Handle size).
-    let k = ed.gizmo_handle_scale.clamp(0.75, 3.0);
+    let k = ed.gizmo_scale();
     let painter = ctx
         .layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("transform_gizmo")))
         .with_clip_rect(canvas);
@@ -6073,178 +6188,6 @@ fn paint_transform_gizmo(
     }
 }
 
-/// Pivot and axes for the Poly Edit gizmo.
-fn poly_gizmo_axes_menu(ui: &mut Ui, ed: &mut Editor) {
-    use crate::gizmo_ops::Orientation;
-    ui.menu_button("Pivot & axes", |ui| {
-        ui.label(RichText::new("Axes").strong());
-        for (label, o) in [
-            ("World", Orientation::World),
-            ("Align to view", Orientation::View),
-            ("Along the picked normal", Orientation::Normal),
-        ] {
-            if ui.button(label).clicked() {
-                ed.set_gizmo_orientation(o);
-                ui.close();
-            }
-        }
-        ui.separator();
-        ui.label(RichText::new("Alt+click a point, edge or face: pivot snaps to it").weak().small());
-        ui.label(RichText::new("Alt+drag a handle: move or turn the gizmo only").weak().small());
-    });
-}
-
-/// Pivot and orientation choices for the transform gizmo.
-fn gizmo_pivot_menu(ui: &mut Ui, ed: &mut Editor) {
-    use crate::gizmo_ops::{Orientation, PivotChoice};
-    ui.menu_button("Pivot", |ui| {
-        ui.label(RichText::new("Pivot").strong());
-        for c in PivotChoice::ALL {
-            if ui.button(c.label()).clicked() {
-                ed.set_gizmo_pivot(c);
-                ui.close();
-            }
-        }
-        let mut follows = ed.gizmo_pivot_follows;
-        if ui
-            .checkbox(&mut follows, "Follow the mask")
-            .on_hover_text("On: after each change the pivot moves to the edge of the mask (or the centre of what moves). Off: it stays where it is until you move it or pick a pivot here.")
-            .changed()
-        {
-            ed.set_gizmo_pivot_follows(follows);
-        }
-        ui.label(RichText::new("Ctrl+click the model: pivot on the surface, axes along its normal").weak().small());
-        ui.label(RichText::new("Alt+drag a handle: move the pivot only").weak().small());
-        ui.separator();
-        ui.label(RichText::new("Axes").strong());
-        if ui.button("World").clicked() {
-            ed.set_gizmo_orientation(Orientation::World);
-            ui.close();
-        }
-        if ui.button("Align to view").clicked() {
-            ed.set_gizmo_orientation(Orientation::View);
-            ui.close();
-        }
-        ui.separator();
-        ui.label(RichText::new("Snap steps (Snap on, or hold Shift while dragging)").strong());
-        crate::gimbal_ui::snap_steps_grid(ui, ed);
-    });
-}
-
-/// One-click transform operators.
-fn gizmo_ops_menu(ui: &mut Ui, ed: &mut Editor) {
-    ui.menu_button("Operators", |ui| {
-        for (axis, cmd) in [(0, Cmd::GizmoMirrorX), (1, Cmd::GizmoMirrorY), (2, Cmd::GizmoMirrorZ)] {
-            if tips::hover(ui.button(cmd.label()), cmd.what()).clicked() {
-                ed.mirror_gizmo(axis);
-                ui.close();
-            }
-        }
-        ui.separator();
-        if tips::hover(ui.button(Cmd::GizmoGround.label()), Cmd::GizmoGround.what()).clicked() {
-            ed.put_on_ground();
-            ui.close();
-        }
-        if tips::hover(ui.button(Cmd::GizmoCenter.label()), Cmd::GizmoCenter.what()).clicked() {
-            ed.center_at_origin();
-            ui.close();
-        }
-        ui.separator();
-        ui.label(RichText::new("Ctrl+drag a handle: duplicate what moves, then transform the copy").weak().small());
-    });
-}
-
-/// The current gizmo mode's totals since the gizmo opened (or the last
-/// Apply), updated live while dragging. Type a value and press Enter to make
-/// the total exactly that; Apply keeps the changes, Cancel puts them back.
-fn gizmo_numeric_row(ui: &mut Ui, ed: &mut Editor, mode: GizmoMode) {
-    // Show the live totals unless a field is being edited.
-    let editing_id = ui.scope_id().with("gizmo_numeric_editing");
-    let editing = ui.data(|d| d.get_temp::<bool>(editing_id)).unwrap_or(false);
-    if !editing {
-        ed.sync_gizmo_numeric();
-    }
-    let mut set = false;
-    let mut apply = false;
-    let mut cancel = false;
-    let mut any_editing = false;
-    // The combined gizmo shows all three totals, one row each.
-    let rows: &[GizmoMode] = match mode {
-        GizmoMode::Combined => &[GizmoMode::Move, GizmoMode::Rotate, GizmoMode::Scale],
-        GizmoMode::Move => &[GizmoMode::Move],
-        GizmoMode::Rotate => &[GizmoMode::Rotate],
-        GizmoMode::Scale => &[GizmoMode::Scale],
-    };
-    let changes = ed.gizmo_has_changes();
-    let decimals = ed.gizmo_decimals as usize;
-    for (k, &row) in rows.iter().enumerate() {
-        ui.horizontal(|ui| {
-            let n = &mut ed.gizmo_numeric;
-            let mut field = |ui: &mut Ui, v: &mut f32, speed: f64, suffix: &str, label: &str, color: Color32| {
-                ui.label(RichText::new(label).color(color).strong());
-                let r = ui.add(egui::DragValue::new(v).speed(speed).max_decimals(decimals).suffix(suffix));
-                any_editing |= r.has_focus() || r.dragged();
-                if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || r.drag_stopped() {
-                    set = true;
-                }
-                r.changed()
-            };
-            let names = ["X", "Y", "Z"];
-            // Line the fields up when there are several rows.
-            let title = |ui: &mut Ui, t: &str| {
-                ui.add_sized([52.0, 18.0], egui::Label::new(RichText::new(t).weak()));
-            };
-            match row {
-                GizmoMode::Rotate => {
-                    title(ui, "Turned");
-                    for a in 0..3 {
-                        field(ui, &mut n.degrees[a], 0.5, "°", names[a], AXIS_COLORS[a]);
-                    }
-                }
-                GizmoMode::Scale => {
-                    title(ui, "Scaled");
-                    if n.uniform {
-                        let mut v = n.scale.x;
-                        if field(ui, &mut v, 0.01, "×", "XYZ", Color32::from_gray(220)) {
-                            n.scale = glam::Vec3::splat(v);
-                        }
-                    } else {
-                        for a in 0..3 {
-                            field(ui, &mut n.scale[a], 0.01, "×", names[a], AXIS_COLORS[a]);
-                        }
-                    }
-                    if ui.checkbox(&mut n.uniform, "Even").changed() && n.uniform {
-                        n.scale = glam::Vec3::splat(n.scale.x);
-                    }
-                }
-                _ => {
-                    title(ui, "Moved");
-                    for a in 0..3 {
-                        field(ui, &mut n.offset[a], 0.01, "", names[a], AXIS_COLORS[a]);
-                    }
-                }
-            }
-            if k + 1 == rows.len() {
-                if tips::hover(ui.button("Apply"), plain::GIZMO_APPLY).clicked() {
-                    apply = true;
-                }
-                if tips::hover(ui.add_enabled(changes, egui::Button::new("Cancel")), plain::GIZMO_CANCEL).clicked() {
-                    cancel = true;
-                }
-            }
-        });
-    }
-    ui.data_mut(|d| d.insert_temp(editing_id, any_editing && !set));
-    if apply {
-        ed.apply_gizmo_numeric();
-    } else if cancel {
-        ed.cancel_gizmo_changes();
-    } else if set {
-        ed.set_gizmo_numeric();
-        ed.sync_gizmo_numeric();
-    }
-}
-
 fn strength_slider(ed: &mut Editor, kind: BrushKind) -> egui::Slider<'_> {
     egui::Slider::new(ed.strength_mut(kind), 0.01..=kind.max_strength()).max_decimals(2)
 }
@@ -6257,73 +6200,6 @@ fn size_slider(ed: &mut Editor) -> egui::Slider<'_> {
         egui::Slider::new(&mut ed.brush_radius_world, range).logarithmic(true).max_decimals(3)
     } else {
         egui::Slider::new(&mut ed.brush_radius_pt, 2.0..=400.0).logarithmic(true).max_decimals(0)
-    }
-}
-
-/// The gizmo bar's absolute row: the size and the centre of what the gizmo
-/// moves, along the world axes, live while dragging. Type a value and press
-/// Enter to make it exactly that (Even keeps the proportions for Size).
-fn gizmo_absolute_row(ui: &mut Ui, ed: &mut Editor) {
-    let Some(b) = ed.gizmo_absolute_bounds() else { return };
-    // Rounding noise would show as -0.000.
-    let clean = |v: glam::Vec3| v.map(|x| if x.abs() < 5e-5 { 0.0 } else { x });
-    let (now_size, now_centre) = (clean(b.max - b.min), clean((b.min + b.max) * 0.5));
-    let id = ui.scope_id().with("gizmo_absolute");
-    // While a field is being edited its typed value is kept; otherwise the
-    // fields follow the model.
-    let (mut size, mut centre, _) = ui
-        .data(|d| d.get_temp::<(glam::Vec3, glam::Vec3, bool)>(id))
-        .filter(|e| e.2)
-        .unwrap_or((now_size, now_centre, false));
-    let mut set_size = false;
-    let mut set_centre = false;
-    let mut any_editing = false;
-    let uniform = ed.gizmo_numeric.uniform;
-    let partial = ed.scene.active().mesh.mask.iter().any(|&m| m > 0.0);
-    ui.horizontal(|ui| {
-        let mut field = |ui: &mut Ui, v: &mut f32, name: &str, color: Color32, done: &mut bool, enabled: bool| {
-            ui.label(RichText::new(name).color(color).strong());
-            let r = ui.add_enabled(enabled, egui::DragValue::new(v).speed(0.01).max_decimals(3).range(0.0..=f32::MAX));
-            any_editing |= r.has_focus() || r.dragged();
-            if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || r.drag_stopped() {
-                *done = true;
-            }
-            r.changed()
-        };
-        let names = ["X", "Y", "Z"];
-        tips::hover(ui.label(RichText::new("Size").weak()), plain::GIZMO_SIZE);
-        let before = size;
-        for a in 0..3 {
-            if field(ui, &mut size[a], names[a], AXIS_COLORS[a], &mut set_size, now_size[a] > 1e-6) && uniform {
-                // Even: the other sides follow in proportion.
-                let k = size[a] / before[a].max(1e-6);
-                for o in 0..3 {
-                    if o != a {
-                        size[o] = before[o] * k;
-                    }
-                }
-            }
-        }
-        ui.separator();
-        tips::hover(ui.label(RichText::new("Centre").weak()), plain::GIZMO_CENTRE);
-        for a in 0..3 {
-            ui.label(RichText::new(names[a]).color(AXIS_COLORS[a]).strong());
-            let r = ui.add(egui::DragValue::new(&mut centre[a]).speed(0.01).max_decimals(3));
-            any_editing |= r.has_focus() || r.dragged();
-            if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || r.drag_stopped() {
-                set_centre = true;
-            }
-        }
-        if partial {
-            ui.label(RichText::new("(unmasked part)").weak().small());
-        }
-    });
-    let still = any_editing && !set_size && !set_centre;
-    ui.data_mut(|d| d.insert_temp(id, (size, centre, still)));
-    if set_size {
-        ed.set_gizmo_size(size);
-    } else if set_centre {
-        ed.set_gizmo_centre(centre);
     }
 }
 
@@ -6650,6 +6526,9 @@ fn help_menu(ui: &mut Ui, ed: &mut Editor) {
     if tips::hover(ui.button("Changelog"), plain::CHANGELOG).clicked() {
         open(ui, format!("{REPO_URL}/blob/main/CHANGELOG.md"));
     }
+    if tips::hover(ui.button("Privacy policy"), plain::PRIVACY).clicked() {
+        open(ui, crate::support::PRIVACY_URL.to_string());
+    }
     if tips::hover(ui.button("Licenses & credits"), plain::LICENSES).clicked() {
         ed.licenses.open = true;
     }
@@ -6897,41 +6776,9 @@ fn mesh_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
 /// The Tools menu: the tools that shape a piece, or a part of it, as a
 /// whole (the Mesh menu has resolution, topology and repair).
 fn tool_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
-    if tips::button(ui, "Measure…", Cmd::Measure).clicked() {
-        crate::measure_ui::open(ed);
-    }
-    if tips::button(ui, "Deform…", Cmd::DeformWindow).clicked() {
-        ed.show_deform = true;
-    }
-    if tips::button(ui, "Cloth Filter…", Cmd::ClothFilter).clicked() {
-        ed.cloth_open();
-    }
-    if tips::button(ui, "Drape garment…", Cmd::DrapeGarment).clicked() {
-        ed.drape_open();
-    }
-    if ui
-        .button("Physics & animation…")
-        .on_hover_text("Wind, gravity and a timeline: bake cloth and fur, then play")
-        .clicked()
-    {
-        ed.physics_open();
-    }
-    if tips::hover(ui.selectable_label(ed.cloth_brush, "Cloth Brush"), Cmd::ClothBrush.tip_in(&ed.keymap)).clicked() {
-        ed.cloth_toggle_brush();
-    }
-    if tips::hover(ui.selectable_label(ed.cloth_dense, "Allow dense cloth meshes"), Cmd::DenseCloth.tip_in(&ed.keymap))
-        .clicked()
-    {
-        ed.cloth_toggle_dense();
-    }
-    if tips::button(ui, "Surface Noise…", Cmd::SurfaceNoiseWindow).clicked() {
-        ed.surface_noise_open();
-    }
-    if tips::button(ui, "OxyMorph (Beta)…", Cmd::OxyMorph).clicked() {
-        ed.oxymorph_open();
-    }
-    if tips::button(ui, "Scale cover…", Cmd::ScaleCoverWindow).clicked() {
-        ed.scale_cover_open();
+    // What changes a piece as a whole or in part comes first.
+    if tips::button(ui, "Select…", Cmd::SelectTool).clicked() {
+        ed.open_select_tool();
     }
     tips::menu(ui, "Transform", plain::TRANSFORM_MENU, |ui| {
         for m in GizmoMode::ALL {
@@ -6951,6 +6798,45 @@ fn tool_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
             }
         }
     });
+    if tips::button(ui, "Deform…", Cmd::DeformWindow).clicked() {
+        ed.show_deform = true;
+    }
+    if tips::button(ui, "Measure…", Cmd::Measure).clicked() {
+        crate::measure_ui::open(ed);
+    }
+    ui.separator();
+    if ui
+        .button("Physics & animation…")
+        .on_hover_text("Wind, gravity and a timeline: bake cloth and fur, then play")
+        .clicked()
+    {
+        ed.physics_open();
+    }
+    tips::menu(ui, "Cloth", plain::CLOTH_MENU, |ui| {
+        if tips::button(ui, "Cloth Filter…", Cmd::ClothFilter).clicked() {
+            ed.cloth_open();
+        }
+        if tips::button(ui, "Drape garment…", Cmd::DrapeGarment).clicked() {
+            ed.drape_open();
+        }
+        let brush = ui.selectable_label(ed.cloth_brush, "Cloth Brush");
+        if tips::hover(brush, Cmd::ClothBrush.tip_in(&ed.keymap)).clicked() {
+            ed.cloth_toggle_brush();
+        }
+        let dense = ui.selectable_label(ed.cloth_dense, "Allow dense cloth meshes");
+        if tips::hover(dense, Cmd::DenseCloth.tip_in(&ed.keymap)).clicked() {
+            ed.cloth_toggle_dense();
+        }
+    });
+    if tips::button(ui, "Surface Noise…", Cmd::SurfaceNoiseWindow).clicked() {
+        ed.surface_noise_open();
+    }
+    if tips::button(ui, "OxyMorph (Beta)…", Cmd::OxyMorph).clicked() {
+        ed.oxymorph_open();
+    }
+    if tips::button(ui, "Scale cover…", Cmd::ScaleCoverWindow).clicked() {
+        ed.scale_cover_open();
+    }
     if tips::button(ui, "Radial symmetry…", Cmd::RadialSymmetry).clicked() {
         ed.show_symmetry = true;
     }
@@ -7377,7 +7263,14 @@ fn modeling_mode(ed: &Editor) -> bool {
 fn inspector(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     ui.add_space(4.0);
     let focus = ed.layout == UiLayout::Focus;
-    let modeling = modeling_mode(ed);
+    // The open tool's own pane comes first.
+    match ed.side_pane.tool {
+        Some(SideTool::Transform) => crate::transform_ui::pane(ui, ed),
+        Some(SideTool::Select) => crate::select_ui::pane(ui, ed),
+        None => {}
+    }
+    // With a finger, brushes wait while a tool is open, so their sections do too.
+    let modeling = modeling_mode(ed) || (ed.layout == UiLayout::Touch && ed.side_pane.tool.is_some());
     // Mode-aware defaults: keep the panel short while sculpting; hide brush
     // stacks during Poly Edit / Retopo / OxySpheres / Tube.
     docked_menus(ui, ed, ed.panels, busy);
@@ -7414,7 +7307,7 @@ fn inspector(ui: &mut Ui, ed: &mut Editor, busy: bool) {
         }
         widgets::section(ui, "Symmetry", plain::SECTION_SYMMETRY, false, |ui| symmetry_section(ui, ed));
     } else {
-        ui.label(RichText::new("Brush, Stroke and Alpha return when you leave this tool.").weak().small());
+        ui.label(RichText::new("Brush, Stroke and Alpha come back when you leave this tool.").weak().small());
         ui.add_space(4.0);
     }
     if !focus {
@@ -7435,13 +7328,9 @@ fn inspector(ui: &mut Ui, ed: &mut Editor, busy: bool) {
 
 /// Capture from view with its size, and Export alpha… for the selected one.
 fn capture_controls(ui: &mut Ui, ed: &mut Editor) {
-    ui.horizontal_wrapped(|ui| {
-        let busy = ed.job.is_some();
-        if ui.add_enabled_ui(!busy, |ui| tips::button(ui, "Capture from view", Cmd::CaptureAlpha)).inner.clicked() {
-            ed.capture_alpha();
-        }
+    let busy = ed.job.is_some();
+    row(ui, "Capture size", |ui| {
         let r = egui::ComboBox::from_id_salt("capture_size")
-            .width(78.0)
             .selected_text(format!("{} px", ed.capture_alpha_size))
             .show_ui(ui, |ui| {
                 for n in crate::editor::CAPTURE_SIZES {
@@ -7450,11 +7339,15 @@ fn capture_controls(ui: &mut Ui, ed: &mut Editor) {
             })
             .response;
         tips::hover(r, plain::CAPTURE_SIZE);
-        if ui
-            .add_enabled_ui(ed.alpha.is_some(), |ui| tips::button(ui, "Export alpha…", Cmd::ExportAlpha))
-            .inner
+    });
+    let cols = panel_kit::columns_for(ui, &["Capture from view"], 2);
+    panel_kit::cells(ui, cols, |c| {
+        if c.cell(|ui| ui.add_enabled_ui(!busy, |ui| tips::button(ui, "Capture from view", Cmd::CaptureAlpha)).inner)
             .clicked()
         {
+            ed.capture_alpha();
+        }
+        if c.cell(|ui| tips::button_on(ui, ed.alpha.is_some(), "Export alpha…", Cmd::ExportAlpha)).clicked() {
             ed.request_export_alpha = true;
         }
     });
@@ -7667,15 +7560,17 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
 
     // Outliner header: Search filter, expand/collapse all, and show/hide all
     ui.horizontal(|ui| {
-        let spacing = ui.spacing().item_spacing.x;
-        let btn_w = 22.0;
+        let gap = ui.spacing().item_spacing.x.min(8.0);
+        ui.spacing_mut().item_spacing.x = gap;
+        let btn_w = widgets::small_icon_side(ui);
         let num_buttons = if ed.piece_filter.is_empty() { 3.0 } else { 4.0 };
-        let buttons_total_w = num_buttons * btn_w + num_buttons * spacing;
-        let search_w = (ui.available_width() - buttons_total_w - 6.0).clamp(40.0, 140.0);
+        let search_w = (ui.available_width() - num_buttons * (btn_w + gap)).max(40.0);
         let resp = ui
             .add(egui::TextEdit::singleline(&mut ed.piece_filter).hint_text("Filter pieces…").desired_width(search_w));
         tips::hover(resp, "Filter pieces by name");
-        if !ed.piece_filter.is_empty() && tips::hover(ui.small_button("✕"), "Clear filter").clicked() {
+        if !ed.piece_filter.is_empty()
+            && tips::hover(ui.add_sized([btn_w, btn_w], egui::Button::new("×").small()), "Clear filter").clicked()
+        {
             ed.piece_filter.clear();
         }
         if widgets::small_icon_button(ui, Icon::ExpandAll, "Expand all").clicked() {
@@ -7738,7 +7633,10 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     let count_text = if filter_active {
         format!("{}/{} pieces · {} tris", tree_rows.len(), total_pieces, fmt_count(total_triangles))
     } else {
-        format!("{} pieces · {} tris", total_pieces, fmt_count(total_triangles))
+        {
+            let noun = if total_pieces == 1 { "piece" } else { "pieces" };
+            format!("{total_pieces} {noun} · {} tris", fmt_count(total_triangles))
+        }
     };
     ui.label(RichText::new(count_text).weak().small());
     ui.add_space(2.0);
@@ -7750,6 +7648,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
         .corner_radius(widgets::rounding(4.0))
         .inner_margin(egui::Margin::symmetric(2, 2));
 
+    let any_children = tree_rows.iter().any(|r| r.has_children);
     outliner_frame.show(ui, |ui| {
         egui::ScrollArea::vertical().max_height(ed.pieces_box_height).auto_shrink([false, true]).show(ui, |ui| {
             for slot in &outliner {
@@ -7777,7 +7676,8 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                 } else {
                     (Color32::TRANSPARENT, EStroke::NONE)
                 };
-                let stroke = if widgets::studio_style() || is_selected { stroke } else { EStroke::NONE };
+                // Every row keeps room for the outline, so what is in them lines up.
+                let stroke = if stroke.width == 0.0 { EStroke::new(1.0, Color32::TRANSPARENT) } else { stroke };
                 let mut row_dragged = false;
                 let mut toggle_vis = false;
                 let mut commit_rename = None;
@@ -7804,6 +7704,8 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                             .inner_margin(egui::Margin::symmetric(2, 1))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
+                                    ui.set_min_height(ui.spacing().interact_size.y);
+                                    ui.spacing_mut().item_spacing.x = ui.spacing().item_spacing.x.min(6.0);
                                     // Vector hierarchy guide lines for indented rows
                                     if depth > 0 {
                                         let indent_step = 16.0;
@@ -7866,7 +7768,9 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                                             toggle_fold = Some(piece_id);
                                         }
                                     } else {
-                                        ui.allocate_space(egui::vec2(14.0, 18.0));
+                                        if any_children {
+                                            ui.allocate_space(egui::vec2(14.0, 18.0));
+                                        }
                                     }
 
                                     // Visibility toggle
@@ -7875,7 +7779,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                                     } else {
                                         (Icon::EyeOff, plain::PIECE_SHOW)
                                     };
-                                    if widgets::icon_button(ui, icon, false, true, tip).clicked() {
+                                    if widgets::row_icon_button(ui, icon, tip).clicked() {
                                         if alt {
                                             isolate = Some(i);
                                         } else {
@@ -7903,11 +7807,33 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                                     widgets::paint_icon(ui.painter(), icon_rect, piece_icon, icon_color);
                                     tips::hover(icon_resp, icon_tip);
 
+                                    // What follows the name: badges, then the triangle count.
+                                    let small = egui::TextStyle::Small.resolve(ui.style());
+                                    let wide = |ui: &Ui, text: &str| {
+                                        let g = ui.painter().layout_no_wrap(text.to_owned(), small.clone(), Color32::WHITE);
+                                        g.size().x * 1.12 + ui.spacing().item_spacing.x
+                                    };
+                                    let mut right_w = wide(ui, "888.8k");
+                                    if p.multires.as_ref().is_some_and(|m| m.level_count() > 1) {
+                                        right_w += wide(ui, "L8");
+                                    }
+                                    if p.mesh.mask.iter().any(|&w| w > 0.01) {
+                                        right_w += wide(ui, "●");
+                                    }
+                                    if sources.contains(&piece_id) {
+                                        right_w += wide(ui, "copied");
+                                    }
+                                    if is_picked {
+                                        right_w += wide(ui, "picked");
+                                    }
+                                    if row.is_folded && row.child_count > 0 {
+                                        right_w += wide(ui, "+88");
+                                    }
                                     // Name label / inline rename
                                     let is_renaming = doc.renaming_piece == Some(piece_id);
                                     if is_renaming {
                                         let edit_id = ui.make_persistent_id(("piece_rename", piece_id));
-                                        let text_w = (ui.available_width() - 80.0).clamp(60.0, 160.0);
+                                        let text_w = (ui.available_width() - right_w).clamp(60.0, 400.0);
                                         let text_resp = tips::hover(
                                             ui.add(
                                                 egui::TextEdit::singleline(&mut doc.rename_text)
@@ -7953,17 +7879,8 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                                         } else {
                                             ui.visuals().text_color()
                                         };
-                                        let btn_w = (ui.available_width() - 65.0).max(60.0);
-                                        let btn = ui.add_sized(
-                                            egui::vec2(btn_w, 18.0),
-                                            egui::Button::selectable(
-                                                is_selected,
-                                                RichText::new(&p.name).color(text_color),
-                                            )
-                                            .frame(false)
-                                            .sense(egui::Sense::click_and_drag())
-                                            .truncate(),
-                                        );
+                                        let btn_w = (ui.available_width() - right_w).max(40.0);
+                                        let btn = widgets::row_name(ui, &p.name, btn_w, text_color, is_selected);
                                         let btn = tips::hover(btn, plain::PIECE_ACTIVATE);
                                         if keyboard_select == Some(i) {
                                             btn.request_focus();
@@ -8378,76 +8295,81 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     if ed.scene.pieces.is_empty() {
         ui.label(RichText::new("No pieces yet. + Add, Insert Primitive or Import starts one.").weak().small());
     }
-    ui.horizontal_wrapped(|ui| {
-        tips::menu(ui, "+ Add", plain::ADD, |ui| {
-            for (label, which, cmd) in [
-                ("Sphere", "sphere", Cmd::AddSphere),
-                ("Cube", "cube", Cmd::AddCube),
-                ("Plane", "plane", Cmd::AddPlane),
-                ("Cylinder", "cylinder", Cmd::AddCylinder),
-                ("Cone", "cone", Cmd::AddCone),
-                ("Torus", "torus", Cmd::AddTorus),
-                ("Disc", "disc", Cmd::AddDisc),
-            ] {
-                if tips::button(ui, label, cmd).clicked() {
-                    ed.open_primitive(which);
+    let has_pick = !ed.piece_pick.is_empty();
+    let join = if has_pick { format!("Join picked ({})", ed.gizmo_pieces().len()) } else { "Join".to_owned() };
+    let labels = ["Edit OxySpheres…", "Merge + remesh", "Duplicate", join.as_str()];
+    let cols = panel_kit::columns_for(ui, &labels, 3);
+    ui.add_space(2.0);
+    panel_kit::cells(ui, cols, |c| {
+        c.cell(|ui| {
+            tips::menu(ui, "+ Add", plain::ADD, |ui| {
+                for (label, which, cmd) in [
+                    ("Sphere", "sphere", Cmd::AddSphere),
+                    ("Cube", "cube", Cmd::AddCube),
+                    ("Plane", "plane", Cmd::AddPlane),
+                    ("Cylinder", "cylinder", Cmd::AddCylinder),
+                    ("Cone", "cone", Cmd::AddCone),
+                    ("Torus", "torus", Cmd::AddTorus),
+                    ("Disc", "disc", Cmd::AddDisc),
+                ] {
+                    if tips::button(ui, label, cmd).clicked() {
+                        ed.open_primitive(which);
+                    }
                 }
-            }
-            for (label, which, cmd) in [
-                ("Human (female)", "human_female", Cmd::AddHumanFemale),
-                ("Human (male)", "human_male", Cmd::AddHumanMale),
-            ] {
-                if tips::button(ui, label, cmd).clicked() {
-                    ed.add_primitive(which);
+                for (label, which, cmd) in [
+                    ("Human (female)", "human_female", Cmd::AddHumanFemale),
+                    ("Human (male)", "human_male", Cmd::AddHumanMale),
+                ] {
+                    if tips::button(ui, label, cmd).clicked() {
+                        ed.add_primitive(which);
+                    }
                 }
-            }
-            if tips::button(ui, "Tube (draw)…", Cmd::AddTube).clicked() {
-                ed.start_tube();
-            }
-            if tips::button(ui, "OxySpheres…", Cmd::AddSpheres).clicked() {
-                ed.start_spheres();
-            }
-            if tips::button(ui, "Text…", Cmd::AddText).clicked() {
-                crate::svg_ui::start_text(ed);
-            }
-            if tips::button(ui, "SVG…", Cmd::AddSvg).clicked() {
-                ed.request_import_svg = true;
-            }
+                if tips::button(ui, "Tube (draw)…", Cmd::AddTube).clicked() {
+                    ed.start_tube();
+                }
+                if tips::button(ui, "OxySpheres…", Cmd::AddSpheres).clicked() {
+                    ed.start_spheres();
+                }
+                if tips::button(ui, "Text…", Cmd::AddText).clicked() {
+                    crate::svg_ui::start_text(ed);
+                }
+                if tips::button(ui, "SVG…", Cmd::AddSvg).clicked() {
+                    ed.request_import_svg = true;
+                }
+            });
         });
-        crate::groups_ui::add_group_button(ui, ed);
-        if tips::button_on(ui, ed.can_edit_tube(), "Edit tube…", Cmd::EditTube).clicked() {
-            ed.edit_tube();
-        }
-        if tips::button_on(ui, ed.can_edit_spheres(), "Edit OxySpheres…", Cmd::EditSpheres).clicked() {
-            ed.edit_spheres();
-        }
-        if tips::button_on(ui, !ed.scene.pieces.is_empty(), "Duplicate", Cmd::Duplicate).clicked() {
+        c.cell(|ui| crate::groups_ui::add_group_button(ui, ed));
+        if c.cell(|ui| tips::button_on(ui, !ed.scene.pieces.is_empty(), "Duplicate", Cmd::Duplicate)).clicked() {
             ed.duplicate_active(None);
         }
-        if tips::button_on(ui, ed.scene.pieces.len() > 1, "Delete", Cmd::DeletePiece).clicked() {
+        if c.cell(|ui| tips::button_on(ui, ed.scene.pieces.len() > 1, "Delete", Cmd::DeletePiece)).clicked() {
             ed.delete_active();
         }
         let any_parented = ed.scene.try_active().and_then(|p| p.parent).is_some()
             || ed.piece_pick.iter().any(|&id| ed.scene.parent_of(id).is_some());
-        if tips::button_on(ui, any_parented, "Unparent", Cmd::Unparent).clicked() {
+        if c.cell(|ui| tips::button_on(ui, any_parented, "Unparent", Cmd::Unparent)).clicked() {
             ed.unparent_active();
         }
-        let has_pick = !ed.piece_pick.is_empty();
         if has_pick {
-            let n = ed.gizmo_pieces().len();
-            let label = format!("Join picked ({n})");
-            if tips::button_on(ui, !busy, &label, Cmd::JoinPicked).clicked() {
+            if c.cell(|ui| tips::button_on(ui, !busy, &join, Cmd::JoinPicked)).clicked() {
                 ed.join_picked();
             }
-        } else if tips::button_on(ui, !busy && ed.scene.pieces.len() > 1, "Join", Cmd::Join).clicked() {
+        } else if c.cell(|ui| tips::button_on(ui, !busy && ed.scene.pieces.len() > 1, &join, Cmd::Join)).clicked() {
             ed.join_visible();
         }
         let below = active + 1 < ed.scene.pieces.len();
-        if tips::button_on(ui, !busy && below, "Merge down", Cmd::MergeDown).clicked() {
+        if c.cell(|ui| tips::button_on(ui, !busy && below, "Merge down", Cmd::MergeDown)).clicked() {
             ed.merge_down();
         }
-        if tips::button_on(ui, !busy && ed.scene.pieces.len() > 1, "Merge + remesh", Cmd::Merge).clicked() {
+        if c.cell(|ui| tips::button_on(ui, !busy && ed.scene.pieces.len() > 1, "Merge + remesh", Cmd::Merge)).clicked()
+        {
             ed.merge_visible();
+        }
+        if c.cell(|ui| tips::button_on(ui, ed.can_edit_tube(), "Edit tube…", Cmd::EditTube)).clicked() {
+            ed.edit_tube();
+        }
+        if c.cell(|ui| tips::button_on(ui, ed.can_edit_spheres(), "Edit OxySpheres…", Cmd::EditSpheres)).clicked() {
+            ed.edit_spheres();
         }
     });
     boolean_row(ui, ed, busy);
@@ -8467,8 +8389,7 @@ fn boolean_row(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     let with = ed.boolean_with.filter(|id| others.iter().any(|(o, _)| o == id)).unwrap_or(others[0].0);
     ed.boolean_with = Some(with);
     let name = others.iter().find(|(id, _)| *id == with).map_or(String::new(), |(_, n)| n.clone());
-    ui.horizontal_wrapped(|ui| {
-        tips::hover(ui.label("Boolean"), plain::BOOLEAN_MENU);
+    row(ui, "Boolean", |ui| {
         egui::ComboBox::from_id_salt("boolean_with")
             .selected_text(format!("with {name}"))
             .show_ui(ui, |ui| {
@@ -8480,26 +8401,29 @@ fn boolean_row(ui: &mut Ui, ed: &mut Editor, busy: bool) {
             })
             .response
             .on_hover_text(plain::BOOLEAN_PICK);
+    });
+    let cols = panel_kit::columns_for(ui, &["Subtract", "Add", "Overlap"], 3);
+    panel_kit::cells(ui, cols, |c| {
         for (label, tip, op) in [
             ("Subtract", plain::BOOLEAN_SUBTRACT, oxy_topo::BooleanOp::Difference),
             ("Add", plain::BOOLEAN_UNION, oxy_topo::BooleanOp::Union),
             ("Overlap", plain::BOOLEAN_INTERSECT, oxy_topo::BooleanOp::Intersection),
         ] {
-            if tips::hover(ui.add_enabled(!busy, egui::Button::new(label)), tip).clicked() {
+            if c.button(!busy, label, tip) {
                 ed.boolean_operation(with, op);
             }
         }
-        if tips::hover(
-            ui.add_enabled(!busy, egui::Button::new("Boolean Projection…")),
+    });
+    panel_kit::cells(ui, 1, |c| {
+        if c.button(
+            !busy,
+            "Boolean Projection…",
             "Tessera: a Boolean with exact surfaces and a crisp seam, optionally retessellated into quads.",
-        )
-        .clicked()
-        {
+        ) {
             crate::tessera_ui::open_boolean(ed, with);
         }
     });
-    ui.horizontal(|ui| {
-        tips::hover(ui.label("Seam blend"), plain::BOOLEAN_BLEND);
+    row(ui, "Seam blend", |ui| {
         tips::hover(
             ui.add(crate::widgets::Bar(
                 egui::Slider::new(&mut ed.boolean_blend, 0.0..=crate::settings::MAX_BOOLEAN_BLEND)
@@ -8746,181 +8670,191 @@ fn presets_popup(ui: &mut Ui, ed: &mut Editor) {
 }
 
 fn brush_section(ui: &mut Ui, ed: &mut Editor) {
-    ui.horizontal_wrapped(|ui| {
-        let r = tips::hover(ui.button("Presets…"), plain::PRESETS);
+    panel_kit::cells(ui, 2, |c| {
+        let r = c.cell(|ui| tips::hover(ui.button("Presets…"), plain::PRESETS));
         if egui::Popup::from_toggle_button_response(&r)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| presets_popup(ui, ed))
             .is_none()
         {
-            ui.data_mut(|d| d.remove::<Option<(bool, String)>>(egui::Id::unique("preset_actions")));
+            r.ctx.data_mut(|d| d.remove::<Option<(bool, String)>>(egui::Id::unique("preset_actions")));
         }
-        ui.menu_button("Reset", |ui| {
-            if tips::button(ui, Cmd::ResetCurrentBrush.label(), Cmd::ResetCurrentBrush).clicked() {
-                ed.reset_current_brush();
-                ui.close();
-            }
-            if tips::button(ui, Cmd::ResetAllBrushes.label(), Cmd::ResetAllBrushes).clicked() {
-                ed.confirm_reset_brushes = true;
-                ui.close();
-            }
+        c.cell(|ui| {
+            ui.menu_button("Reset", |ui| {
+                if tips::button(ui, Cmd::ResetCurrentBrush.label(), Cmd::ResetCurrentBrush).clicked() {
+                    ed.reset_current_brush();
+                    ui.close();
+                }
+                if tips::button(ui, Cmd::ResetAllBrushes.label(), Cmd::ResetAllBrushes).clicked() {
+                    ed.confirm_reset_brushes = true;
+                    ui.close();
+                }
+            });
         });
     });
     ui.label(RichText::new(widgets::brush_description(ed.brush_kind)).weak().small());
     ui.add_space(2.0);
     // Always-on essentials; the rest sits under Brush options.
-    egui::Grid::new("brush").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-        ui.label("Radius");
-        let suffix = if ed.radius_on_model { " u" } else { " pt" };
-        tips::hover(ui.add(crate::widgets::Bar(size_slider(ed).suffix(suffix))), Cmd::Radius.tip());
-        ui.end_row();
-        ui.label("Size");
-        ui.horizontal_wrapped(|ui| {
-            let mut on_model = ed.radius_on_model;
-            tips::hover(ui.selectable_value(&mut on_model, false, "On screen"), plain::SIZE_ON_SCREEN);
-            tips::hover(ui.selectable_value(&mut on_model, true, "On the model"), plain::SIZE_ON_MODEL);
-            if on_model != ed.radius_on_model {
-                ed.set_radius_on_model(on_model);
-            }
+    ui.scope(|ui| {
+        row(ui, "Radius", |ui| {
+            let suffix = if ed.radius_on_model { " u" } else { " pt" };
+            tips::hover(ui.add(crate::widgets::Bar(size_slider(ed).suffix(suffix))), Cmd::Radius.tip());
         });
-        ui.end_row();
+        row(ui, "Size", |ui| {
+            panel_kit::cells(ui, 2, |c| {
+                for (on_model, label, tip) in
+                    [(false, "On screen", plain::SIZE_ON_SCREEN), (true, "On model", plain::SIZE_ON_MODEL)]
+                {
+                    if c.choice(ed.radius_on_model == on_model, label, tip) && ed.radius_on_model != on_model {
+                        ed.set_radius_on_model(on_model);
+                    }
+                }
+            });
+        });
         // Paint Groups paints whole faces: strength and the dab settings don't apply.
         if ed.brush_kind != BrushKind::PaintGroups {
             let shift_smooth = ed.brush_roles().shift;
             let k = if shift_smooth { BrushKind::Smooth } else { ed.brush_kind };
             let strength_label = if shift_smooth { "Shift smooth" } else { "Strength" };
-            ui.label(strength_label);
-            tips::hover(
-                ui.add(crate::widgets::Bar(strength_slider(ed, k))),
-                if shift_smooth { "Smoothing intensity when holding Shift".to_string() } else { Cmd::Strength.tip() },
-            );
-            ui.end_row();
-            ui.label("Falloff");
-            tips::hover(
-                egui::ComboBox::from_id_salt("falloff")
-                    .selected_text(ed.falloff.label())
-                    .show_ui(ui, |ui| {
-                        for f in Falloff::ALL {
-                            tips::hover(ui.selectable_value(&mut ed.falloff, f, f.label()), tips::falloff_tip(f));
-                        }
-                    })
-                    .response,
-                plain::FALLOFF,
-            );
-            ui.end_row();
+            row(ui, strength_label, |ui| {
+                tips::hover(
+                    ui.add(crate::widgets::Bar(strength_slider(ed, k))),
+                    if shift_smooth {
+                        "Smoothing intensity when holding Shift".to_string()
+                    } else {
+                        Cmd::Strength.tip()
+                    },
+                );
+            });
+            row(ui, "Falloff", |ui| {
+                tips::hover(
+                    egui::ComboBox::from_id_salt("falloff")
+                        .selected_text(ed.falloff.label())
+                        .show_ui(ui, |ui| {
+                            for f in Falloff::ALL {
+                                tips::hover(ui.selectable_value(&mut ed.falloff, f, f.label()), tips::falloff_tip(f));
+                            }
+                        })
+                        .response,
+                    plain::FALLOFF,
+                );
+            });
         }
         if ed.brush_kind.uses_gravity() {
-            ui.label("Gravity");
-            let k = ed.brush_kind;
-            tips::hover(
-                ui.add(crate::widgets::Bar(egui::Slider::new(ed.gravity_mut(k), 0.0..=1.0).max_decimals(2))),
-                plain::GRAVITY,
-            );
-            ui.end_row();
+            row(ui, "Gravity", |ui| {
+                let k = ed.brush_kind;
+                tips::hover(
+                    ui.add(crate::widgets::Bar(egui::Slider::new(ed.gravity_mut(k), 0.0..=1.0).max_decimals(2))),
+                    plain::GRAVITY,
+                );
+            });
         }
         if ed.brush_kind == BrushKind::Smooth {
             use oxy_sculpt::SmoothMode;
 
-            ui.label("Smooth mode");
-            let current = ed.smooth_mode(BrushKind::Smooth);
-            let mut selected = current;
-            egui::ComboBox::from_id_salt("smooth_mode").selected_text(current.label()).show_ui(ui, |ui| {
-                for mode in SmoothMode::ALL {
-                    let help = match mode {
-                        SmoothMode::Standard => "Average nearby vertices. Strength above 1 adds smoothing passes.",
-                        SmoothMode::Surface => "Reduce surface bumps with less shrinkage of larger forms.",
-                    };
-                    tips::hover(ui.selectable_value(&mut selected, mode, mode.label()), help);
+            row(ui, "Smooth mode", |ui| {
+                let current = ed.smooth_mode(BrushKind::Smooth);
+                let mut selected = current;
+                egui::ComboBox::from_id_salt("smooth_mode").selected_text(current.label()).show_ui(ui, |ui| {
+                    for mode in SmoothMode::ALL {
+                        let help = match mode {
+                            SmoothMode::Standard => "Average nearby vertices. Strength above 1 adds smoothing passes.",
+                            SmoothMode::Surface => "Reduce surface bumps with less shrinkage of larger forms.",
+                        };
+                        tips::hover(ui.selectable_value(&mut selected, mode, mode.label()), help);
+                    }
+                });
+                if selected != current {
+                    ed.set_smooth_mode(selected);
                 }
             });
-            if selected != current {
-                ed.set_smooth_mode(selected);
-            }
-            ui.end_row();
         }
         if ed.brush_kind == BrushKind::KelvinGrab {
-            ui.label("Grab mode");
-            let current = ed.kelvin_grab_mode(BrushKind::KelvinGrab);
-            let mut selected = current;
-            egui::ComboBox::from_id_salt("kelvin_grab_mode").selected_text(current.label()).show_ui(ui, |ui| {
-                for mode in KelvinGrabMode::ALL {
-                    let help = match mode {
-                        KelvinGrabMode::Adaptive => {
-                            "Localizes short pulls and broadens the response as the drag grows."
-                        }
-                        KelvinGrabMode::SingleScale => "Moves the broadest area around the contact.",
-                        KelvinGrabMode::BiScale => "Keeps more of the surrounding surface in place.",
-                        KelvinGrabMode::TriScale => "Concentrates the pull closest to the contact.",
-                    };
-                    tips::hover(ui.selectable_value(&mut selected, mode, mode.label()), help);
+            row(ui, "Grab mode", |ui| {
+                let current = ed.kelvin_grab_mode(BrushKind::KelvinGrab);
+                let mut selected = current;
+                egui::ComboBox::from_id_salt("kelvin_grab_mode").selected_text(current.label()).show_ui(ui, |ui| {
+                    for mode in KelvinGrabMode::ALL {
+                        let help = match mode {
+                            KelvinGrabMode::Adaptive => {
+                                "Localizes short pulls and broadens the response as the drag grows."
+                            }
+                            KelvinGrabMode::SingleScale => "Moves the broadest area around the contact.",
+                            KelvinGrabMode::BiScale => "Keeps more of the surrounding surface in place.",
+                            KelvinGrabMode::TriScale => "Concentrates the pull closest to the contact.",
+                        };
+                        tips::hover(ui.selectable_value(&mut selected, mode, mode.label()), help);
+                    }
+                });
+                if selected != current {
+                    ed.set_kelvin_grab_mode(selected);
                 }
             });
-            if selected != current {
-                ed.set_kelvin_grab_mode(selected);
-            }
-            ui.end_row();
         }
         if ed.brush_kind == BrushKind::Grab {
-            ui.label("Grab through");
-            tips::check_plain(ui, &mut ed.grab_through, "Whole depth", plain::GRAB_THROUGH);
-            ui.end_row();
+            row(ui, "Grab through", |ui| {
+                tips::check_plain(ui, &mut ed.grab_through, "Whole depth", plain::GRAB_THROUGH);
+            });
         }
         if ed.brush_kind == BrushKind::CurveMove {
-            ui.label("Curve");
-            tips::check_plain(ui, &mut ed.curve_move_centred, "Through the middle", plain::MOVE_CENTRED);
-            ui.end_row();
+            row(ui, "Curve", |ui| {
+                tips::check_plain(ui, &mut ed.curve_move_centred, "Through the middle", plain::MOVE_CENTRED);
+            });
         }
         if ed.brush_kind == BrushKind::Noise {
-            ui.label("Noise scale");
-            tips::hover(ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.noise_scale, 0.5..=12.0))), plain::NOISE);
-            ui.end_row();
+            row(ui, "Noise scale", |ui| {
+                tips::hover(
+                    ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.noise_scale, 0.5..=12.0))),
+                    plain::NOISE,
+                );
+            });
         }
         if matches!(ed.brush_kind, BrushKind::Crease | BrushKind::SharpCrease) {
-            ui.label("Pinch");
-            tips::hover(
-                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.crease_pinch, 0.0..=1.0).max_decimals(2))),
-                plain::CREASE_PINCH,
-            );
-            ui.end_row();
+            row(ui, "Pinch", |ui| {
+                tips::hover(
+                    ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.crease_pinch, 0.0..=1.0).max_decimals(2))),
+                    plain::CREASE_PINCH,
+                );
+            });
         }
         if ed.brush_kind == BrushKind::InsertPrimitive {
-            ui.label("Primitive");
-            egui::ComboBox::from_id_salt("properties_insert_shape").selected_text(ed.insert_shape.label()).show_ui(
-                ui,
-                |ui| {
-                    for s in oxy_sculpt::InsertShape::ALL {
-                        ui.selectable_value(&mut ed.insert_shape, s, s.label());
-                    }
-                },
-            );
-            ui.end_row();
+            row(ui, "Primitive", |ui| {
+                egui::ComboBox::from_id_salt("properties_insert_shape").selected_text(ed.insert_shape.label()).show_ui(
+                    ui,
+                    |ui| {
+                        for s in oxy_sculpt::InsertShape::ALL {
+                            ui.selectable_value(&mut ed.insert_shape, s, s.label());
+                        }
+                    },
+                );
+            });
             crate::widgets::preview_tint_checkbox(ui, &mut ed.modeling_preview_tint);
             ui.end_row();
         }
     });
     // Stay closed by default — Accumulate is on for clay brushes, so tying
     // open-state to that would leave Advanced expanded every session.
-    egui::CollapsingHeader::new("Brush options").id_salt("brush_options").default_open(false).show(ui, |ui| {
+    egui::CollapsingHeader::new("Brush options").id_salt("brush_options").default_open(false).show_unindented(ui, |ui| {
             if ed.brush_kind != BrushKind::PaintGroups {
-                egui::Grid::new("brush_advanced").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label("Focal shift");
+                ui.scope(|ui| {
+                    row(ui, "Focal shift", |ui| {
                     tips::hover(
                         ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.focal_shift, -1.0..=1.0).max_decimals(2))),
                         plain::FOCAL_SHIFT,
                     );
-                    ui.end_row();
-                    ui.label("Spacing");
+                    });
+                    row(ui, "Spacing", |ui| {
                     tips::hover(
                         ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.spacing, 0.02..=1.0).max_decimals(2))),
                         plain::SPACING,
                     );
-                    ui.end_row();
-                    ui.label("Auto smooth");
+                    });
+                    row(ui, "Auto smooth", |ui| {
                     tips::hover(
                         ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.auto_smooth, 0.0..=1.0).max_decimals(2))),
                         plain::AUTO_SMOOTH,
                     );
-                    ui.end_row();
+                    });
                 });
             }
             if ed.brush_kind.supports_accumulate() {
@@ -8948,8 +8882,7 @@ fn brush_section(ui: &mut Ui, ed: &mut Editor) {
                 }
                 if also {
                     let mut rgb = ed.brush_rgb_strength(ed.brush_kind);
-                    ui.horizontal(|ui| {
-                        ui.label("RGB Strength");
+                    row(ui, "RGB Strength", |ui| {
                         if ui
                             .add(crate::widgets::Bar(egui::Slider::new(&mut rgb, 0.0..=1.0).max_decimals(2)))
                             .on_hover_text("Set how opaque Also paint is, independently of how strongly the brush sculpts.")
@@ -8986,8 +8919,7 @@ const SWATCHES: [[f32; 3]; 8] = [
 ];
 
 fn paint_controls(ui: &mut Ui, ed: &mut Editor) {
-    ui.horizontal(|ui| {
-        ui.label("Color");
+    row(ui, "Color", |ui| {
         let p = ed.paint_color;
         let mut c = [p.x, p.y, p.z].map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8);
         if tips::hover(ui.color_edit_button_srgb(&mut c), plain::PAINT_COLOR).changed() {
@@ -9023,16 +8955,25 @@ fn paint_controls(ui: &mut Ui, ed: &mut Editor) {
             .small(),
         );
     }
-    egui::CollapsingHeader::new("Color Jitter").show(ui, |ui| {
+    egui::CollapsingHeader::new("Color Jitter").show_unindented(ui, |ui| {
         let mut jitter = ed.paint_jitter(BrushKind::Paint);
         let before = jitter;
-        ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut jitter.per_dab, false, "Per Stroke");
-            ui.selectable_value(&mut jitter.per_dab, true, "Per Dab");
+        panel_kit::cells(ui, 2, |c| {
+            for (per_dab, label) in [(false, "Per stroke"), (true, "Per dab")] {
+                if c.choice(jitter.per_dab == per_dab, label, "") {
+                    jitter.per_dab = per_dab;
+                }
+            }
         });
-        ui.add(widgets::Bar(egui::Slider::new(&mut jitter.hue, 0.0..=180.0).text("Hue").suffix("°")));
-        ui.add(widgets::Bar(egui::Slider::new(&mut jitter.saturation, 0.0..=100.0).text("Saturation").suffix(" pp")));
-        ui.add(widgets::Bar(egui::Slider::new(&mut jitter.value, 0.0..=100.0).text("Value").suffix(" pp")));
+        row(ui, "Hue", |ui| {
+            ui.add(widgets::Bar(egui::Slider::new(&mut jitter.hue, 0.0..=180.0).suffix("°")));
+        });
+        row(ui, "Saturation", |ui| {
+            ui.add(widgets::Bar(egui::Slider::new(&mut jitter.saturation, 0.0..=100.0).suffix(" pp")));
+        });
+        row(ui, "Value", |ui| {
+            ui.add(widgets::Bar(egui::Slider::new(&mut jitter.value, 0.0..=100.0).suffix(" pp")));
+        });
         if jitter != before {
             ed.set_paint_jitter(jitter);
         }
@@ -9043,17 +8984,18 @@ fn paint_controls(ui: &mut Ui, ed: &mut Editor) {
 /// Fill operations; all respect the mask (masked areas keep their color).
 fn color_actions(ui: &mut Ui, ed: &mut Editor) {
     let c = ed.paint_color;
-    ui.horizontal_wrapped(|ui| {
-        if tips::button(ui, "Fill", Cmd::FillColor).clicked() {
+    let cols = panel_kit::columns_for(ui, &["Fill cavities", "Clear color"], 2);
+    panel_kit::cells(ui, cols, |cells| {
+        if cells.cell(|ui| tips::button(ui, "Fill", Cmd::FillColor)).clicked() {
             ed.edit_color("Fill color", |m| m.fill_color(c, 1.0));
         }
-        if tips::button(ui, "Fill cavities", Cmd::FillCavities).clicked() {
+        if cells.cell(|ui| tips::button(ui, "Fill cavities", Cmd::FillCavities)).clicked() {
             ed.edit_color("Fill cavities", |m| m.fill_color_by_curvature(c, 1.0, true));
         }
-        if tips::button(ui, "Fill peaks", Cmd::FillPeaks).clicked() {
+        if cells.cell(|ui| tips::button(ui, "Fill peaks", Cmd::FillPeaks)).clicked() {
             ed.edit_color("Fill peaks", |m| m.fill_color_by_curvature(c, 1.0, false));
         }
-        if tips::button(ui, "Clear color", Cmd::ClearColor).clicked() {
+        if cells.cell(|ui| tips::button(ui, "Clear color", Cmd::ClearColor)).clicked() {
             ed.edit_color("Clear color", Mesh::clear_color);
         }
     });
@@ -9077,56 +9019,59 @@ fn stroke_section(ui: &mut Ui, ed: &mut Editor) {
             }
         });
     }
-    egui::Grid::new("stroke").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-        ui.label("Mode");
-        tips::hover(
-            egui::ComboBox::from_id_salt("stroke_mode")
-                .selected_text(ed.stroke_mode.label())
-                .show_ui(ui, |ui| {
-                    for m in StrokeMode::ALL {
-                        if m != StrokeMode::VdmStamp || ed.brush_kind == BrushKind::Draw {
-                            tips::hover(ui.selectable_value(&mut ed.stroke_mode, m, m.label()), tips::stroke_tip(m));
+    ui.scope(|ui| {
+        row(ui, "Mode", |ui| {
+            tips::hover(
+                egui::ComboBox::from_id_salt("stroke_mode")
+                    .selected_text(ed.stroke_mode.label())
+                    .show_ui(ui, |ui| {
+                        for m in StrokeMode::ALL {
+                            if m != StrokeMode::VdmStamp || ed.brush_kind == BrushKind::Draw {
+                                tips::hover(
+                                    ui.selectable_value(&mut ed.stroke_mode, m, m.label()),
+                                    tips::stroke_tip(m),
+                                );
+                            }
                         }
-                    }
-                })
-                .response,
-            plain::STROKE_MODE,
-        );
-        ui.end_row();
-        ui.label("VDM");
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Load VDM EXR…").on_hover_text("Load a signed RGB vector displacement map for Draw.").clicked()
-            {
-                ed.request_load_vdm = true;
-            }
-            if let Some(vdm) = &ed.vdm_stamp {
-                ui.label(&vdm.name);
-            }
+                    })
+                    .response,
+                plain::STROKE_MODE,
+            );
         });
-        ui.end_row();
-        ui.label("Stabilizer");
-        tips::hover(
-            ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.stabilizer_pt, 0.0..=120.0).suffix(" pt"))),
-            plain::STABILIZER,
-        );
-        ui.end_row();
-        ui.label("Hold to adjust");
-        tips::hover(
-            ui.checkbox(&mut ed.hold_to_curve, "Hold still to turn a stroke into a curve"),
-            plain::HOLD_TO_CURVE,
-        );
-        ui.end_row();
-        ui.label("");
-        tips::hover(
-            ui.add_enabled(ed.hold_to_curve, egui::Checkbox::new(&mut ed.hold_to_curve_ask, "Ask first")),
-            plain::HOLD_TO_CURVE_ASK,
-        );
-        ui.end_row();
-        ui.label("Spray");
-        tips::hover(ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.spray, 0.0..=1.0))), plain::SPRAY);
-        ui.end_row();
+        row(ui, "VDM", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button("Load VDM EXR…")
+                    .on_hover_text("Load a signed RGB vector displacement map for Draw.")
+                    .clicked()
+                {
+                    ed.request_load_vdm = true;
+                }
+                if let Some(vdm) = &ed.vdm_stamp {
+                    ui.label(&vdm.name);
+                }
+            });
+        });
+        row(ui, "Stabilizer", |ui| {
+            tips::hover(
+                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.stabilizer_pt, 0.0..=120.0).suffix(" pt"))),
+                plain::STABILIZER,
+            );
+        });
+        row(ui, "Hold to adjust", |ui| {
+            tips::hover(ui.checkbox(&mut ed.hold_to_curve, "Hold to make a curve"), plain::HOLD_TO_CURVE);
+        });
+        row(ui, "", |ui| {
+            tips::hover(
+                ui.add_enabled(ed.hold_to_curve, egui::Checkbox::new(&mut ed.hold_to_curve_ask, "Ask first")),
+                plain::HOLD_TO_CURVE_ASK,
+            );
+        });
+        row(ui, "Spray", |ui| {
+            tips::hover(ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.spray, 0.0..=1.0))), plain::SPRAY);
+        });
     });
-    egui::CollapsingHeader::new("Bake VDM").show(ui, |ui| {
+    egui::CollapsingHeader::new("Bake VDM").show_unindented(ui, |ui| {
         if ui.button("Capture flat base").on_hover_text("Capture the selected plane before sculpting.").clicked() {
             crate::vdm_bake::capture(ed);
         }
@@ -9136,8 +9081,7 @@ fn stroke_section(ui: &mut Ui, ed: &mut Editor) {
                 Ok(radius) => ui.small(format!("Match at radius {radius}, strength 1 and Constant falloff.")),
                 Err(message) => ui.small(message),
             };
-            ui.horizontal(|ui| {
-                ui.label("Longest side");
+            row(ui, "Longest side", |ui| {
                 egui::ComboBox::from_id_salt("vdm_bake_resolution")
                     .selected_text(format!("{} px", ed.vdm_bake_resolution))
                     .show_ui(ui, |ui| {
@@ -9213,7 +9157,7 @@ fn brush_pressure_curves(ui: &mut Ui, ed: &mut Editor) {
 
 fn alpha_section(ui: &mut Ui, ed: &mut Editor) {
     let current = ed.alpha.and_then(|i| ed.alphas.get(i)).map_or("None".to_string(), |a| a.name.clone());
-    ui.horizontal_wrapped(|ui| {
+    row(ui, "Alpha", |ui| {
         tips::hover(
             egui::ComboBox::from_id_salt("alpha")
                 .selected_text(current)
@@ -9228,57 +9172,65 @@ fn alpha_section(ui: &mut Ui, ed: &mut Editor) {
                 .response,
             plain::ALPHA_MENU,
         );
-        if tips::hover(ui.button("Load image…"), plain::LOAD_IMAGE).clicked() {
+    });
+    panel_kit::cells(ui, 1, |c| {
+        if c.button(true, "Load image…", plain::LOAD_IMAGE) {
             ed.request_load_alpha = true;
         }
     });
     capture_controls(ui, ed);
     match ed.alpha.and_then(|i| ed.alphas.get(i)).cloned() {
         Some(a) => {
-            ui.horizontal(|ui| {
-                alpha_thumbnail(ui, &a, ed.alpha_invert, ed.alpha_rotation_deg);
+            ui.vertical(|ui| {
+                ui.vertical_centered(|ui| alpha_thumbnail(ui, &a, ed.alpha_invert, ed.alpha_rotation_deg));
                 ui.vertical(|ui| {
-                    tips::hover(
-                        ui.add(crate::widgets::Bar(
-                            egui::Slider::new(&mut ed.alpha_rotation_deg, -180.0..=180.0).suffix("°").text("rotation"),
-                        )),
-                        plain::ALPHA_ROTATION,
-                    );
+                    row(ui, "Rotation", |ui| {
+                        tips::hover(
+                            ui.add(crate::widgets::Bar(
+                                egui::Slider::new(&mut ed.alpha_rotation_deg, -180.0..=180.0).suffix("°"),
+                            )),
+                            plain::ALPHA_ROTATION,
+                        );
+                    });
                     tips::check_plain(ui, &mut ed.alpha_follow_stroke, "Follow stroke direction", plain::ALPHA_FOLLOW);
                     tips::check_plain(ui, &mut ed.alpha_invert, "Invert alpha", plain::ALPHA_INVERT);
                     let alpha_opts_open = ed.alpha_tile || ed.alpha_roll || ed.alpha_rotate_jitter_deg > 0.0;
                     egui::CollapsingHeader::new("Alpha options")
                         .id_salt("alpha_options")
                         .default_open(alpha_opts_open)
-                        .show(ui, |ui| {
+                        .show_unindented(ui, |ui| {
                             tips::check_plain(ui, &mut ed.alpha_tile, "Tile", plain::ALPHA_TILE_WRAP);
                             if ed.alpha_tile {
-                                tips::hover(
-                                    ui.add(crate::widgets::Bar(
-                                        egui::Slider::new(&mut ed.alpha_tile_repeats, 0.5..=8.0).text("repeats"),
-                                    )),
-                                    plain::ALPHA_TILE_REPEATS,
-                                );
+                                row(ui, "Repeats", |ui| {
+                                    tips::hover(
+                                        ui.add(crate::widgets::Bar(egui::Slider::new(
+                                            &mut ed.alpha_tile_repeats,
+                                            0.5..=8.0,
+                                        ))),
+                                        plain::ALPHA_TILE_REPEATS,
+                                    );
+                                });
                             }
                             tips::check_plain(ui, &mut ed.alpha_roll, "Roll", plain::ALPHA_ROLL);
                             if ed.alpha_roll {
+                                row(ui, "Roll distance", |ui| {
+                                    tips::hover(
+                                        ui.add(crate::widgets::Bar(
+                                            egui::Slider::new(&mut ed.alpha_roll_distance, 0.25..=8.0)
+                                                .update_while_editing(false),
+                                        )),
+                                        plain::ALPHA_ROLL_DISTANCE,
+                                    );
+                                });
+                            }
+                            row(ui, "Rotate jitter", |ui| {
                                 tips::hover(
                                     ui.add(crate::widgets::Bar(
-                                        egui::Slider::new(&mut ed.alpha_roll_distance, 0.25..=8.0)
-                                            .update_while_editing(false)
-                                            .text("roll distance"),
+                                        egui::Slider::new(&mut ed.alpha_rotate_jitter_deg, 0.0..=180.0).suffix("°"),
                                     )),
-                                    plain::ALPHA_ROLL_DISTANCE,
+                                    plain::ALPHA_ROTATE_JITTER,
                                 );
-                            }
-                            tips::hover(
-                                ui.add(crate::widgets::Bar(
-                                    egui::Slider::new(&mut ed.alpha_rotate_jitter_deg, 0.0..=180.0)
-                                        .suffix("°")
-                                        .text("rotate jitter"),
-                                )),
-                                plain::ALPHA_ROTATE_JITTER,
-                            );
+                            });
                             if ed.alpha_rotate_jitter_deg > 0.0 {
                                 tips::check_plain(
                                     ui,
@@ -9295,12 +9247,12 @@ fn alpha_section(ui: &mut Ui, ed: &mut Editor) {
                         });
                 });
             });
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.alpha_mid_value, 0.0..=1.0).max_decimals(4).text("Mid Value"),
-                )),
-                plain::ALPHA_MID_VALUE,
-            );
+            row(ui, "Mid value", |ui| {
+                tips::hover(
+                    ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.alpha_mid_value, 0.0..=1.0).max_decimals(4))),
+                    plain::ALPHA_MID_VALUE,
+                );
+            });
         }
         None => {
             ui.label(
@@ -9327,8 +9279,7 @@ fn symmetry_window(ctx: &egui::Context, ed: &mut Editor) {
 }
 
 fn symmetry_section(ui: &mut Ui, ed: &mut Editor) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Mirror");
+    row(ui, "Mirror", |ui| {
         let tip_x = Cmd::SymX.tip_in(&ed.keymap);
         let tip_y = Cmd::SymY.tip_in(&ed.keymap);
         let tip_z = Cmd::SymZ.tip_in(&ed.keymap);
@@ -9339,8 +9290,7 @@ fn symmetry_section(ui: &mut Ui, ed: &mut Editor) {
         ed.set_symmetry(symmetry, "Change symmetry");
     });
     let mut symmetry = ed.symmetry();
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Radial");
+    row(ui, "Radial", |ui| {
         tips::hover(ui.add(egui::DragValue::new(&mut symmetry.radial).range(0..=64).speed(0.1)), plain::RADIAL);
         tips::hover(
             egui::ComboBox::from_id_salt("radial_axis")
@@ -9358,8 +9308,7 @@ fn symmetry_section(ui: &mut Ui, ed: &mut Editor) {
         );
     });
     ed.set_symmetry(symmetry, "Change symmetry");
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Centre");
+    row(ui, "Centre", |ui| {
         if tips::hover(ui.small_button("Recentre"), plain::SYM_RECENTER).clicked() {
             ed.recenter_symmetry(false);
         }
@@ -9380,8 +9329,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     if ed.dyntopo {
         let levels = ed.scene.try_active().is_some_and(|p| p.multires.as_ref().is_some_and(|m| m.is_bound_to(&p.mesh)));
         ui.add_enabled_ui(!levels, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Detail");
+            row(ui, "Detail", |ui| {
                 let pct = |v: f64, _: std::ops::RangeInclusive<usize>| format!("{:.0}%", v * 100.0);
                 tips::hover(
                     ui.add(crate::widgets::Bar(
@@ -9403,8 +9351,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     // While Poly Edit is open, its Smooth > Preview owns the same display.
     ui.label(RichText::new("Smooth preview").small().weak());
     ui.add_enabled_ui(ed.poly_edit.is_none() && !busy, |ui| {
-        ui.horizontal(|ui| {
-            ui.label("Preview");
+        row(ui, "Preview", |ui| {
             for (n, label) in [(0u32, "Off"), (1, "1"), (2, "2"), (3, "3")] {
                 if ui
                     .selectable_value(&mut ed.dyn_smooth_preview, n, label)
@@ -9430,8 +9377,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                 .small(),
             );
         }
-        ui.horizontal(|ui| {
-            ui.label("Levels");
+        row(ui, "Levels", |ui| {
             ui.add(egui::DragValue::new(&mut ed.dyn_smooth_apply_levels).range(1..=4));
             let apply_levels = ed.dyn_smooth_apply_levels;
             if ui
@@ -9475,8 +9421,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     subdivision_kind(ui, ed);
     ui.separator();
     ui.label(RichText::new("Voxel remesh").small().weak());
-    ui.horizontal(|ui| {
-        ui.label("Resolution");
+    row(ui, "Resolution", |ui| {
         let max_res = match ed.remesh_engine {
             oxy_topo::RemeshEngine::Vdb => 1024,
             oxy_topo::RemeshEngine::RegularGrid => oxy_topo::MAX_RESOLUTION,
@@ -9511,8 +9456,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     };
     ui.label(text);
     if ed.remesh_engine == oxy_topo::RemeshEngine::Vdb {
-        ui.horizontal(|ui| {
-            ui.label("Adaptivity");
+        row(ui, "Adaptivity", |ui| {
             tips::hover(
                 ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.remesh_adaptivity, 0.0..=1.0).max_decimals(2))),
                 "Simplifies flat planar areas while keeping high-curvature areas dense",
@@ -9528,7 +9472,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     egui::CollapsingHeader::new("Voxel options")
         .id_salt("topo_voxel_options")
         .default_open(ed.remesh_shell)
-        .show(ui, |ui| {
+        .show_unindented(ui, |ui| {
             ui.horizontal(|ui| {
                 tips::hover(
                     ui.checkbox(&mut ed.remesh_shell, "Shell"),
@@ -9548,8 +9492,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                 }
             });
             if ed.remesh_shell {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Wall");
+                row(ui, "Wall", |ui| {
                     for side in oxy_topo::ShellSide::ALL {
                         tips::hover(
                             ui.selectable_value(&mut ed.remesh_shell_side, side, side.label()),
@@ -9577,8 +9520,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                     );
                 }
             }
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Engine");
+            row(ui, "Engine", |ui| {
                 egui::ComboBox::from_id_salt("remesh_engine")
                     .selected_text(match ed.remesh_engine {
                         oxy_topo::RemeshEngine::Vdb => "Sparse voxels (VDB)",
@@ -9604,8 +9546,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     });
     ui.separator();
     ui.label(RichText::new("OxyRemesh").small().weak());
-    ui.horizontal(|ui| {
-        ui.label("Faces");
+    row(ui, "Faces", |ui| {
         if tips::hover(
             ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.oxyremesh_target_faces, 256..=100_000))),
             "Target face count for OxyRemesh (field-aligned quads).",
@@ -9623,16 +9564,14 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                 || ed.oxyremesh_guide_last_stroke
                 || ed.oxyremesh_attract_mask,
         )
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Adaptivity");
+        .show_unindented(ui, |ui| {
+            row(ui, "Adaptivity", |ui| {
                 tips::hover(
                     ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.oxyremesh_adaptivity, 0.0..=1.0))),
                     "Pack more quads into high-curvature areas (0 = even density).",
                 );
             });
-            ui.horizontal(|ui| {
-                ui.label("Anisotropy");
+            row(ui, "Anisotropy", |ui| {
                 tips::hover(
                     ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.oxyremesh_anisotropy, 0.0..=1.0))),
                     "Stretch cells along the orientation field (0 = square).",
@@ -9667,8 +9606,7 @@ fn groups_section(ui: &mut Ui, ed: &mut Editor) {
         Cmd::GroupColors,
     );
     tips::check_km(ui, &ed.keymap, &mut ed.documents[ed.active_document].view.show_mask, "Show mask", Cmd::ShowMask);
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Selection");
+    row(ui, "Selection", |ui| {
         for (shape, tip) in selection_shapes() {
             if tips::hover(ui.selectable_label(ed.selection_shape == shape, shape.label()), tip).clicked() {
                 ed.selection_shape = shape;
@@ -9795,7 +9733,7 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
     let info = ed.system_info.clone();
     let mut copied = false;
     let mut open_licenses = false;
-    egui::Window::new("About Meadow Sculpt").open(&mut ed.show_about).resizable(false).show(&ctx, |ui| {
+    egui::Window::new("About Meadow Sculpt").open(&mut ed.show_about).resizable(false).default_width(420.0).fit_screen(&ctx).show(&ctx, |ui| {
         ui.horizontal(|ui| {
             let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), egui::Sense::hover());
             crate::title_bar::paint_logo(ui, logo);
@@ -10183,7 +10121,7 @@ fn updates_window(ctx: &egui::Context, ed: &mut Editor) {
     use crate::updates::{InstallStep, Phase, install_step};
     let mut open = true;
     let mut action: Option<&str> = None;
-    egui::Window::new("Updates").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+    egui::Window::new("Updates").open(&mut open).collapsible(false).resizable(false).fit_screen(ctx).show(ctx, |ui| {
         ui.label(format!("You have OxyBrush {}.", env!("CARGO_PKG_VERSION")));
         if ed.updater.managed_by_flatpak() {
             ui.label("This copy is installed with Flatpak, which keeps it up to date. Run:");
@@ -10290,94 +10228,58 @@ fn updates_window(ctx: &egui::Context, ed: &mut Editor) {
     }
 }
 
+/// Why a file another app handed over isn't open. It stays until read: the person is looking for their file.
+fn file_problem_window(ctx: &egui::Context, ed: &mut Editor) {
+    let Some(why) = ed.file_problem.clone() else { return };
+    let mut close = false;
+    egui::Window::new("The file couldn't be opened")
+        .collapsible(false)
+        .resizable(false)
+        .default_width(360.0)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .fit_screen(ctx)
+        .vscroll(false)
+        .show(ctx, |ui| {
+            ui.set_width(ui.available_width().min(360.0));
+            ui.label(why);
+            ui.add_space(6.0);
+            crate::panel_kit::cells(ui, 1, |c| close = c.button(true, "OK", ""));
+        });
+    if close {
+        ed.file_problem = None;
+    }
+}
+
 /// Startup window: starter shapes, open/import, and the basics.
 fn welcome(ctx: &egui::Context, ed: &mut Editor, action: &mut Option<UiAction>) {
     let mut open = true;
     let mut close = false;
+    let touch = ed.layout == UiLayout::Touch;
+    let screen = ctx.content_rect().size();
+    let width = (screen.x - 64.0).min(if touch { 700.0 } else { 1040.0 });
     egui::Window::new("Welcome to Meadow Sculpt")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+        .default_width(width)
+        .max_width(width)
         .show(ctx, |ui| {
-            ui.label(RichText::new("Sculpt digital clay. Pick a starting shape, or open your work.").size(15.0));
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                for (icon, title, sub, which, cmd) in [
-                    (Icon::Sphere, "Sphere", "Heads, creatures", "sphere", Cmd::NewSphere),
-                    (Icon::Cube, "Cube", "Hard surfaces", "cube", Cmd::NewCube),
-                    (Icon::Plane, "Plane", "Reliefs, tiles", "plane", Cmd::NewPlane),
-                    (Icon::Human, "Female", "Human base mesh", "human_female", Cmd::NewHumanFemale),
-                    (Icon::Human, "Male", "Human base mesh", "human_male", Cmd::NewHumanMale),
-                    (Icon::Empty, "Empty", "Start from nothing", "empty", Cmd::NewEmpty),
-                ] {
-                    if widgets::card(ui, icon, title, sub, &cmd.tip()).clicked() {
-                        ed.request(Pending::New(which));
-                        close = true;
-                    }
-                }
-                if widgets::card(ui, Icon::Open, "Open…", "A .oxb project", &Cmd::Open.tip()).clicked() {
-                    *action = Some(UiAction::Open);
-                    close = true;
-                }
-                if widgets::card(ui, Icon::Import, "Import…", "OBJ or STL mesh", &Cmd::Import.tip()).clicked() {
-                    *action = Some(UiAction::Import);
-                    close = true;
-                }
-            });
-            if !ed.recent_files.is_empty() {
-                ui.add_space(10.0);
-                ui.label(RichText::new("Recent").strong().size(14.0));
-                let mut chosen = None;
-                ui.horizontal_wrapped(|ui| {
-                    for p in ed.recent_files.iter().take(5) {
-                        let name =
-                            p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
-                        if tips::hover(ui.button(name), tips::recent_tip(p)).clicked() {
-                            chosen = Some(p.clone());
-                        }
-                    }
+            let width = ui.available_width();
+            ui.set_width(width);
+            // Everything but the last row scrolls on a small screen, so the
+            // way in is always there.
+            let height = (screen.y - 190.0).max(100.0);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, true])
+                .max_height(height)
+                .min_scrolled_height(height)
+                .show(ui, |ui| {
+                    ui.set_width(width - 14.0);
+                    welcome_body(ui, ed, action, &mut close);
                 });
-                if let Some(p) = chosen {
-                    ed.open_recent(&p);
-                    close = true;
-                }
-            }
-            ui.add_space(12.0);
-            ui.label(RichText::new("The basics").strong().size(14.0));
-            ui.add_space(2.0);
-            egui::Grid::new("welcome_basics").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
-                for (keys, what) in [
-                    (&["Drag on model"][..], "Sculpt with the current brush"),
-                    (&["Drag empty space"][..], "Orbit around the model"),
-                    (&["Right-drag", "Wheel"][..], "Pan and zoom"),
-                    (&["Shift", "Ctrl", "Alt"][..], "Hold to smooth, mask or invert"),
-                    (&["[", "]"][..], "Brush smaller / larger"),
-                    (&["1", "…", "0"][..], "Pick a brush"),
-                    (&["Ctrl+D"][..], "Add a subdivision level for more detail"),
-                    (&["Ctrl+K"][..], "Find any command"),
-                    (&["Hover or hold"][..], "Read what a control does"),
-                    (&["F1", "F2"][..], "All shortcuts, the guide"),
-                ] {
-                    ui.horizontal(|ui| {
-                        for k in keys {
-                            widgets::keycap(ui, k);
-                        }
-                    });
-                    ui.label(what);
-                    ui.end_row();
-                }
-            });
-            ui.add_space(10.0);
-            ui.label(RichText::new("Layout").strong().size(14.0));
-            ui.horizontal(|ui| {
-                for l in UiLayout::ALL {
-                    tips::hover(ui.selectable_value(&mut ed.layout, l, l.label()), l.description());
-                }
-            });
-            ui.label(RichText::new(ed.layout.description()).weak().small());
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
                 let start = egui::Button::new(RichText::new("Start sculpting").strong().color(Color32::WHITE))
                     .fill(ed.accent_color())
                     .min_size(egui::vec2(140.0, 30.0));
@@ -10385,14 +10287,108 @@ fn welcome(ctx: &egui::Context, ed: &mut Editor, action: &mut Option<UiAction>) 
                     close = true;
                 }
                 tips::check_plain(ui, &mut ed.welcome_at_startup, "Show at startup", plain::SHOW_AT_STARTUP);
-                ui.label(
-                    RichText::new("Reopen from Help > Welcome screen; change the layout in Settings.").weak().small(),
-                );
             });
         });
     if close || !open {
         ed.show_welcome = false;
     }
+}
+
+fn welcome_body(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, close: &mut bool) {
+    let touch = ed.layout == UiLayout::Touch;
+    ui.label(RichText::new("Sculpt digital clay. Pick a starting shape, or open your work.").size(15.0));
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        // Full rows of the same length, spread over the whole width.
+        let (width, gap) = (ui.available_width(), ui.spacing().item_spacing.x);
+        let card = |n: f32| (width - (n - 1.0) * gap) / n - 0.1;
+        let card = card([8.0, 4.0, 2.0].into_iter().find(|n| card(*n) >= 118.0).unwrap_or(1.0));
+        for (icon, title, sub, which, cmd) in [
+            (Icon::Sphere, "Sphere", "Heads, creatures", "sphere", Cmd::NewSphere),
+            (Icon::Cube, "Cube", "Hard surfaces", "cube", Cmd::NewCube),
+            (Icon::Plane, "Plane", "Reliefs, tiles", "plane", Cmd::NewPlane),
+            (Icon::Human, "Female", "Human base mesh", "human_female", Cmd::NewHumanFemale),
+            (Icon::Human, "Male", "Human base mesh", "human_male", Cmd::NewHumanMale),
+            (Icon::Empty, "Empty", "Start from nothing", "empty", Cmd::NewEmpty),
+        ] {
+            if widgets::card(ui, card, icon, title, sub, &cmd.tip()).clicked() {
+                ed.request(Pending::New(which));
+                *close = true;
+            }
+        }
+        if widgets::card(ui, card, Icon::Open, "Open…", "A .oxb project", &Cmd::Open.tip()).clicked() {
+            *action = Some(UiAction::Open);
+            *close = true;
+        }
+        if widgets::card(ui, card, Icon::Import, "Import…", "OBJ or STL mesh", &Cmd::Import.tip()).clicked() {
+            *action = Some(UiAction::Import);
+            *close = true;
+        }
+    });
+    if !ed.recent_files.is_empty() {
+        ui.add_space(8.0);
+        ui.label(RichText::new("Recent").strong().size(14.0));
+        let mut chosen = None;
+        ui.horizontal_wrapped(|ui| {
+            for p in ed.recent_files.iter().take(5) {
+                let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
+                if tips::hover(ui.button(name), tips::recent_tip(p)).clicked() {
+                    chosen = Some(p.clone());
+                }
+            }
+        });
+        if let Some(p) = chosen {
+            ed.open_recent(&p);
+            *close = true;
+        }
+    }
+    ui.add_space(10.0);
+    ui.label(RichText::new("The basics").strong().size(14.0));
+    ui.add_space(2.0);
+    // A tablet has no keys, so it gets its fingers' moves instead.
+    let fingers: &[(&[&str], &str)] = &[
+        (&["One finger on the model"], "Sculpt with the current brush"),
+        (&["One finger beside it"], "Turn the view"),
+        (&["Two fingers"], "Slide and zoom the view"),
+        (&["Two-finger tap"], "Undo"),
+        (&["Transform"], "Move, turn and scale a piece (right side)"),
+        (&["Select"], "Pick part of the model to work on (right side)"),
+        (&["Claude"], "Let your own Claude work here with you (top)"),
+        (&["Hold a button"], "Read what it does"),
+    ];
+    let keys: &[(&[&str], &str)] = &[
+        (&["Drag on model"], "Sculpt with the current brush"),
+        (&["Drag empty space"], "Orbit around the model"),
+        (&["Right-drag", "Wheel"], "Pan and zoom"),
+        (&["Shift", "Ctrl", "Alt"], "Hold to smooth, mask or invert"),
+        (&["[", "]"], "Brush smaller / larger"),
+        (&["1", "…", "0"], "Pick a brush"),
+        (&["Ctrl+D"], "Add a subdivision level for more detail"),
+        (&["Ctrl+K"], "Find any command"),
+        (&["Hover or hold"], "Read what a control does"),
+        (&["F1", "F2"], "All shortcuts, the guide"),
+    ];
+    egui::Grid::new("welcome_basics").num_columns(2).spacing([16.0, 6.0]).min_row_height(24.0).show(ui, |ui| {
+        ui.spacing_mut().interact_size.y = 24.0;
+        for (caps, what) in if touch { fingers } else { keys } {
+            ui.horizontal(|ui| {
+                for k in *caps {
+                    widgets::keycap(ui, k);
+                }
+            });
+            ui.add(egui::Label::new(*what).wrap());
+            ui.end_row();
+        }
+    });
+    ui.add_space(8.0);
+    ui.label(RichText::new("Layout").strong().size(14.0));
+    ui.horizontal_wrapped(|ui| {
+        for l in UiLayout::ALL {
+            tips::hover(ui.selectable_value(&mut ed.layout, l, l.label()), l.description());
+        }
+    });
+    ui.label(RichText::new(ed.layout.description()).weak().small());
+    ui.label(RichText::new("Reopen from Help > Welcome screen; change the layout in Settings.").weak().small());
 }
 
 fn surface_cursor_checkbox(ui: &mut Ui, ed: &mut Editor) {
@@ -10806,6 +10802,10 @@ fn select_color(action: crate::editor::SelectAction) -> Color32 {
         crate::editor::SelectAction::ShowOnly => Color32::from_rgb(230, 230, 120),
         crate::editor::SelectAction::Hide => Color32::from_rgb(240, 120, 100),
         crate::editor::SelectAction::PaintGroup { .. } => Color32::from_rgb(238, 158, 81),
+        crate::editor::SelectAction::Area(crate::select_tool::SelectCombine::Remove) => {
+            Color32::from_rgb(255, 120, 100)
+        }
+        crate::editor::SelectAction::Area(_) => Color32::from_rgb(120, 220, 255),
     }
 }
 
@@ -10961,6 +10961,12 @@ fn draw_brush_cursor(ui: &Ui, ed: &mut Editor, canvas: egui::Rect) {
         return;
     }
 
+    // No brush circle while a press would select, or work the handles.
+    let selecting = matches!(ed.drag, Drag::Select { .. });
+    if !selecting && (ed.select_tool || ed.layout == UiLayout::Touch && ed.gizmo.is_some()) {
+        return;
+    }
+
     // Draw symmetry reflection indicators on the active sculpt surface
     draw_symmetry_indicators(&painter, ed, canvas, p);
 
@@ -11006,7 +11012,9 @@ fn draw_brush_cursor(ui: &Ui, ed: &mut Editor, canvas: egui::Rect) {
     match mark {
         Mark::Select { points, shape, action } => {
             let c = select_color(action);
-            let stroke = EStroke::new(1.5, c);
+            let area = matches!(action, crate::editor::SelectAction::Area(_));
+            // A finger hides a thin line.
+            let stroke = EStroke::new(if area { 2.5 } else { 1.5 }, c);
             if matches!(shape, crate::editor::SelectShape::Circle | crate::editor::SelectShape::Ellipse) {
                 let ends = [points[0], glam::Vec2::new(pos.x, pos.y) * ed.pixels_per_point];
                 let ring: Vec<egui::Pos2> =
@@ -11016,6 +11024,21 @@ fn draw_brush_cursor(ui: &Ui, ed: &mut Editor, canvas: egui::Rect) {
                 let mut pts: Vec<egui::Pos2> = points.iter().map(|&v| to_pt(v)).collect();
                 pts.push(pos);
                 painter.add(egui::Shape::closed_line(pts, stroke));
+            } else if shape == crate::editor::SelectShape::Curve {
+                let mut pts: Vec<egui::Pos2> = points.iter().map(|&v| to_pt(v)).collect();
+                pts.push(pos);
+                // Short marks on the side that is selected (the right as you draw).
+                let mut since = 0.0;
+                for pair in pts.windows(2) {
+                    let d = pair[1] - pair[0];
+                    since += d.length();
+                    if since > 18.0 {
+                        since = 0.0;
+                        let n = egui::vec2(-d.y, d.x).normalized() * 9.0;
+                        painter.line_segment([pair[1], pair[1] + n], stroke);
+                    }
+                }
+                painter.add(egui::Shape::line(pts, stroke));
             } else {
                 let rect = egui::Rect::from_two_pos(to_pt(points[0]), pos);
                 painter.rect(rect, 0.0, c.linear_multiply(0.08), stroke, egui::StrokeKind::Middle);
@@ -11280,6 +11303,9 @@ fn edge_loop_menu(ui: &mut Ui, ed: &mut Editor) {
         });
     });
 }
+
+#[cfg(test)]
+mod tablet_tests;
 
 #[cfg(test)]
 mod tests {
@@ -12058,7 +12084,7 @@ mod tests {
         }
     }
 
-    fn primary(at: egui::Pos2, pressed: bool) -> egui::Event {
+    pub(super) fn primary(at: egui::Pos2, pressed: bool) -> egui::Event {
         egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Primary,
@@ -12168,7 +12194,9 @@ mod tests {
         ed.scene.set_active(0);
         let ctx = egui::Context::default();
         test_apply_theme(&ctx, false, 1.0, ed.layout);
-        let eyes = widgets_labelled(&mut ed, &ctx, plain::PIECE_HIDE);
+        let mut eyes = widgets_labelled(&mut ed, &ctx, plain::PIECE_HIDE);
+        eyes.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        assert_eq!(eyes[0].left(), eyes[1].left(), "the rows line up");
         assert!(eyes.len() >= 2, "an eye button per piece: {eyes:?}");
         let n = ed.scene.pieces.len();
 

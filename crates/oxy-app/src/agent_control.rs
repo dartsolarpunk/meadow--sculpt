@@ -27,7 +27,7 @@ pub(crate) fn apply(ed: &mut Editor, action: ControlAction, ctx: Option<&egui::C
                 Apply::Screenshot
             } else {
                 done(Err(
-                    "The user has not switched on Share view with Claude, so the viewport can't be seen. Use scene_summary and activity, or ask the user to turn sharing on in the Claude panel."
+                    "The user has not switched on 'Let Claude see the model', so the viewport can't be seen. Use scene_summary and activity, or ask the user to turn sharing on in the Claude panel."
                         .into(),
                 ))
             }
@@ -148,7 +148,7 @@ pub(crate) fn scene_summary(ed: &Editor) -> Value {
 /// manager, copy to the clipboard, or run outside programs.
 fn refused(id: &MenuId) -> Option<&'static str> {
     match id {
-        MenuId::ReportBug | MenuId::Feedback | MenuId::TestingGuide | MenuId::Changelog => {
+        MenuId::ReportBug | MenuId::Feedback | MenuId::TestingGuide | MenuId::Changelog | MenuId::Privacy => {
             Some("opens a web page; ask the user to open it")
         }
         MenuId::OpenLogFolder | MenuId::OpenPluginsFolder => Some("opens the file manager; ask the user"),
@@ -713,7 +713,7 @@ mod tests {
     fn snapshots_need_the_share_switch() {
         let mut ed = Editor::default();
         let r = run(&mut ed, "view_snapshot", json!({}));
-        assert!(r.is_error && r.text.contains("Share view"));
+        assert!(r.is_error && r.text.contains("see the model"));
         ed.claude.share_view = true;
         assert_eq!(run(&mut ed, "view_snapshot", json!({})).text, "<screenshot>");
     }

@@ -532,7 +532,7 @@ mod tests {
         assert!(results[0].get("is_error").is_none());
         // The snapshot was refused: sharing is off.
         assert_eq!(results[1]["is_error"], true);
-        assert!(results[1]["content"][0]["text"].as_str().unwrap().contains("Share view"));
+        assert!(results[1]["content"][0]["text"].as_str().unwrap().contains("see the model"));
         assert!(bodies[0]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "run_menu"));
     }
 
