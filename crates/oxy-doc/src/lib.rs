@@ -1212,6 +1212,16 @@ impl Scene {
                 })
                 .collect();
         }
+        let mut physics = self
+            .physics
+            .as_ref()
+            .map(|physics| physics.map_pieces(|id| u32::try_from(self.index_of(id)?).ok()));
+        for (i, weights) in physics.iter_mut().flat_map(|p| &mut p.pin_paint) {
+            let (piece, saved) = (&self.pieces[*i as usize].mesh, &pieces[*i as usize].mesh);
+            if let Some(w) = physics::reorder_paint(weights, &piece.positions, &saved.positions) {
+                *weights = Arc::new(w);
+            }
+        }
         SceneData {
             pieces,
             active: self.active_index(),
@@ -1227,10 +1237,7 @@ impl Scene {
             viewport: None,
             viewport_appearance: None,
             matcap_color: self.matcap_color,
-            physics: self
-                .physics
-                .as_ref()
-                .map(|physics| physics.map_pieces(|id| u32::try_from(self.index_of(id)?).ok())),
+            physics,
             physics_bake: None,
             groups: self.groups.to_saved(|id| u32::try_from(self.index_of(id)?).ok()),
         }
@@ -1256,7 +1263,21 @@ impl Scene {
         let saved_skin_targets: Vec<_> =
             data.pieces.iter().map(|p| p.spheres.as_deref().and_then(|r| r.generated_mesh)).collect();
         let skins_of: Vec<Option<Box<ArmatureRecipe>>> = data.pieces.iter_mut().map(|p| p.skin_of.take()).collect();
+        let painted: Vec<(usize, Vec<Vec3>)> = data
+            .physics
+            .iter()
+            .flat_map(|p| &p.pin_paint)
+            .filter_map(|(i, _)| Some((*i as usize, data.pieces.get(*i as usize)?.mesh.positions.clone())))
+            .collect();
         let mut pieces: Vec<Piece> = data.pieces.into_iter().map(PieceData::into_piece).collect();
+        for (i, weights) in data.physics.iter_mut().flat_map(|p| &mut p.pin_paint) {
+            if let (Some(piece), Some((_, saved))) =
+                (pieces.get(*i as usize), painted.iter().find(|(k, _)| *k == *i as usize))
+                && let Some(w) = physics::reorder_paint(weights, saved, &piece.mesh.positions)
+            {
+                *weights = Arc::new(w);
+            }
+        }
         let live_boolean =
             data.live_boolean.map(|setup| setup.map_pieces(|index| pieces.get(index as usize).map(|p| p.id)));
         let physics = data.physics.map(|physics| physics.map_pieces(|index| pieces.get(index as usize).map(|p| p.id)));

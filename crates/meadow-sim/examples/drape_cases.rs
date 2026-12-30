@@ -158,6 +158,11 @@ fn case(name: &str) -> Case {
             c.ground = Some(-1.47);
             c.wind = Vec3::Z * 4.0;
         }
+        // One thin sheet over a ball, as in the app's Drape demo.
+        "over" => {
+            c.cloth.push(meadow_sim::cloth::grid(30, 30, 2.0, 2.0, Vec3::Y * 0.8));
+            c.bodies.push((sphere(3, 0.6), vec![]));
+        }
         // Two sheets and a third object.
         "two" => {
             c.cloth.push(moved(&slab(30, Vec3::new(2.0, 0.08, 2.0)), Vec3::Y * 1.2));
@@ -209,7 +214,11 @@ fn main() {
     let mut cloth: Option<Cloth> = None;
     for s in &c.cloth {
         let mut f = Preset::Cotton.fabric();
-        f.margin = if name == "belt" { 0.02 } else { span };
+        f.margin = match &*name.to_string() {
+            "belt" => 0.02,
+            "over" => 0.028,
+            _ => span,
+        };
         f.thickness = f.margin * 0.5;
         let mut one = Cloth::new(s.0.clone(), s.1.clone(), f, Quality::BALANCED);
         one.set_reach(0, 0.1);

@@ -1,9 +1,11 @@
 //! Scene physics for animation (the "Physics from Tessera" feature): the environment
 //! (gravity, wind, air drag, floor), the frame range and rate, and what each piece is in the
 //! simulation. Saved as the optional `PHYS` section; files without it load as before and
-//! older versions skip it.
+//! older versions skip it. Painted pins (how strongly each vertex of a body holds the cloth that
+//! touches it) and which body pins which cloth are in the optional `PHPN` section after it.
 
 use glam::Vec3;
+use std::sync::Arc;
 
 /// Longest frame range a scene can ask for.
 pub const MAX_FRAMES: u32 = 3_600;
@@ -60,7 +62,7 @@ impl Default for ClothRole {
             pin_above: None,
             pin_group: None,
             thickness: 0.0,
-            self_collision: false,
+            self_collision: true,
             friction: None,
             stiffness: None,
         }
@@ -120,6 +122,11 @@ pub struct Physics<P> {
     pub start: u32,
     pub end: u32,
     pub roles: Vec<(P, Role)>,
+    /// Painted pins: for a body, how strongly each vertex holds cloth that touches it, 0 (free)
+    /// to 255 (fully pinned). A list whose length isn't the piece's vertex count holds nothing.
+    pub pin_paint: Vec<(P, Arc<Vec<u8>>)>,
+    /// Which body's paint pins which cloth: (cloth, body).
+    pub pin_to: Vec<(P, P)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,6 +161,8 @@ impl<P> Default for Physics<P> {
             start: 1,
             end: 120,
             roles: Vec::new(),
+            pin_paint: Vec::new(),
+            pin_to: Vec::new(),
         }
     }
 }
@@ -171,6 +180,31 @@ impl<P: Copy + PartialEq> Physics<P> {
         }
     }
 
+    /// The pins painted on `piece`.
+    pub fn paint_of(&self, piece: P) -> Option<&Arc<Vec<u8>>> {
+        self.pin_paint.iter().find(|(p, _)| *p == piece).map(|(_, w)| w)
+    }
+
+    /// Set the pins painted on `piece`; nothing painted takes its row away.
+    pub fn set_paint(&mut self, piece: P, weights: Vec<u8>) {
+        self.pin_paint.retain(|(p, _)| *p != piece);
+        if weights.iter().any(|w| *w > 0) {
+            self.pin_paint.push((piece, Arc::new(weights)));
+        }
+    }
+
+    /// The body whose paint pins `cloth`.
+    pub fn pin_target(&self, cloth: P) -> Option<P> {
+        self.pin_to.iter().find(|(c, _)| *c == cloth).map(|(_, b)| *b)
+    }
+
+    pub fn set_pin_target(&mut self, cloth: P, body: Option<P>) {
+        self.pin_to.retain(|(c, _)| *c != cloth);
+        if let Some(body) = body.filter(|b| *b != cloth) {
+            self.pin_to.push((cloth, body));
+        }
+    }
+
     pub fn frame_count(&self) -> u32 {
         self.end.saturating_sub(self.start) + 1
     }
@@ -179,6 +213,8 @@ impl<P: Copy + PartialEq> Physics<P> {
         let Physics { roles, .. } = self;
         Physics {
             roles: roles.iter().filter_map(|(p, r)| Some((find(*p)?, *r))).collect(),
+            pin_paint: self.pin_paint.iter().filter_map(|(p, w)| Some((find(*p)?, Arc::clone(w)))).collect(),
+            pin_to: self.pin_to.iter().filter_map(|(c, b)| Some((find(*c)?, find(*b)?))).collect(),
             gravity: self.gravity,
             gravity_strength: self.gravity_strength,
             gravity_dir: self.gravity_dir,
@@ -230,6 +266,9 @@ impl<P: Copy + PartialEq> Physics<P> {
         self.start = self.start.min(MAX_FRAMES);
         self.end = self.end.clamp(self.start, self.start + MAX_FRAMES - 1);
         self.roles.truncate(MAX_ROLES);
+        self.pin_paint.truncate(MAX_ROLES);
+        self.pin_to.truncate(MAX_ROLES);
+        self.pin_to.retain(|(c, b)| c != b);
         for (_, role) in &mut self.roles {
             match role {
                 Role::Cloth(c) => {
@@ -399,10 +438,89 @@ impl Physics<u32> {
                 inner: f(18),
             }),
             roles,
+            pin_paint: Vec::new(),
+            pin_to: Vec::new(),
         };
         p.sanitize();
         Some(p)
     }
+
+    /// `PHPN` v1, little-endian: version u8, then the u32 count of (cloth u32, body u32) rows and
+    /// the rows, then the u32 count of painted bodies, each a piece u32, a vertex count u32 and a
+    /// byte per vertex in the saved mesh's order. `None` when there is nothing to save.
+    pub(crate) fn encode_pins(&self, pieces: usize) -> Option<Vec<u8>> {
+        let known = |i: u32| (i as usize) < pieces;
+        let to: Vec<_> = self.pin_to.iter().filter(|(c, b)| known(*c) && known(*b)).take(MAX_ROLES).collect();
+        let paint: Vec<_> = self.pin_paint.iter().filter(|(p, _)| known(*p)).take(MAX_ROLES).collect();
+        if to.is_empty() && paint.is_empty() {
+            return None;
+        }
+        let mut out = vec![PINS_VERSION];
+        out.extend_from_slice(&(to.len() as u32).to_le_bytes());
+        for (c, b) in to {
+            out.extend_from_slice(&c.to_le_bytes());
+            out.extend_from_slice(&b.to_le_bytes());
+        }
+        out.extend_from_slice(&(paint.len() as u32).to_le_bytes());
+        for (p, w) in paint {
+            out.extend_from_slice(&p.to_le_bytes());
+            out.extend_from_slice(&(w.len() as u32).to_le_bytes());
+            out.extend_from_slice(w);
+        }
+        Some(out)
+    }
+
+    /// Read a `PHPN` section into these settings. RETURNS: whether it was understood; if not,
+    /// nothing changes.
+    pub(crate) fn decode_pins(&mut self, raw: &[u8], pieces: usize) -> bool {
+        fn number(raw: &mut &[u8]) -> Option<u32> {
+            let (n, rest) = raw.split_first_chunk::<4>()?;
+            *raw = rest;
+            Some(u32::from_le_bytes(*n))
+        }
+        let read = || -> Option<(Vec<(u32, u32)>, Vec<(u32, Arc<Vec<u8>>)>)> {
+            let (&version, mut raw) = raw.split_first()?;
+            if version != PINS_VERSION {
+                return None;
+            }
+            let known = |i: u32| (i as usize) < pieces;
+            let (mut to, mut paint) = (Vec::new(), Vec::new());
+            for _ in 0..Some(number(&mut raw)?).filter(|n| *n as usize <= MAX_ROLES)? {
+                let row = (number(&mut raw)?, number(&mut raw)?);
+                if known(row.0) && known(row.1) {
+                    to.push(row);
+                }
+            }
+            for _ in 0..Some(number(&mut raw)?).filter(|n| *n as usize <= MAX_ROLES)? {
+                let (piece, n) = (number(&mut raw)?, number(&mut raw)? as usize);
+                let (weights, rest) = raw.split_at_checked(n)?;
+                raw = rest;
+                if known(piece) {
+                    paint.push((piece, Arc::new(weights.to_vec())));
+                }
+            }
+            raw.is_empty().then_some((to, paint))
+        };
+        let Some((to, paint)) = read() else { return false };
+        (self.pin_to, self.pin_paint) = (to, paint);
+        self.sanitize();
+        true
+    }
+}
+
+const PINS_VERSION: u8 = 1;
+/// Largest `PHPN` section read.
+pub(crate) const MAX_PINS_BYTES: u64 = 1 << 30;
+
+/// Painted weights for the same points in another order (`from[i]` had `weights[i]`), matched by
+/// place: saving and opening a piece with subdivision levels reorders its vertices.
+pub(crate) fn reorder_paint(weights: &[u8], from: &[Vec3], to: &[Vec3]) -> Option<Vec<u8>> {
+    if weights.len() != from.len() || from == to {
+        return None;
+    }
+    let key = |p: &Vec3| p.to_array().map(f32::to_bits);
+    let at: std::collections::HashMap<[u32; 3], u8> = from.iter().map(key).zip(weights.iter().copied()).collect();
+    Some(to.iter().map(|p| at.get(&key(p)).copied().unwrap_or(0)).collect())
 }
 
 #[cfg(test)]
@@ -479,6 +597,45 @@ mod tests {
         let Role::Cloth(c) = got.role_of(0) else { panic!("cloth") };
         assert_eq!((c.friction, c.stiffness), (None, None));
         assert_eq!(raw[HEADER + 5] & !7, 0, "no new flags are written for a plain cloth row");
+    }
+
+    #[test]
+    fn painted_pins_round_trip_and_older_or_damaged_sections_leave_the_rest() {
+        let mut scene = scene();
+        let (body, towel) = (scene.pieces[0].id, scene.pieces[1].id);
+        scene.pieces[0].multires = Some(oxy_mesh::multires::Multires::new(&scene.pieces[0].mesh));
+        let mut p = sample(&scene);
+        // Painted by height, so a vertex's weight says where it is.
+        let by_height = |m: &oxy_mesh::Mesh| -> Vec<u8> {
+            m.positions.iter().map(|p| ((p.y + 1.0) * 100.0).round().clamp(0.0, 255.0) as u8).collect()
+        };
+        p.set_paint(body, by_height(&scene.pieces[0].mesh));
+        p.set_pin_target(towel, Some(body));
+        p.set_pin_target(body, Some(body));
+        assert_eq!(p.pin_target(body), None, "nothing is pinned to itself");
+        scene.physics = Some(p);
+        let data = scene.to_data();
+        let bytes = format::encode(&data);
+        let file = format::decode(&bytes).unwrap();
+        assert_eq!(file.physics, data.physics);
+        let back = Scene::from_data(file).unwrap();
+        let got = back.physics.as_ref().unwrap();
+        assert_eq!(got.pin_target(back.pieces[1].id), Some(back.pieces[0].id));
+        assert_eq!(**got.paint_of(back.pieces[0].id).unwrap(), by_height(&back.pieces[0].mesh));
+        // Older readers skip the section; a damaged one is dropped on its own.
+        let tag = bytes.windows(4).rposition(|t| t == b"PHPN").unwrap();
+        let mut renamed = bytes.clone();
+        renamed[tag..tag + 4].copy_from_slice(b"PHPX");
+        let old = format::decode(&renamed).unwrap().physics.unwrap();
+        assert!(old.pin_paint.is_empty() && old.pin_to.is_empty() && old.roles == data.physics.as_ref().unwrap().roles);
+        let raw = data.physics.as_ref().unwrap().encode_pins(3).unwrap();
+        let mut p = Physics::<u32>::default();
+        assert!(!p.decode_pins(&raw[..raw.len() - 1], 3) && p == Physics::default());
+        assert!(!p.decode_pins(&[9], 3));
+        assert!(p.decode_pins(&raw, 1) && p.pin_to.is_empty() && p.pin_paint.len() == 1);
+        // Nothing painted, nothing written.
+        p.set_paint(0, vec![0; 12]);
+        assert!(p.encode_pins(1).is_none());
     }
 
     #[test]

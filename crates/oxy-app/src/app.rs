@@ -1020,6 +1020,9 @@ impl App {
         const PROXY_FLAG: u64 = 1 << 62;
         // Pieces posed by a physics frame on the timeline are drawn under this bit.
         const ANIM_FLAG: u64 = 1 << 60;
+        // The object being painted with cloth pins is drawn from a coloured copy, under this bit.
+        const PIN_FLAG: u64 = 1 << 59;
+        ed.pins_follow();
         ed.update_extract_preview();
         ed.tick_hold(Instant::now());
         ed.update_curve();
@@ -1042,8 +1045,12 @@ impl App {
         let boolean_hidden = |id| {
             sculpt_operand != Some(id) && covered_boolean_tools.as_ref().is_some_and(|tools| tools.contains(&Some(id)))
         };
+        let pin_hidden: Vec<u64> = ed.scene.pieces.iter().map(|p| p.id).filter(|&id| ed.pin_hides(id)).collect();
         let shown =
-            |p: &oxy_doc::Piece| compare.map_or(p.visible && !boolean_hidden(p.id), |pair| pair.contains(&p.id));
+            |p: &oxy_doc::Piece| {
+                let there = p.visible && !boolean_hidden(p.id) && !pin_hidden.contains(&p.id);
+                compare.map_or(there, |pair| pair.contains(&p.id))
+            };
 
         let ids: Vec<u64> = ed.scene.pieces.iter().filter(|p| shown(p)).map(|p| p.id).collect();
         // A hidden source still supplies the geometry of copies on a shown host.
@@ -1070,6 +1077,7 @@ impl App {
         let morph_material = morph_pair.and_then(|_| ed.oxymorph_material());
         let fur_overrides: Vec<_> = ed.fur_style_preview().into_iter().chain(ed.anim_fur().iter().cloned()).collect();
         let anim_posed = ed.anim_posed_pieces();
+        let pin_painted = if compare.is_none() { ed.pin_painting() } else { None };
         let single_mix = compare.is_none() && morph_pair.is_some();
         // While another piece is edited, pieces with levels are drawn at
         // their lowest level (Lighter inactive pieces), from a copy kept on
@@ -1092,6 +1100,7 @@ impl App {
                 || (keep_navigation_preview && id == navigation_preview::DRAW_ID)
                 || kept_proxies.contains(&id)
                 || anim_posed.iter().any(|&piece| piece | ANIM_FLAG == id)
+                || pin_painted.is_some_and(|piece| piece | PIN_FLAG == id)
                 || crate::fur::strand_host(id)
                     .and_then(|host| crate::fur::draw_coat(ed.scene.get(host)?, &fur_overrides))
                     .is_some_and(|coat| crate::fur::keeps_strand_source(id, coat))
@@ -1164,6 +1173,13 @@ impl App {
                 Some((piece.id, crate::matcap_color_ui::linear_color(color)))
             })
             .collect();
+        // The objects picked with the Select tool's pointer stand out in amber.
+        let objects_picked: Vec<u64> =
+            if compare.is_none() && pin_painted.is_none() && ed.pointer_picking() { ed.selected_piece_ids() } else { Vec::new() };
+        for &id in &objects_picked {
+            let amber = oxy_doc::viewport::MatcapColor { tint: [255, 186, 84], brightness: 125 };
+            draw_colors.insert(id, crate::matcap_color_ui::linear_color(amber));
+        }
         let mix_slot = morph_material
             .as_ref()
             .and_then(|key| slots.iter().position(|s| s.as_ref() == Some(key)))
@@ -1360,6 +1376,8 @@ impl App {
                 let material = slot_of(p.id);
                 let shown = if show_navigation_preview {
                     navigation_preview::DRAW_ID
+                } else if pin_painted == Some(p.id) {
+                    p.id | PIN_FLAG
                 } else if anim_posed.contains(&p.id) {
                     p.id | ANIM_FLAG
                 } else if proxied.contains(&p.id) {
@@ -1374,7 +1392,10 @@ impl App {
                 }
                 items.push(oxy_render::DrawItem {
                     id: shown,
-                    active: p.id == active,
+                    active: match pin_painted {
+                        Some(painted) => p.id == painted,
+                        None => p.id == active || objects_picked.contains(&p.id),
+                    },
                     preview: Some(p.id) == sculpt_operand,
                     material,
                     instances: None,
@@ -1384,6 +1405,11 @@ impl App {
                     glass: glass.get(&p.id).copied(),
                 });
             }
+        }
+        if pin_painted.is_some()
+            && let Some((id, mesh)) = ed.pin_view_mut()
+        {
+            g.viewport.sync(&g.device, &g.queue, id | PIN_FLAG, mesh, hard_edge_angle, false);
         }
         for &id in &anim_posed {
             if let Some(mesh) = ed.anim_mesh_mut(id) {
@@ -1558,6 +1584,7 @@ impl App {
                 let b = ed.oxymorph_compare_bounds().unwrap_or_else(|| ed.scene.bounds());
                 (!b.is_empty()).then(|| (b.min.to_array(), b.max.to_array()))
             },
+            show_vertex_color: ed.view.show_vertex_color || pin_painted.is_some(),
             ..ed.view
         };
         if shot.is_some() {

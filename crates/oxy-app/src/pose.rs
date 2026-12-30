@@ -43,8 +43,8 @@ pub enum Handle {
     Plane(usize),
     Center,
     /// The combined gizmo's own handles: a ring turns around its axis, the
-    /// outer ring around the view, a cube scales along its axis and the
-    /// circle round the centre scales evenly. Single-mode gizmos use Axis
+    /// outermost ring around the view, a cube scales along its axis and the
+    /// brown ring just outside the axis rings scales evenly. Single-mode gizmos use Axis
     /// and Center for those (see [`operation`]).
     Ring(usize),
     ViewRing,
@@ -53,7 +53,7 @@ pub enum Handle {
 }
 
 /// What dragging `handle` does in `mode`, as a single mode's handle: the
-/// combined gizmo's rings rotate, its cubes and centre circle scale, and
+/// combined gizmo's rings rotate, its cubes and brown ring scale, and
 /// the rest moves.
 pub fn operation(mode: GizmoMode, handle: Handle) -> (GizmoMode, Handle) {
     match handle {
@@ -81,12 +81,16 @@ pub const AXES: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::Z];
 pub const HANDLE_PT: f32 = 80.0;
 /// How close (logical points) the pointer must be to grab a handle.
 pub const PICK_PT: f32 = 14.0;
-/// The combined gizmo: where the scale cubes sit along each axis and the
-/// rings' radius (fractions of the axis length), and the radius of the
-/// even-scale circle round the centre (logical points).
+/// The combined gizmo, in fractions of the axis length: where the scale
+/// cubes sit along each axis, the axis rings' radius, and the two rings that
+/// always face the viewer. The brown one scales evenly and fits just round
+/// the axis rings; the dashed one outside it turns around the view. They are
+/// far enough apart for a finger to tell which it's on.
 pub const CUBE_AT: f32 = 0.62;
 pub const COMBINED_RING_AT: f32 = 0.82;
-pub const SCALE_RING_PT: f32 = 21.0;
+pub const SCALE_RING_AT: f32 = 1.16;
+pub const VIEW_RING_AT: f32 = 1.25;
+pub const COMBINED_VIEW_RING_AT: f32 = 1.52;
 
 /// Where the gizmo is drawn: canvas-local physical pixels.
 #[derive(Debug, Clone, PartialEq)]
@@ -105,9 +109,10 @@ pub struct Layout {
     pub length: f32,
     /// Rotate mode: the three axis rings and the outer view ring.
     pub rings: Option<Rings>,
-    /// The combined gizmo: each axis's scale cube, and the radius of the
-    /// even-scale circle round the centre (physical px). None otherwise.
+    /// The combined gizmo: each axis's scale cube.
     pub cubes: [Option<Vec2>; 3],
+    /// All in one and Scale: the radius of the brown ring that scales evenly
+    /// (physical px).
     pub scale_ring: Option<f32>,
 }
 
@@ -143,9 +148,17 @@ impl Rings {
 }
 
 impl Layout {
+    /// Where the even-scale ring was grabbed, from the centre, if `local` is
+    /// out on it rather than on the centre dot: the size then follows the
+    /// pointer's distance from the centre.
+    pub fn scale_grab(&self, local: Vec2) -> Option<Vec2> {
+        let from = local - self.center;
+        self.scale_ring.is_some_and(|r| from.length() > 0.5 * r).then_some(from)
+    }
+
     /// The combined gizmo's handle under `p`: the point handles (arrow
-    /// tips, cubes, plane squares) first, then the centre dot and the even
-    /// scale circle round it, then the rings.
+    /// tips, cubes, plane squares) first, then the centre dot, then the
+    /// nearest ring.
     fn pick_combined(&self, p: Vec2, pick_px: f32, scale_radius: f32) -> Option<Handle> {
         let mut best: Option<(f32, Handle)> = None;
         let consider = |best: &mut Option<(f32, Handle)>, d: f32, h: Handle| {
@@ -167,14 +180,9 @@ impl Layout {
         if best.is_some() {
             return best.map(|(_, h)| h);
         }
-        // The centre dot moves; the circle just outside it scales evenly.
         let dc = self.center.distance(p);
-        let dot = (scale_radius * 0.55).min(pick_px);
-        if dc < dot {
+        if dc < pick_px {
             return Some(Handle::Center);
-        }
-        if (dc - scale_radius).abs() < (scale_radius - dot).min(pick_px * 0.6) {
-            return Some(Handle::ScaleAll);
         }
         let r = self.rings.as_ref()?;
         for (a, pts) in r.points.iter().enumerate() {
@@ -186,13 +194,14 @@ impl Layout {
                 }
             }
         }
+        consider(&mut best, (dc - scale_radius).abs(), Handle::ScaleAll);
         consider(&mut best, (dc - r.view_radius).abs(), Handle::ViewRing);
         best.map(|(_, h)| h)
     }
 
     /// The handle under `p` (canvas-local physical px), if any.
     pub fn pick(&self, p: Vec2, pick_px: f32) -> Option<Handle> {
-        if let Some(radius) = self.scale_ring {
+        if let (Some(radius), Some(_)) = (self.scale_ring, &self.rings) {
             return self.pick_combined(p, pick_px, radius);
         }
         let mut best: Option<(f32, Handle)> = None;
@@ -234,6 +243,8 @@ impl Layout {
             }
         }
         let dc = self.center.distance(p);
+        // Scale: the centre and the brown ring do the same.
+        let dc = self.scale_ring.map_or(dc, |r| dc.min((dc - r).abs()));
         if dc < pick_px && best.is_none_or(|(bd, _)| dc < bd) {
             best = Some((dc, Handle::Center));
         }
@@ -541,7 +552,14 @@ pub fn drag_transform(i: &DragInput) -> Transform {
             Transform { linear, ..Transform::IDENTITY }
         }
         (GizmoMode::Scale, Handle::Center) => {
-            let f = snap_factor(1.0 + (i.delta.x - i.delta.y) / 200.0);
+            // On the brown ring the size follows the pointer: twice as far
+            // from the centre is twice as big. On the centre dot, right or up
+            // grows it.
+            let f = match i.screen_axis {
+                Some(from) if from.length_squared() > 1.0 => (from + i.delta).length() / from.length(),
+                _ => 1.0 + (i.delta.x - i.delta.y) / 200.0,
+            };
+            let f = snap_factor(f);
             Transform { linear: Mat3::from_diagonal(Vec3::splat(f)), ..Transform::IDENTITY }
         }
         // `operation` never gives these back.
@@ -820,19 +838,24 @@ mod tests {
             rings: Some(Rings {
                 points: [empty(), empty(), ring],
                 tangents: [vec![Vec2::ZERO; RING_SAMPLES], vec![Vec2::ZERO; RING_SAMPLES], vec![Vec2::X; RING_SAMPLES]],
-                view_radius: 125.0,
+                view_radius: 152.0,
             }),
             cubes: [Some(c + Vec2::new(62.0, 0.0)), Some(c + Vec2::new(0.0, -62.0)), None],
-            scale_ring: Some(21.0),
+            scale_ring: Some(116.0),
         };
         let pick = |x: f32, y: f32| l.pick(c + Vec2::new(x, y), 14.0);
         assert_eq!(pick(99.0, 1.0), Some(Handle::Axis(0)), "arrow tip: move");
         assert_eq!(pick(62.0, 2.0), Some(Handle::ScaleAxis(0)), "cube: scale");
         assert_eq!(pick(37.0, -37.0), Some(Handle::Plane(2)), "square: move in a plane");
         assert_eq!(pick(3.0, 2.0), Some(Handle::Center), "dot: move in the view");
-        assert_eq!(pick(0.0, 21.0), Some(Handle::ScaleAll), "circle round the dot: scale evenly");
+        assert_eq!(pick(0.0, 21.0), None, "nothing round the dot any more");
+        assert_eq!(pick(-116.0, 0.0), Some(Handle::ScaleAll), "brown ring: scale evenly");
+        assert_eq!(pick(-90.0, -80.0), Some(Handle::ScaleAll), "all the way round");
+        assert_eq!(pick(-103.0, 0.0), Some(Handle::ScaleAll), "a finger a little inside it");
+        assert_eq!(pick(-92.0, 0.0), Some(Handle::Ring(2)), "nearer the axis ring");
         assert_eq!(pick(-58.0, 58.0), Some(Handle::Ring(2)), "ring: turn");
-        assert_eq!(pick(-125.0, 0.0), Some(Handle::ViewRing), "outer ring: turn around the view");
+        assert_eq!(pick(-152.0, 0.0), Some(Handle::ViewRing), "outermost ring: turn around the view");
+        assert_eq!(pick(0.0, 141.0), Some(Handle::ViewRing));
         assert_eq!(pick(-40.0, 30.0), None);
         // Each handle does its own job.
         let m = GizmoMode::Combined;
@@ -842,6 +865,14 @@ mod tests {
         assert_eq!(operation(m, Handle::ScaleAxis(0)), (GizmoMode::Scale, Handle::Axis(0)));
         assert_eq!(operation(m, Handle::ScaleAll), (GizmoMode::Scale, Handle::Center));
         assert_eq!(operation(GizmoMode::Rotate, Handle::Axis(0)), (GizmoMode::Rotate, Handle::Axis(0)));
+        // The size follows the pointer out from where it took the brown ring.
+        let mut i = input(m, Handle::ScaleAll, Vec2::new(-116.0, 0.0));
+        i.screen_axis = l.scale_grab(c + Vec2::new(-116.0, 0.0));
+        let t = drag_transform(&i);
+        assert_eq!(t.linear, Mat3::from_diagonal(Vec3::splat(2.0)), "twice as far out: twice as big");
+        i.delta = Vec2::new(58.0, 0.0);
+        assert_eq!(drag_transform(&i).linear, Mat3::from_diagonal(Vec3::splat(0.5)));
+        assert_eq!(l.scale_grab(c + Vec2::new(5.0, 0.0)), None, "not from the centre dot");
         // A drag on a cube scales; on the dot, moves.
         let mut i = input(m, Handle::ScaleAxis(0), Vec2::new(100.0, 0.0));
         i.screen_axis = Some(Vec2::new(100.0, 0.0));

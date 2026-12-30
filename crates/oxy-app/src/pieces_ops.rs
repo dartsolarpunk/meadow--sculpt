@@ -58,6 +58,17 @@ pub struct MultiGizmoDrag {
     pub(crate) current: pose::Transform,
 }
 
+impl MultiGizmoDrag {
+    /// How much an even scale has grown the pieces so far (1 for any other drag).
+    pub(crate) fn even_scale(&self) -> f32 {
+        if (self.mode, self.handle) == (GizmoMode::Scale, Handle::Center) {
+            self.current.linear.x_axis.length()
+        } else {
+            1.0
+        }
+    }
+}
+
 impl Editor {
     /// The pieces the gizmo works on, by index: the active piece first,
     /// then the visible pieces picked with Ctrl/Cmd+click. One piece is the
@@ -205,6 +216,7 @@ impl Editor {
             (GizmoMode::Rotate, Handle::Axis(a)) => layout.rings.as_ref().and_then(|r| r.tangent_at(a, local)),
             (GizmoMode::Rotate, Handle::Center) => Some(local - layout.center),
             (_, Handle::Axis(a)) => layout.axes[a].map(|e| e - layout.center),
+            (GizmoMode::Scale, Handle::Center) => layout.scale_grab(local),
             _ => None,
         };
         let size = self.canvas_size();

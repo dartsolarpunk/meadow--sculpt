@@ -439,7 +439,7 @@ pub fn edge_loops_at_border(
 /// neighbourhood is incomplete, use the middle.
 ///
 /// Mask and color of new points are the average of the edge's ends; new
-/// triangles keep their triangle's face group and visibility.
+/// triangles keep their triangle's face group, visibility and UVs.
 ///
 /// RETURNS: the new mesh data, or None if nothing is chosen.
 pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) -> Option<crate::MeshData> {
@@ -541,7 +541,8 @@ pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) ->
         mid.insert((a, b), v);
     }
     let m = |a: u32, b: u32| mid.get(&key(a, b)).copied();
-    let (mut triangles, mut groups, mut hidden) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut triangles, mut groups, mut hidden, mut uv) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let has_uv = data.uv.len() == tris.len();
     for (t, &[a, b, c]) in tris.iter().enumerate() {
         let new: Vec<[u32; 3]> = match (m(a, b), m(b, c), m(c, a)) {
             (Some(ab), Some(bc), Some(ca)) => vec![[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]],
@@ -553,11 +554,26 @@ pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) ->
         };
         for tri in new {
             triangles.push(tri);
+            if has_uv {
+                // A new point takes the middle of its edge in this triangle's own UVs.
+                let [ua, ub, uc] = data.uv[t];
+                uv.push(tri.map(|v| {
+                    [(a, ua), (b, ub), (c, uc)].into_iter().find(|(p, _)| *p == v).map_or_else(
+                        || match Some(v) {
+                            v if v == m(a, b) => (ua + ub) * 0.5,
+                            v if v == m(b, c) => (ub + uc) * 0.5,
+                            _ => (uc + ua) * 0.5,
+                        },
+                        |(_, uv)| uv,
+                    )
+                }));
+            }
             groups.push(data.groups.get(t).copied().unwrap_or(0));
             hidden.push(data.hidden.get(t).copied().unwrap_or(false));
         }
     }
     out.triangles = triangles;
+    out.uv = uv;
     if !data.groups.is_empty() {
         out.groups = groups;
     }

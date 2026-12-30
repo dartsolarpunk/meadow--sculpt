@@ -59,6 +59,7 @@ mod performance_report;
 mod physics_anim;
 mod physics_interop;
 mod physics_ui;
+mod pin_paint;
 mod pieces_ops;
 mod plugins;
 mod plugins_ui;

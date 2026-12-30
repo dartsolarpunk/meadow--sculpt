@@ -6051,6 +6051,9 @@ fn view_strip_toggles(ui: &mut Ui, ed: &mut Editor) {
 
 use crate::transform_ui::AXIS_COLORS;
 
+/// The ring that scales in all directions at once.
+const SCALE_RING_COLOR: Color32 = Color32::from_rgb(166, 104, 56);
+
 /// The transform handles over the model. Their settings are in the pane at
 /// the top of the settings panel (`transform_ui`).
 fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
@@ -6096,7 +6099,13 @@ fn paint_transform_gizmo(
         // the far half faint. Drawn first, so the arrows sit on top.
         let hot = hover == Some(view_handle);
         let view = if hot { Color32::WHITE } else { Color32::from_gray(215) };
-        painter.circle_stroke(c, r.view_radius / ppp, EStroke::new(if hot { 3.0 } else { 2.0 }, view));
+        let view = EStroke::new(if hot { 3.0 } else { 2.0 }, view);
+        // Dashed, so it isn't taken for the brown ring that scales.
+        let at = |k: f32| c + egui::Vec2::angled(k / 96.0 * std::f32::consts::TAU) * (r.view_radius / ppp);
+        for k in (0..96).step_by(3) {
+            let k = k as f32;
+            painter.add(egui::Shape::line(vec![at(k), at(k + 0.9), at(k + 1.8)], view));
+        }
         for (a, pts) in r.points.iter().enumerate() {
             let hot = hover == Some(ring_handle(a));
             let col = if hot { Color32::WHITE } else { AXIS_COLORS[a] };
@@ -6159,11 +6168,13 @@ fn paint_transform_gizmo(
     if mode == GizmoMode::Rotate {
         painter.circle_filled(c, 3.0, Color32::from_gray(230));
     } else {
-        // The even-scale circle round the centre (combined), then the dot.
+        // The brown ring that scales evenly, with a dark edge so it stands
+        // out on clay as well as on the backdrop, then the dot.
         if let Some(radius) = layout.scale_ring {
-            let hot = hover == Some(Handle::ScaleAll);
-            let col = if hot { Color32::WHITE } else { Color32::from_gray(200) };
-            painter.circle_stroke(c, radius / ppp, EStroke::new(if hot { 3.0 } else { 1.8 }, col));
+            let hot = hover == Some(Handle::ScaleAll) || !combined && hover == Some(Handle::Center);
+            let col = if hot { Color32::from_rgb(245, 200, 140) } else { SCALE_RING_COLOR };
+            painter.circle_stroke(c, radius / ppp, EStroke::new(if hot { 8.0 } else { 6.5 }, Color32::from_black_alpha(130)));
+            painter.circle_stroke(c, radius / ppp, EStroke::new(if hot { 5.5 } else { 4.0 }, col));
         }
         let hot = hover == Some(Handle::Center);
         painter.circle_filled(
@@ -6178,11 +6189,11 @@ fn paint_transform_gizmo(
     if let Some(handle) = hover {
         let under = ed.pointer.map(|p| to_pt(p - origin)).unwrap_or(c);
         let at = match handle {
-            Handle::Center | Handle::ScaleAll => c,
+            Handle::Center => c,
             Handle::Axis(i) => layout.axes[i].map(to_pt).unwrap_or(under),
             Handle::Plane(i) => layout.planes[i].map(to_pt).unwrap_or(c),
             Handle::ScaleAxis(i) => layout.cubes[i].map(to_pt).unwrap_or(c),
-            Handle::Ring(_) | Handle::ViewRing => under,
+            Handle::Ring(_) | Handle::ViewRing | Handle::ScaleAll => under,
         };
         tips::show_at(ctx, at, tips::gizmo_handle_tip(mode, handle));
     }
@@ -10948,6 +10959,17 @@ fn draw_brush_cursor(ui: &Ui, ed: &mut Editor, canvas: egui::Rect) {
     }
     let painter = ui.painter().with_clip_rect(canvas);
 
+    if let Some(paint) = ed.pin_paint.as_ref().filter(|_| ed.pin_painting().is_some()) {
+        let w = match paint.brush {
+            crate::pin_paint::PinBrush::Paint => paint.strength,
+            _ => 0.0,
+        };
+        let c = crate::pin_paint::heat(w, Vec3::splat(0.9)) * 255.0;
+        painter.circle_stroke(pos, paint.radius, EStroke::new(3.5, Color32::from_black_alpha(110)));
+        let c = Color32::from_rgb(c.x as u8, c.y as u8, c.z as u8);
+        painter.circle_stroke(pos, paint.radius, EStroke::new(2.0, c));
+        return;
+    }
     if hovered.map_or_else(|| ed.oxymorph_mix_focused(), |pane| pane == crate::oxymorph::ComparePane::Mix) {
         if let Some((_, radius, color)) = ed.oxymorph_brush() {
             painter.circle_stroke(pos, radius, EStroke::new(1.5, color));

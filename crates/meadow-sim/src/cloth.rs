@@ -1094,7 +1094,7 @@ impl Cloth {
         let cloth = p.v.iter().copied().find(|&i| (i as usize) < n).unwrap_or(0);
         if p.v.iter().any(|&i| i as usize >= n) {
             let f = &part(cloth).fabric;
-            return (f.margin, 0.0);
+            return (f.margin, f.friction);
         }
         let (a, b) = (part(p.v[0]), part(p.v[2]));
         let friction = 0.5 * (a.fabric.friction + b.fabric.friction);
@@ -1203,7 +1203,7 @@ impl Cloth {
             if far <= 1e-9 || sum <= 1e-12 {
                 continue;
             }
-            let back = slide * ((a.friction * a.pushed).min(far) / far);
+            let back = slide * ((steepness(a.friction) * a.pushed).min(far) / far);
             for k in 0..4 {
                 if m[k] > 0.0 {
                     self.x[v[k] as usize] -= back * (m[k] * w[k] / sum);
@@ -1228,7 +1228,7 @@ impl Cloth {
                     // Friction: hold back the tangential motion of this substep.
                     let step = self.x[i] - self.prev[i];
                     let tangential = step - step.dot(self.up) * self.up;
-                    self.x[i] -= tangential * grip;
+                    self.x[i] -= tangential * stick(grip, g + margin - height, tangential.length());
                 }
             }
             let Some((Some((b, c)), _)) = touching.get(i) else { continue };
@@ -1255,7 +1255,7 @@ impl Cloth {
             let ease = margin * h / EASE_APART;
             let keep = margin.min(c.distance.abs() + ease);
             let short = keep - (self.x[i] - at).dot(normal);
-            let mut hit = (short > 0.0).then_some(normal);
+            let mut hit = (short > 0.0).then_some((normal, short));
             if short > 0.0 {
                 self.x[i] += normal * short;
             }
@@ -1265,10 +1265,11 @@ impl Cloth {
                 && d.distance.abs() < keep
             {
                 let n = if d.distance >= 0.0 { d.normal } else { -d.normal };
-                self.x[i] += n * (keep - d.distance.abs());
-                hit = Some(n);
+                let more = keep - d.distance.abs();
+                self.x[i] += n * more;
+                hit = Some((n, short.max(0.0) + more));
             }
-            if let Some(n) = hit {
+            if let Some((n, push)) = hit {
                 let grip = if painted {
                     let paint = self.paint(*b as usize, c.tri, c.weights);
                     grip + (1.0 - grip) * paint
@@ -1277,7 +1278,7 @@ impl Cloth {
                 };
                 let step = self.x[i] - self.prev[i] - carried;
                 let tangential = step - step.dot(n) * n;
-                self.x[i] -= tangential * grip;
+                self.x[i] -= tangential * stick(grip, push, tangential.length());
             }
         }
         // Triangles a body started out poking through: lift them off by a few points inside.
@@ -1672,6 +1673,20 @@ pub fn grid(nx: usize, nz: usize, width: f32, depth: f32, center: Vec3) -> (Vec<
     (p, t)
 }
 
+/// The friction coefficient of a fabric whose friction setting is `friction`: 0 slides freely,
+/// 1 never slips.
+fn steepness(friction: f32) -> f32 {
+    let f = friction.clamp(0.0, 1.0);
+    f / (1.0 - f).max(1e-4)
+}
+
+/// The share of a vertex's slide along a surface that friction takes away: all of it while the
+/// surface pushes back hard enough to hold it (Coulomb's law, on positions: Macklin et al.,
+/// "Unified Particle Physics for Real-Time Applications", ACM TOG 2014), else at least `grip`.
+fn stick(grip: f32, push: f32, slide: f32) -> f32 {
+    if slide <= 1e-12 { 1.0 } else { (steepness(grip) * push / slide).clamp(grip, 1.0) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1848,6 +1863,28 @@ mod tests {
         ]
         .map(|p| rot * p);
         Collider::new(&p, &[[0, 2, 1], [0, 3, 2]])
+    }
+
+    /// Cloth over a ball hangs down all round, balanced: friction has to keep it from creeping
+    /// off to one side.
+    #[test]
+    fn a_sheet_over_a_ball_stays_on_it() {
+        for friction in [0.25, 0.6] {
+            let (x, t) = grid(30, 30, 2.0, 2.0, Vec3::new(0.01, 0.8, 0.005));
+            let mut fabric = Preset::Cotton.fabric();
+            fabric.friction = friction;
+            fabric.margin = 0.028;
+            fabric.thickness = 0.014;
+            let mut c = Cloth::new(x, t, fabric, Quality::BALANCED);
+            let (bx, bt) = ball(0.6, 14, 28);
+            c.add_collider(Collider::new(&bx, &bt));
+            let middle = |c: &Cloth| c.x.iter().sum::<Vec3>() / c.x.len() as f32;
+            for _ in 0..200 {
+                c.step(1.0 / 60.0);
+            }
+            let at = middle(&c);
+            assert!(at.x.hypot(at.z) < 0.05 && at.y > 0.0, "friction {friction}: slid to {at}");
+        }
     }
 
     #[test]
