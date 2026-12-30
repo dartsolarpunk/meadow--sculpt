@@ -792,6 +792,10 @@ fn my_claude(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
     }
     step(ui, 4, v.connected(), "Tap Connect in Claude and enter the code");
     note(ui, "That's it. This page says so when your Claude is connected.");
+    note(
+        ui,
+        "Reference pictures: attach them in that chat, in the Claude app itself. They stay in your account there.",
+    );
     if touch {
         note(
             ui,
