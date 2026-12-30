@@ -114,6 +114,7 @@ fn typed(answer: &str) -> Option<Typed> {
             Typed::Text { version, start, end, text: parts.next()?.to_owned() }
         }
         "E" => Typed::Enter { version },
+        "C" => Typed::Covers(version.max(0) as u32),
         _ => return None,
     })
 }

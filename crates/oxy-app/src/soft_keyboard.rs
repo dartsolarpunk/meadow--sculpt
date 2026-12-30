@@ -9,6 +9,7 @@
 use egui::accesskit;
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The text field being typed in. Offsets count UTF-16 units, as Android does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,14 +37,32 @@ pub enum Kind {
 pub enum Typed {
     Text { version: i32, text: String, start: usize, end: usize },
     Enter { version: i32 },
+    /// It covers this many pixels at the bottom of the window (0: it's away).
+    Covers(u32),
 }
+
+/// What the keyboard covers now, in pixels.
+static COVERED: AtomicU32 = AtomicU32::new(0);
 
 static TYPED: Mutex<VecDeque<Typed>> = Mutex::new(VecDeque::new());
 
 /// Called on the thread that waits for the keyboard.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn typed(what: Typed) {
+    if let Typed::Covers(px) = what {
+        COVERED.store(px, Ordering::Relaxed);
+        return;
+    }
     TYPED.lock().unwrap_or_else(|e| e.into_inner()).push_back(what);
+}
+
+/// The interface keeps above the keyboard, so the field being typed in shows.
+pub(crate) fn make_room(raw: &mut egui::RawInput, ppp: f32) {
+    let bottom = COVERED.load(Ordering::Relaxed) as f32 / ppp.max(0.01);
+    let height = raw.screen_rect.map_or(f32::INFINITY, |r| r.height());
+    // Never less than a strip, whatever a keyboard claims.
+    let bottom = bottom.min((height - 160.0).max(0.0));
+    raw.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 { bottom, ..Default::default() }));
 }
 
 /// The app's side: which field has the keyboard, and what both sides last agreed on.

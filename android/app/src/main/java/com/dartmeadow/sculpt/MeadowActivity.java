@@ -59,6 +59,10 @@ public final class MeadowActivity extends NativeActivity {
         super.onCreate(state);
         typing = new TypingView(this);
         addContentView(typing, new ViewGroup.LayoutParams(1, 1));
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+            typing.insets(insets);
+            return view.onApplyWindowInsets(insets);
+        });
         if (state == null) {
             receive(getIntent());
         }
