@@ -343,6 +343,7 @@ enum Choice {
     Platform(UiAction),
     Recover,
     Recent(std::path::PathBuf),
+    Demo,
     Guide,
     Shortcuts,
     WhatsNew,
@@ -432,6 +433,9 @@ pub fn draw(ctx: &egui::Context, ed: &mut Editor) -> Option<UiAction> {
             Choice::Recent(p) => {
                 ed.open_recent(&p);
                 ed.show_welcome = false;
+            }
+            Choice::Demo => {
+                ed.open_demo();
             }
             Choice::Guide => ed.guide.open = true,
             Choice::Shortcuts => ed.show_shortcuts = true,
@@ -583,7 +587,13 @@ fn new_column(ui: &mut Ui, ed: &Editor, width: f32, choice: &mut Option<Choice>)
     }
 }
 
+/// The demo project, then up to `rows` recent files.
 fn recent_column(ui: &mut Ui, ed: &Editor, width: f32, rows: usize, choice: &mut Option<Choice>) {
+    heading(ui, "Learn from a finished sculpt");
+    if entry(ui, Some(Icon::Sculpt), "Explore the Coral demo", width).clicked() {
+        *choice = Some(Choice::Demo);
+    }
+    ui.add_space(6.0);
     heading(ui, "Recent files");
     if ed.recent_files.is_empty() {
         ui.label(egui::RichText::new("Projects you save or open will be listed here.").weak().size(13.0));
@@ -660,7 +670,7 @@ fn panel_ui(ui: &mut Ui, ed: &Editor, l: CardLayout, show_again: &mut bool, choi
         let mut ru =
             body_ui.new_child(egui::UiBuilder::new().max_rect(right).layout(egui::Layout::top_down(egui::Align::Min)));
         ru.spacing_mut().item_spacing.y = 3.0;
-        let rows = ((body.height() - 22.0) / 33.0).floor().max(1.0) as usize;
+        let rows = ((body.height() - 83.0) / 33.0).floor().max(1.0) as usize;
         recent_column(&mut ru, ed, col_w, rows, choice);
     } else {
         egui::ScrollArea::vertical().id_salt("splash_panel").auto_shrink([false, false]).show(&mut body_ui, |ui| {

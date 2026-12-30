@@ -37,11 +37,14 @@ pub struct Colors {
     pub center: u8,
     /// Width of the transition, in percent of strand length.
     pub spread: u8,
+    /// Each strand takes the color painted on the surface where it grows, and
+    /// `root` and `tip` shade that color (white leaves it as painted).
+    pub surface: bool,
 }
 
 impl Colors {
     pub const fn new(root: [u8; 3], tip: Option<[u8; 3]>) -> Self {
-        Self { root, tip, center: 50, spread: 100 }
+        Self { root, tip, center: 50, spread: 100, surface: false }
     }
 }
 
@@ -336,6 +339,22 @@ impl Coat {
             lengths: None,
             rebind_source: None,
         }
+    }
+
+    /// What strand `root` takes from the surface where it grows: the color
+    /// painted there (sRGB, 0..=1; white when unpainted), a touch lighter or
+    /// darker from strand to strand as real hair is, and the surface normal.
+    pub fn surface_look(&self, mesh: &Mesh, root: usize) -> (Vec3, Vec3) {
+        let root = &self.roots[root];
+        let Some(&tri) = mesh.triangles.get(root.triangle as usize) else { return (Vec3::ONE, Vec3::Y) };
+        let paint = if mesh.color.len() == mesh.positions.len() {
+            interpolate(tri, root.weights, &mesh.color)
+        } else {
+            Vec3::ONE
+        };
+        let shade = 0.9 + 0.16 * instances::random(self.settings.seed, root.key, 10);
+        let normal = interpolate(tri, root.weights, &mesh.normals).normalize_or(Vec3::Y);
+        ((paint * shade).clamp(Vec3::ZERO, Vec3::ONE), normal)
     }
 
     pub fn fits(&self, mesh: &Mesh) -> bool {

@@ -112,7 +112,7 @@ pub fn metrics(layout: UiLayout) -> Metrics {
             small: 11.0,
             heading: 15.0,
             shelf_width: 176.0,
-            inspector_width: 268.0,
+            inspector_width: 280.0,
             strip_width: 46.0,
         },
         UiLayout::Workstation => Metrics {
@@ -1193,6 +1193,9 @@ fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy:
         ui.add_enabled_ui(!ed.recent_files.is_empty(), |ui| {
             tips::menu(ui, "Open recent", plain::OPEN_RECENT, |ui| recent_menu(ui, ed));
         });
+        if tips::button(ui, "Open the Coral demo", Cmd::OpenDemo).clicked() {
+            ed.open_demo();
+        }
         if tips::button_km(ui, &ed.keymap, "Import mesh as piece…", Cmd::Import).clicked() {
             *action = Some(UiAction::Import);
         }
@@ -10303,6 +10306,10 @@ fn welcome_body(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, clo
         }
         if widgets::card(ui, card, Icon::Open, "Open…", "A .oxb project", &Cmd::Open.tip()).clicked() {
             *action = Some(UiAction::Open);
+            *close = true;
+        }
+        if widgets::card(ui, card, Icon::Sculpt, "Coral demo", "Fur, paint, headset", &Cmd::OpenDemo.tip()).clicked() {
+            ed.open_demo();
             *close = true;
         }
         if widgets::card(ui, card, Icon::Import, "Import…", "OBJ or STL mesh", &Cmd::Import.tip()).clicked() {

@@ -85,6 +85,15 @@ Tessera Projection Blender add-on (`oxy_topo::tessera`), so they run on the tabl
   Projection union of two 100,000-triangle pieces about 1.5 s, 4 s with retessellation.
   `cargo run --release -p oxy-topo --example tessera_timing` repeats it.
 
+## The Coral demo
+
+**☰ > File > Open the Coral demo** (also on the start screen) opens a finished character to take
+apart: Coral, the panther from DART Meadow's game, as an untitled copy of a project built into the
+app (`crates/oxy-app/assets/demo/coral.oxb`). Her fur is live strands colored by the paint under
+them (Fur > Coat color > **Color from the painted surface**), her laser headset is 11 named pieces
+in their own folder, and a hidden second sculpt has subdivision levels, which a piece with fur
+can't have. `packaging/demo/make-demo.py` rebuilds the file from the game's own model.
+
 ## Physics from Tessera
 
 The `meadow-sim` crate is a pure-Rust port of the hair and cloth solvers from the Tessera
