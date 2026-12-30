@@ -533,7 +533,7 @@ pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) ->
 /// Split every edge longer than `longest` in the middle, again and again until none is left (or
 /// the mesh has `limit` triangles): the same surface with more points, where it needs them. The
 /// old points keep their places in the list; attributes are carried over as in
-/// [`subdivide_where`]. RETURNS: None if every edge is short enough already.
+/// [`subdivide_where`]. Longest-side bisection (Rivara, 1984). RETURNS: None if every edge is short enough already.
 pub fn split_long_edges(data: &crate::MeshData, longest: f32, limit: usize) -> Option<crate::MeshData> {
     let mut out: Option<crate::MeshData> = None;
     loop {
@@ -545,9 +545,16 @@ pub fn split_long_edges(data: &crate::MeshData, longest: f32, limit: usize) -> O
         let long: std::collections::HashSet<(u32, u32)> = now
             .triangles
             .iter()
-            .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
-            .map(|(a, b)| (a.min(b), a.max(b)))
-            .filter(|&(a, b)| p[a as usize].distance(p[b as usize]) > longest)
+            .filter_map(|t| {
+                // Only its longest side (the same one from both sides of a tie), so thin
+                // triangles grow rounder instead of staying as thin.
+                let far = |e: (u32, u32)| p[e.0 as usize].distance(p[e.1 as usize]);
+                [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]
+                    .map(|(a, b)| (a.min(b), a.max(b)))
+                    .into_iter()
+                    .filter(|&e| far(e) > longest)
+                    .max_by(|&a, &b| far(a).total_cmp(&far(b)).then(a.cmp(&b)))
+            })
             .collect();
         if long.is_empty() {
             break;
@@ -1561,7 +1568,7 @@ mod hole_tests {
             d.triangles.iter().map(|t| (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0])).length() * 0.5).sum()
         };
         assert!((area(&out) - area(&data)).abs() < 1e-3 * area(&data));
-        assert!(out.triangles.len() < 8000, "no needless slivers: {}", out.triangles.len());
+        assert!(out.triangles.len() < 7000, "no needless slivers: {}", out.triangles.len());
         assert!(split_long_edges(&out, 0.1, 100_000).is_none());
     }
 

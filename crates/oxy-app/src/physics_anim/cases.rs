@@ -225,7 +225,7 @@ fn pins_painted_on_the_ball_hold_the_sheet_there_and_let_the_rest_fall() {
 fn a_belt_painted_on_a_body_carries_the_garment_when_the_body_moves_live() {
     let mut e = Editor::for_tests();
     let skirt = {
-        let mut m = primitives::cylinder(40, 0.3, 0.6);
+        let mut m = primitives::cylinder(24, 0.3, 0.6);
         // An open tube: no caps.
         let mut d = m.to_data();
         let keep: Vec<bool> = d

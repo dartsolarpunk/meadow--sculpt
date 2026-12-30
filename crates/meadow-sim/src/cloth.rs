@@ -1048,12 +1048,15 @@ impl Cloth {
             return;
         }
         let n = self.x.len();
-        let at: Vec<Vec3> = self.x.iter().chain(&self.body_now).copied().collect();
-        let reach: Vec<f32> = (0..at.len())
+        // Centred on the middle of each point's way, so a body moving fast needs no more reach
+        // than half of it.
+        let count = n + self.body_now.len();
+        let at: Vec<Vec3> = (0..count as u32).map(|i| self.now(i).midpoint(self.was(i))).collect();
+        let reach: Vec<f32> = (0..count)
             .map(|i| {
                 let j = i as u32;
                 let e = if i < n { self.parts[usize::from(self.part_of[i])].edge } else { 0.0 };
-                0.15 * e + 2.5 * self.now(j).distance(self.was(j)) + 1e-6
+                0.15 * e + 0.55 * self.now(j).distance(self.was(j)) + 1e-6
             })
             .collect();
         let near = self.parts.iter().map(|p| p.fabric.margin).fold(0.0, f32::max);
