@@ -1,0 +1,13 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 36s
+     Running unittests src/lib.rs (target/debug/deps/oxy_app-703287a349c20c33)
+
+running 931 tests
+test editor::tests::freehand_and_space_dense_mesh ... ignored, dense stroke check, see docs/TESTING_GUIDE.md
+test editor::tests::vdm_bake_dense_plane ... ignored, dense EXR round trip, see docs/TESTING_GUIDE.md
+test editor::tests::vdm_dense_mesh ... ignored, million-triangle VDM round trip, see docs/TESTING_GUIDE.md
+test menu_model::tests::building_the_menus_is_cheap ... ignored, timing, run by hand with --ignored --nocapture
+test retopo::timing::retopo_view_timing ... ignored
+test snapshot::tests::viewport_camera_export_uses_the_saved_frame ... ignored, requires a wgpu adapter
+
+test result: ok. 925 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 64.19s
+

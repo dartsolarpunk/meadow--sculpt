@@ -1,0 +1,8 @@
+[2026-12-30T22:57:37Z INFO  oxy_app::support] OxyBrush 6.0.0 on linux x86_64
+[2026-12-30T22:57:37Z INFO  oxy_app::support] log file: /home/runner/.local/share/oxybrush/logs/oxybrush.log
+[2026-12-30T22:57:37Z WARN  winit::platform_impl::linux::x11::xdisplay] error setting XSETTINGS; Xft options won't reload automatically
+[2026-12-30T22:57:37Z INFO  oxy_app::app] layout Standard, welcome window skipped
+[2026-12-30T22:57:37Z INFO  winit::platform_impl::linux::x11::window] Guessed window scale factor: 1
+[2026-12-30T22:57:37Z INFO  oxy_app::app] GPU adapter: AdapterInfo { name: "llvmpipe (LLVM 22.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+[2026-12-30T22:57:38Z INFO  oxy_app::app] exact face-group colors: true
+[2026-12-30T22:57:39Z INFO  oxy_app::app] wrote screenshot out/desktop.png

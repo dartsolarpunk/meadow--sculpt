@@ -1,0 +1,21 @@
+    Updating crates.io index
+   Compiling meadow-sim v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/meadow-sim)
+   Compiling winit v0.30.13 (/home/runner/work/meadow--sculpt/meadow--sculpt/third_party/winit)
+   Compiling oxy-app v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-app)
+   Compiling oxy-update v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-update)
+   Compiling oxy-plugin v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-plugin)
+   Compiling oxy-mesh v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-mesh)
+   Compiling oxy-claude v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-claude)
+   Compiling oxy-sculpt v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-sculpt)
+   Compiling oxy-vdb v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-vdb)
+   Compiling oxy-ztl v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-ztl)
+   Compiling oxy-doc v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-doc)
+   Compiling oxy-io v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-io)
+   Compiling oxy-history v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-history)
+   Compiling oxy-topo v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-topo)
+   Compiling oxy-mcp v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-mcp)
+   Compiling accesskit_winit v0.34.2
+   Compiling egui-winit v0.37.0
+   Compiling oxy-connector v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-connector)
+   Compiling oxy-render v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-render)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 2m 05s
