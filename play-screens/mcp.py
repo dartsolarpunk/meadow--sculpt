@@ -4,7 +4,7 @@ PKG = "com.dartmeadow.sculpt"; ST = "/tmp/mcp.json"
 def adb(*a): return subprocess.run(["adb", "shell", *a], capture_output=True, text=True, timeout=90).stdout
 def post(port, tok, name, args, method="tools/call", t=60):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=t)
-    p = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {"name": name, "arguments": args} if name else {}}
+    p = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {"name": name, "arguments": args} if name else ({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "play-screens", "version": "1"}} if method == "initialize" else {})}
     c.request("POST", "/mcp", json.dumps(p), {"Authorization": "Bearer " + tok, "Content-Type": "application/json", "Accept": "application/json"})
     r = c.getresponse(); return r.status, r.read().decode()
 def connect():
@@ -25,7 +25,7 @@ def connect():
     for p in ports:
         for t in toks:
             try:
-                if post(p, t, None, {}, "tools/list")[0] == 200: json.dump([p, t], open(ST, "w")); print("connected", file=sys.stderr); return
+                if post(p, t, None, {}, "tools/list")[0] == 200: post(p, t, None, {}, "initialize"); json.dump([p, t], open(ST, "w")); print("connected", file=sys.stderr); return
             except Exception as e: print(e, file=sys.stderr)
     sys.exit("no connection")
 if __name__ == "__main__":
