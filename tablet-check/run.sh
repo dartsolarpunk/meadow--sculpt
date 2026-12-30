@@ -1,7 +1,14 @@
 set -x; . tablet-check/lib.sh
 DOCS="/sdcard/Documents/Meadow Sculpt"
+# Places are given in the tablet's own 1920x1200; the emulator draws in software, so it runs smaller.
+tap() { adb shell input tap $(($1*5/8)) $(($2*5/8)); sleep "${3:-5}"; }
+sys() { adb shell input tap $1 $2; sleep "${3:-3}"; }
 boot; adb install -g apk-out/app.apk | tee -a "$OUT/log.txt"
-size 1200x1920 240 1
+for t in 1 2 3 4 5 6; do
+  size 750x1200 150 1; sleep 3; adb exec-out screencap -p > /tmp/s.png
+  got=$(python3 -c "import struct;d=open('/tmp/s.png','rb').read(24);print(*struct.unpack('>II',d[16:24]))"); say "screen: $got"
+  [ "$got" = "1200 750" ] && break; adb shell wm size reset; sleep 3
+done
 adb push tablet-check/ref.jpg /sdcard/Pictures/ref.jpg; adb push tablet-check/clip.mp4 /sdcard/Movies/clip.mp4
 adb shell content call --method scan_volume --uri content://media --arg external_primary
 C=$D/config/oxybrush
@@ -10,7 +17,7 @@ adb shell "S=$C/settings.txt; sed -i '/^show_splash/d;/^welcome_at_startup/d' \$
 # A made-up key: the chat opens, and sending shows how an error looks.
 adb shell "printf 'sk-ant-api03-not-a-real-key-000000' > $C/claude_api_key; printf 'enabled = true\nmodel = claude-opus-5-6\neffort = medium\nremote = false\nrelay_url = \n' > $C/claude.txt; chown \$(stat -c %u:%g $C/settings.txt) $C/claude_api_key $C/claude.txt; restorecon -R $C; ls -laZ $C" | tee -a "$OUT/log.txt"
 ime() { adb shell dumpsys input_method | grep -E "mInputShown|inputType=|initialSel|mCurMethodId|mServedView|fieldId" | head -12 | sed "s/^/$1: /" | tee -a "$OUT/log.txt"; }
-start 14; sys 750 400 4; shot 01-start
+start 9; shot 01-start
 tap 1772 38 7; shot 02-claude
 tap 480 1016 9; shot 03-keyboard; ime box
 sys 973 572 2; sys 1031 519 3; sys 473 677 2; shot 04-screen-keys
