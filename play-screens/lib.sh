@@ -16,7 +16,11 @@ boot() {
   say "booted: $(adb shell getprop ro.build.version.release) sdk $(adb shell getprop ro.build.version.sdk)"
 }
 size() { adb shell wm size "$1"; adb shell wm density "$2"; adb shell settings put system user_rotation "${3:-0}"; sleep 2; }
-start() { adb shell am start -W -n $PKG/android.app.NativeActivity | tee -a "$OUT/log.txt"; sleep "${1:-12}"; }
+start() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $PKG | tee -a "$OUT/log.txt"; sleep "${1:-12}"; }
 stop() { adb shell am force-stop $PKG; sleep 1; }
 own() { local u; u=$(adb shell stat -c %u /data/data/$PKG | tr -d '\r'); adb shell "chown -R $u:$u $D; restorecon -R $D"; }
-getapk() { gh release download v6.0.0-build.30 -R "$GITHUB_REPOSITORY" -p '*.apk' -O /tmp/app.apk; adb install -g /tmp/app.apk | tee -a "$OUT/log.txt"; }
+getapk() {  # RUN=<Android APK run id>: that run's file (same code, before its release is out); else the latest release
+  if [ -n "$RUN" ]; then gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n MeadowSculpt-android-apk -D /tmp/apk; cp "$(find /tmp/apk -name '*.apk' | head -1)" /tmp/app.apk; say "run $RUN"
+  else TAG=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName); say "release $TAG"; gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.apk' -O /tmp/app.apk; fi
+  adb install -g /tmp/app.apk | tee -a "$OUT/log.txt"
+}

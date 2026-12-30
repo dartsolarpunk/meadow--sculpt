@@ -8,6 +8,7 @@ on:
 concurrency: {group: play-screens, cancel-in-progress: true}
 permissions:
   contents: write
+  actions: read
 jobs:
   shots:
     runs-on: ubuntu-latest
