@@ -258,28 +258,46 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
     let mut open = true;
     let touch = ed.layout == crate::settings::UiLayout::Touch;
     let screen = ctx.content_rect();
-    let pos = crate::ui::tool_window_pos(ctx, ed);
-    // The conversation needs the room: down to the bottom of the screen on a tablet.
+    if touch && ed.canvas_full[3] < 100.0 {
+        return; // Not laid out yet, so there is no telling where the view is.
+    }
+    let mut pos = crate::ui::tool_window_pos(ctx, ed);
+    // The conversation needs the room: on a tablet, the whole height of the view.
     let height = if touch {
-        (screen.bottom() - pos.y - 56.0).max(200.0)
+        pos.y = ed.canvas_full[1] / ctx.pixels_per_point().max(0.01) + 8.0;
+        (screen.bottom() - pos.y - 12.0).max(200.0)
     } else {
         crate::ui::tool_window_max_height(ctx, ed).max(260.0).min(screen.height() - 84.0)
     };
-    egui::Window::new("Claude")
-        .open(&mut open)
-        .default_pos(pos)
-        .default_width(if touch { 460.0 } else { 380.0 })
-        .min_width(280.0)
-        .default_height(if touch { height } else { height.min(720.0) })
-        .max_height(height)
-        .resizable(true)
-        .show(ctx, |ui| panel(ui, ed));
+    let window = egui::Window::new("Claude").open(&mut open).default_pos(pos);
+    let window = if touch {
+        // Turning the tablet, or the keyboard coming up, sets it back in its place.
+        let id = egui::Id::unique("claude_place");
+        let moved = ctx.data(|d| d.get_temp(id)) != Some((pos, height));
+        ctx.data_mut(|d| d.insert_temp(id, (pos, height)));
+        let window = if moved { window.current_pos(pos) } else { window };
+        // An attachment makes the page taller for one frame, which must not push the window up.
+        let mut hold = screen;
+        hold.max.y += height;
+        window.constrain_to(hold).fixed_size(egui::vec2(460.0_f32.min(screen.width() - 40.0), height))
+    } else {
+        window
+            .default_width(380.0)
+            .min_width(280.0)
+            .default_height(height.min(720.0))
+            .max_height(height)
+            .resizable(true)
+    };
+    window.show(ctx, |ui| panel(ui, ed, if touch { height - 70.0 } else { f32::INFINITY }));
     if !open {
         ed.claude.open = false;
     }
 }
 
-fn panel(ui: &mut Ui, ed: &mut Editor) {
+/// `tall`: the room inside the window as it is meant to be. What egui says is left
+/// includes whatever a frame spilled over, and would keep it.
+fn panel(ui: &mut Ui, ed: &mut Editor, tall: f32) {
+    let bottom = ui.cursor().top() + tall;
     let touch = ed.layout == crate::settings::UiLayout::Touch;
     let c = &mut ed.claude;
     // Over the on-screen keyboard only the conversation and the message box fit.
@@ -290,11 +308,14 @@ fn panel(ui: &mut Ui, ed: &mut Editor) {
         ui.separator();
     }
     match c.page {
-        Page::Start => scrolled(ui, "claude_start", |ui| start(ui, c)),
-        Page::MyClaude => scrolled(ui, "claude_mine", |ui| my_claude(ui, c, touch)),
-        Page::ChatHere if !chatting => scrolled(ui, "claude_setup", |ui| first_setup(ui, c)),
-        Page::ChatHere if c.show_options => scrolled(ui, "claude_options", |ui| options(ui, c)),
-        Page::ChatHere => chat(ui, c, touch, short),
+        Page::Start => scrolled(ui, "claude_start", touch, |ui| start(ui, c)),
+        Page::MyClaude => scrolled(ui, "claude_mine", touch, |ui| my_claude(ui, c, touch)),
+        Page::ChatHere if !chatting => scrolled(ui, "claude_setup", touch, |ui| first_setup(ui, c)),
+        Page::ChatHere if c.show_options => scrolled(ui, "claude_options", touch, |ui| options(ui, c)),
+        Page::ChatHere => {
+            let room = ui.available_height().min(bottom - ui.cursor().top());
+            chat(ui, c, room, short);
+        }
     }
 }
 
@@ -314,8 +335,8 @@ fn tabs(ui: &mut Ui, c: &mut ClaudeState) {
     });
 }
 
-fn scrolled(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
-    egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, true]).show(ui, |ui| {
+fn scrolled(ui: &mut Ui, id: &str, full: bool, add: impl FnOnce(&mut Ui)) {
+    egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, !full]).show(ui, |ui| {
         // Clear of the scroll bar.
         ui.set_max_width(ui.available_width() - 8.0);
         add(ui);
@@ -440,11 +461,11 @@ fn key_row(ui: &mut Ui, c: &mut ClaudeState) {
 }
 
 /// The conversation, then the message box: everything else is under Options.
-fn chat(ui: &mut Ui, c: &mut ClaudeState, touch: bool, short: bool) {
+fn chat(ui: &mut Ui, c: &mut ClaudeState, height: f32, short: bool) {
     // The conversation fills what the message box left last frame.
     let id = ui.scope_id().with("compose_height");
-    let compose_height = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(if touch { 150.0 } else { 110.0 });
-    let room = (ui.available_height() - compose_height - 2.0 * ui.spacing().item_spacing.y).max(48.0);
+    let compose_height = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(150.0);
+    let room = (height - compose_height - 2.0 * ui.spacing().item_spacing.y).max(48.0);
     egui::ScrollArea::vertical()
         .id_salt("claude_transcript")
         .max_height(room)
@@ -459,7 +480,7 @@ fn chat(ui: &mut Ui, c: &mut ClaudeState, touch: bool, short: bool) {
     let top = ui.cursor().top();
     ui.separator();
     compose(ui, c, short);
-    let used = ui.min_rect().bottom() - top;
+    let used = ui.cursor().top() - top;
     if (used - compose_height).abs() > 0.5 {
         ui.data_mut(|d| d.insert_temp(id, used));
         ui.ctx().request_repaint();
@@ -519,7 +540,7 @@ fn work(ui: &mut Ui, at: usize, items: &[Item], now: bool) {
 }
 
 fn compose(ui: &mut Ui, c: &mut ClaudeState, short: bool) {
-    attached_row(ui, c);
+    attached_row(ui, c, short);
     let rows = if short { 1 } else { 2 };
     let line = ui.text_style_height(&egui::TextStyle::Body);
     let id = egui::Id::unique("claude_message");
@@ -582,7 +603,7 @@ fn compose(ui: &mut Ui, c: &mut ClaudeState, short: bool) {
 }
 
 /// What goes with the message being written: tap one to take it off.
-fn attached_row(ui: &mut Ui, c: &mut ClaudeState) {
+fn attached_row(ui: &mut Ui, c: &mut ClaudeState, short: bool) {
     if c.attaching {
         ui.horizontal(|ui| {
             ui.spinner();
@@ -597,23 +618,30 @@ fn attached_row(ui: &mut Ui, c: &mut ClaudeState) {
     egui::ScrollArea::horizontal().id_salt("claude_attached").auto_shrink([false, true]).show(ui, |ui| {
         ui.horizontal(|ui| {
             for (i, a) in c.attached.iter().enumerate() {
-                ui.vertical(|ui| {
-                    ui.set_max_width(96.0);
-                    let picture = a.thumb.show(ui, 64.0);
+                // One line over the keyboard, where there is no room for more.
+                let layout = if short {
+                    egui::Layout::left_to_right(egui::Align::Center)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.with_layout(layout, |ui| {
+                    ui.set_max_width(124.0);
+                    let picture = a.thumb.show(ui, if short { 24.0 } else { 64.0 });
                     let about = crate::claude_attach::about(&a.send);
                     let tip = about.map_or(a.send.name.clone(), |b| format!("{}\n{b}", a.send.name));
                     crate::tips::hover(picture, tip);
                     if ui.small_button("Remove").clicked() {
                         remove = Some(i);
                     }
-                    if a.source.is_some() && ui.small_button("Claude app").on_hover_text(TO_APP_TIP).clicked() {
+                    if !short && a.source.is_some() && ui.small_button("Claude app").on_hover_text(TO_APP_TIP).clicked()
+                    {
                         to_app = a.source.clone();
                     }
                 });
             }
         });
     });
-    for a in &c.attached {
+    for a in c.attached.iter().filter(|_| !short) {
         if let Some(about) = crate::claude_attach::about(&a.send) {
             note(ui, format!("{}: {about}.", a.send.name));
         }
