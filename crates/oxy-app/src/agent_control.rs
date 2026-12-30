@@ -951,7 +951,9 @@ mod tests {
         assert_eq!(ed.physics().pin_target(sheet), Some(ball));
         let w = ed.pin_weights_of(ball);
         let y = |i: usize| ed.scene.pieces[0].mesh.positions[i].y;
-        assert!((0..w.len()).all(|i| (0.0..=0.1).contains(&y(i)) == (w[i] > 0.999)));
+        // A byte per weight, so right at the edge 1.0 and 0.998 look the same.
+        let edge = |i: usize| y(i).abs() < 1e-3 || (y(i) - 0.1).abs() < 1e-3;
+        assert!((0..w.len()).all(|i| edge(i) || (0.0..=0.1).contains(&y(i)) == (w[i] > 0.999)));
         assert!(w.iter().any(|w| *w > 0.1 && *w < 0.9), "it fades out");
         let got: Value = serde_json::from_str(&run(&mut ed, "physics_get", json!({})).text).unwrap();
         assert_eq!(got["roles"][1]["pinned_to"], "Ball");
