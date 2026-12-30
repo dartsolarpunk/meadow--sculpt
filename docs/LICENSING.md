@@ -24,10 +24,10 @@ means for those copies.
 
 | Class | Files |
 |---|---:|
-| OxyBrush | 699 |
-| Meadow | 178 |
-| Mixed | 84 |
-| **All** | 961 |
+| OxyBrush | 692 |
+| Meadow | 184 |
+| Mixed | 91 |
+| **All** | 967 |
 
 ## Crates
 
@@ -79,31 +79,32 @@ LICENSE-MEADOW (and are not published).
 | `.github/workflows/release.yml` | +3 / -1 lines |
 | `.gitignore` | +6 / -0 lines |
 | `AGENTS.md` | +41 / -5 lines |
-| `CHANGELOG.md` | +33 / -0 lines |
+| `CHANGELOG.md` | +35 / -0 lines |
 | `Cargo.lock` | +109 / -1 lines |
 | `Cargo.toml` | +5 / -0 lines |
-| `README.md` | +296 / -449 lines |
+| `README.md` | +305 / -449 lines |
 | `crates/oxy-app/Cargo.toml` | +20 / -4 lines |
 | `crates/oxy-app/build.rs` | +6 / -3 lines |
 | `crates/oxy-app/src/agent.rs` | +170 / -28 lines |
-| `crates/oxy-app/src/app.rs` | +309 / -182 lines |
+| `crates/oxy-app/src/app.rs` | +319 / -185 lines |
 | `crates/oxy-app/src/atelier.rs` | +2 / -2 lines |
 | `crates/oxy-app/src/brush_docks.rs` | +52 / -2 lines |
 | `crates/oxy-app/src/cloth_ui.rs` | +45 / -14 lines |
 | `crates/oxy-app/src/color_filter_ui.rs` | +1 / -0 lines |
 | `crates/oxy-app/src/deform_ui.rs` | +11 / -2 lines |
-| `crates/oxy-app/src/document.rs` | +7 / -0 lines |
-| `crates/oxy-app/src/editor.rs` | +512 / -39 lines |
-| `crates/oxy-app/src/fur.rs` | +68 / -12 lines |
+| `crates/oxy-app/src/document.rs` | +16 / -0 lines |
+| `crates/oxy-app/src/editor.rs` | +622 / -65 lines |
+| `crates/oxy-app/src/fur.rs` | +124 / -18 lines |
 | `crates/oxy-app/src/gizmo_ops.rs` | +209 / -0 lines |
+| `crates/oxy-app/src/instances.rs` | +4 / -2 lines |
 | `crates/oxy-app/src/keymap.rs` | +11 / -9 lines |
 | `crates/oxy-app/src/lib.rs` | split off OxyBrush's crates/oxy-app/src/main.rs in 117fc64 (90% alike), changed since |
 | `crates/oxy-app/src/live_boolean_ui.rs` | +1 / -0 lines |
 | `crates/oxy-app/src/main.rs` | +2 / -335 lines |
-| `crates/oxy-app/src/menu_model.rs` | +36 / -23 lines |
+| `crates/oxy-app/src/menu_model.rs` | +37 / -23 lines |
 | `crates/oxy-app/src/native_menu.rs` | +4 / -4 lines |
 | `crates/oxy-app/src/oxymorph.rs` | +2 / -0 lines |
-| `crates/oxy-app/src/palette.rs` | +23 / -1 lines |
+| `crates/oxy-app/src/palette.rs` | +26 / -1 lines |
 | `crates/oxy-app/src/parts_ui.rs` | +1 / -0 lines |
 | `crates/oxy-app/src/pieces_ops.rs` | +79 / -2 lines |
 | `crates/oxy-app/src/plugins.rs` | +4 / -0 lines |
@@ -112,12 +113,13 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-app/src/retopo_ui.rs` | +2 / -0 lines |
 | `crates/oxy-app/src/scale_cover_ui.rs` | +2 / -0 lines |
 | `crates/oxy-app/src/settings.rs` | +318 / -19 lines |
+| `crates/oxy-app/src/shot_preview.rs` | +1 / -0 lines |
 | `crates/oxy-app/src/support.rs` | +9 / -3 lines |
 | `crates/oxy-app/src/surface_noise_ui.rs` | +2 / -0 lines |
-| `crates/oxy-app/src/tips.rs` | +55 / -26 lines |
+| `crates/oxy-app/src/tips.rs` | +56 / -26 lines |
 | `crates/oxy-app/src/title_bar.rs` | +37 / -1 lines |
 | `crates/oxy-app/src/tube_ui.rs` | +1 / -0 lines |
-| `crates/oxy-app/src/ui.rs` | +2651 / -1572 lines |
+| `crates/oxy-app/src/ui.rs` | +2658 / -1572 lines |
 | `crates/oxy-app/src/wasm_plugins.rs` | +41 / -105 lines |
 | `crates/oxy-app/src/widgets.rs` | +650 / -51 lines |
 | `crates/oxy-cli/Cargo.toml` | +2 / -1 lines |
@@ -125,7 +127,7 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-cli/src/main.rs` | +43 / -2 lines |
 | `crates/oxy-doc/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-doc/src/autosave.rs` | +9 / -0 lines |
-| `crates/oxy-doc/src/format.rs` | +205 / -1 lines |
+| `crates/oxy-doc/src/format.rs` | +241 / -1 lines |
 | `crates/oxy-doc/src/lib.rs` | +59 / -0 lines |
 | `crates/oxy-history/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-history/src/lib.rs` | +73 / -1 lines |
@@ -141,19 +143,24 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-mcp/src/strokes.rs` | +11 / -2 lines |
 | `crates/oxy-mcp/src/tools.rs` | +324 / -55 lines |
 | `crates/oxy-mesh/Cargo.toml` | +3 / -1 lines |
-| `crates/oxy-mesh/src/fur.rs` | +3 / -0 lines |
+| `crates/oxy-mesh/src/fur.rs` | +23 / -1 lines |
 | `crates/oxy-plugin/Cargo.toml` | +1 / -1 lines |
 | `crates/oxy-plugin/src/addon.rs` | +5 / -2 lines |
 | `crates/oxy-render/Cargo.toml` | +1 / -1 lines |
-| `crates/oxy-render/src/lib.rs` | +10 / -1 lines |
+| `crates/oxy-render/src/lib.rs` | +35 / -4 lines |
+| `crates/oxy-render/src/shader.wgsl` | +55 / -11 lines |
+| `crates/oxy-render/src/shadow.wgsl` | +7 / -1 lines |
+| `crates/oxy-render/src/wireframe.wgsl` | +7 / -1 lines |
+| `crates/oxy-render/tests/xray.rs` | +10 / -1 lines |
 | `crates/oxy-topo/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-topo/src/lib.rs` | +4 / -0 lines |
 | `docs/CLEAN_ROOM.md` | +12 / -0 lines |
 | `docs/OXYBRUSH_README.md` | copied from README.md (98% alike) and changed |
-| `docs/ROADMAP.md` | +23 / -1 lines |
+| `docs/ROADMAP.md` | +25 / -1 lines |
 | `docs/TESTING_GUIDE.md` | +1 / -1 lines |
 | `docs/mcp.md` | +61 / -1 lines |
 | `docs/plugins/README.md` | +7 / -5 lines |
+| `docs/rfcs/0059-surface-fur.md` | +16 / -0 lines |
 | `packaging/flatpak/io.github.crisprintsstuff.OxyBrush.metainfo.xml` | +1 / -1 lines |
 | `packaging/flatpak/io.github.crisprintsstuff.OxyBrush.yml` | +6 / -0 lines |
 | `packaging/macos/Info.plist.in` | +1 / -1 lines |
@@ -162,7 +169,7 @@ LICENSE-MEADOW (and are not published).
 
 ## Meadow Sculpt's own files (LICENSE-MEADOW)
 
-178 files, by folder.
+184 files, by folder.
 
 - **`./`** (2): `LICENSE-MEADOW`, `NOTICE`
 - **`.github/workflows/`** (2): `android.yml`, `relay.yml`
@@ -186,6 +193,7 @@ LICENSE-MEADOW (and are not published).
 - **`crates/meadow-sim/`** (1): `Cargo.toml`
 - **`crates/meadow-sim/src/`** (6): `cloth.rs`, `collider.rs`, `env.rs`, `hair.rs`, `lib.rs`, `proxy.rs`
 - **`crates/oxy-app/assets/`** (1): `meadow-sculpt-128.png`
+- **`crates/oxy-app/assets/demo/`** (2): `README.md`, `coral.oxb`
 - **`crates/oxy-app/assets/intro/`** (6): `bfly_a.webp`, `bfly_b.webp`, `bird.webp`, `bloom.webp`, `meadow.webp`, `tree.webp`
 - **`crates/oxy-app/assets/licenses/`** (1): `third_party.json.z`
 - **`crates/oxy-app/src/`** (28): `activity.rs`, `agent_control.rs`, `agent_screen.rs`, `blend_export.rs`, `boolean_ops.rs`, `chrome_icons.rs`, `claude_attach.rs`, `claude_host.rs`, `claude_panel.rs`, `claude_remote.rs`, `dialogs.rs`, `drape_ui.rs`, `gimbal_ui.rs`, `groups_ops.rs`, `groups_ui.rs`, `licenses.rs`, `panel_kit.rs`, `physics_anim.rs`, `physics_interop.rs`, `physics_ui.rs`, `plugins_ui.rs`, `select_tool.rs`, `select_ui.rs`, `soft_keyboard.rs`, `splash.rs`, `tessera_ui.rs`, `touch_input.rs`, `transform_ui.rs`
@@ -193,6 +201,7 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-app/src/ui/`** (1): `tablet_tests.rs`
 - **`crates/oxy-claude/`** (1): `Cargo.toml`
 - **`crates/oxy-claude/src/`** (9): `api.rs`, `base64.rs`, `chat.rs`, `image_size.rs`, `keystore.rs`, `lib.rs`, `net.rs`, `sse.rs`, `stream.rs`
+- **`crates/oxy-cli/examples/`** (1): `coral_demo.rs`
 - **`crates/oxy-connector/`** (1): `Cargo.toml`
 - **`crates/oxy-connector/examples/`** (1): `fake_device.rs`
 - **`crates/oxy-connector/src/`** (6): `config.rs`, `device.rs`, `lib.rs`, `net.rs`, `run.rs`, `ws.rs`
@@ -207,6 +216,7 @@ LICENSE-MEADOW (and are not published).
 - **`docs/`** (2): `LICENSING.md`, `connector-directory.md`
 - **`docs/formats/`** (2): `blend-export.md`, `meadow-tessera-gltf.md`
 - **`docs/rfcs/`** (1): `0092-claude-connector.md`
+- **`packaging/demo/`** (3): `coral-hooks.mjs`, `export-coral.mjs`, `make-demo.py`
 - **`packaging/meadow/`** (14): `icon-scene.html`, `make-icon.py`, `meadow-sculpt-1024.png`, `meadow-sculpt-128.png`, `meadow-sculpt-16.png`, `meadow-sculpt-24.png`, `meadow-sculpt-256.png`, `meadow-sculpt-32.png`, `meadow-sculpt-48.png`, `meadow-sculpt-512.png`, `meadow-sculpt-64.png`, `meadow-sculpt-icon.svg`, `meadow-sculpt-wordmark.png`, `meadow-sculpt.ico`
 - **`packaging/meadow/intro/`** (3): `encode-intro-layers.py`, `intro-layers.html`, `render-intro-layers.js`
 - **`relay/`** (8): `.gitignore`, `.npmrc`, `README.md`, `package-lock.json`, `package.json`, `tsconfig.json`, `vitest.config.ts`, `wrangler.toml`
@@ -217,14 +227,14 @@ LICENSE-MEADOW (and are not published).
 
 ## OxyBrush files, unchanged (MIT OR Apache-2.0)
 
-699 files, by folder.
+692 files, by folder.
 
 - **`./`** (9): `CLAUDE.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `LICENSE-APACHE`, `LICENSE-MIT`, `index.html`, `performance_notes.md`, `rust-toolchain.toml`, `rustfmt.toml`
 - **`.github/ISSUE_TEMPLATE/`** (4): `bug_report.yml`, `config.yml`, `feature_request.yml`, `feedback.yml`
 - **`.github/workflows/`** (2): `web-preview.yml`, `windows-installer.yml`
 - **`crates/oxy-app/assets/base_meshes/`** (3): `README.md`, `human_female.oxb`, `human_male.oxb`
 - **`crates/oxy-app/assets/fonts/`** (3): `Inter-Regular.ttf`, `Inter-SemiBold.ttf`, `OFL.txt`
-- **`crates/oxy-app/src/`** (46): `alpha_library.rs`, `bridge.rs`, `brush_looks.rs`, `brush_shelves.rs`, `custom_layout.rs`, `custom_menus.rs`, `decimate_ui.rs`, `group_paint.rs`, `guide.rs`, `instances.rs`, `instances_ui.rs`, `lighter.rs`, `lights_ui.rs`, `links.rs`, `living.rs`, `living_ui.rs`, `matcap_color_ui.rs`, `matcaps.rs`, `measure_ui.rs`, `menu_dock.rs`, `navigation_preview.rs`, `navigation_timing.rs`, `oxyspheres.rs`, `oxyspheres_ui.rs`, `parts.rs`, `performance_report.rs`, `polyedit.rs`, `polyknife.rs`, `pose.rs`, `presets.rs`, `references.rs`, `retopo.rs`, `select_shapes.rs`, `shot_camera.rs`, `shot_preview.rs`, `snapshot.rs`, `split_view.rs`, `subdivide_project_ui.rs`, `svg_ui.rs`, `text_geometry_ui.rs`, `tube.rs`, `updates.rs`, `vdm_bake.rs`, `vdm_import.rs`, `viewport_image.rs`, `workspace_profiles.rs`
+- **`crates/oxy-app/src/`** (44): `alpha_library.rs`, `bridge.rs`, `brush_looks.rs`, `brush_shelves.rs`, `custom_layout.rs`, `custom_menus.rs`, `decimate_ui.rs`, `group_paint.rs`, `guide.rs`, `instances_ui.rs`, `lighter.rs`, `lights_ui.rs`, `links.rs`, `living.rs`, `living_ui.rs`, `matcap_color_ui.rs`, `matcaps.rs`, `measure_ui.rs`, `menu_dock.rs`, `navigation_preview.rs`, `navigation_timing.rs`, `oxyspheres.rs`, `oxyspheres_ui.rs`, `parts.rs`, `performance_report.rs`, `polyedit.rs`, `polyknife.rs`, `pose.rs`, `presets.rs`, `references.rs`, `retopo.rs`, `select_shapes.rs`, `shot_camera.rs`, `snapshot.rs`, `split_view.rs`, `subdivide_project_ui.rs`, `svg_ui.rs`, `text_geometry_ui.rs`, `tube.rs`, `updates.rs`, `vdm_bake.rs`, `vdm_import.rs`, `viewport_image.rs`, `workspace_profiles.rs`
 - **`crates/oxy-app/src/bridge/`** (1): `inbox.rs`
 - **`crates/oxy-app/src/editor/`** (1): `scene_stamp.rs`
 - **`crates/oxy-app/src/fur/`** (2): `strand_pick.rs`, `styles.rs`
@@ -261,9 +271,9 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-plugin/src/`** (2): `lib.rs`, `tests.rs`
 - **`crates/oxy-render/examples/`** (2): `mesh_capacity.rs`, `shading_timing.rs`
 - **`crates/oxy-render/examples/mesh_capacity/`** (1): `lifecycle.rs`
-- **`crates/oxy-render/src/`** (16): `camera.rs`, `diagnostics.rs`, `glass.rs`, `lighting.rs`, `matcap.rs`, `modeling.rs`, `path_trace.rs`, `reference.rs`, `reference.wgsl`, `residency.rs`, `shader.wgsl`, `shading.wgsl`, `shadow.wgsl`, `vertex_pages.rs`, `vertex_pages_tests.rs`, `wireframe.wgsl`
+- **`crates/oxy-render/src/`** (13): `camera.rs`, `diagnostics.rs`, `glass.rs`, `lighting.rs`, `matcap.rs`, `modeling.rs`, `path_trace.rs`, `reference.rs`, `reference.wgsl`, `residency.rs`, `shading.wgsl`, `vertex_pages.rs`, `vertex_pages_tests.rs`
 - **`crates/oxy-render/src/path_trace/`** (5): `bsdf.rs`, `dielectric.rs`, `gpu.rs`, `light.rs`, `trace.wgsl`
-- **`crates/oxy-render/tests/`** (2): `matcap_color.rs`, `xray.rs`
+- **`crates/oxy-render/tests/`** (1): `matcap_color.rs`
 - **`crates/oxy-sculpt/`** (1): `Cargo.toml`
 - **`crates/oxy-sculpt/examples/`** (4): `dab_timing.rs`, `dense_stroke.rs`, `paint_jitter_probe.rs`, `wire_timing.rs`
 - **`crates/oxy-sculpt/src/`** (11): `alpha.rs`, `detail.rs`, `falloff.rs`, `lib.rs`, `paint_image.rs`, `paint_jitter.rs`, `preset.rs`, `recipe.rs`, `smooth.rs`, `vdm.rs`, `wire.rs`
@@ -292,7 +302,7 @@ LICENSE-MEADOW (and are not published).
 - **`docs/plugins/`** (2): `api-reference.md`, `manifest.md`
 - **`docs/prototypes/sculpt-variants/`** (4): `index.html`, `model.js`, `model.test.js`, `preview.js`
 - **`docs/releases/`** (88): `v0.0.1-alpha.md`, `v0.1.0-alpha.md`, `v0.2.0-alpha.md`, `v0.3.0-alpha.md`, `v0.4.0-alpha.md`, `v0.5.0-alpha.md`, `v0.5.1-alpha.md`, `v0.5.2-alpha.md`, `v0.6.0-alpha.md`, `v1.0.0-beta.md`, `v1.5.0-beta.md`, `v1.5.1-beta.md`, `v1.6.0-beta.md`, `v1.6.1-beta.md`, `v1.7.0-beta.md`, `v1.7.5-beta.md`, `v1.7.6-beta.md`, `v1.7.7-beta.md`, `v2.0.0-beta.md`, `v2.5.0-beta.md`, `v2.5.5-beta.md`, `v2.5.6-beta.md`, `v2.5.7-beta.md`, `v3.0.0-beta.md`, `v3.0.1-beta.md`, `v3.0.2-beta.md`, `v3.0.3-beta.md`, `v3.0.4-beta.md`, `v3.0.5-beta.md`, `v3.0.6-beta.md`, `v3.0.7-beta.md`, `v3.0.8-beta.md`, `v4.0.0-beta.1.md`, `v4.0.0-beta.10.md`, `v4.0.0-beta.11.md`, `v4.0.0-beta.12.md`, `v4.0.0-beta.13.md`, `v4.0.0-beta.14.md`, `v4.0.0-beta.15.md`, `v4.0.0-beta.16.md`, `v4.0.0-beta.17.md`, `v4.0.0-beta.18.md`, `v4.0.0-beta.19.2.md`, `v4.0.0-beta.19.md`, `v4.0.0-beta.2.md`, `v4.0.0-beta.20.2.md`, `v4.0.0-beta.20.md`, `v4.0.0-beta.21.2.md`, `v4.0.0-beta.21.4.md`, `v4.0.0-beta.21.md`, `v4.0.0-beta.22.md`, `v4.0.0-beta.23.2.md`, `v4.0.0-beta.23.3.md`, `v4.0.0-beta.23.md`, `v4.0.0-beta.24.2.md`, `v4.0.0-beta.24.3.md`, `v4.0.0-beta.24.4.md`, `v4.0.0-beta.24.5.md`, `v4.0.0-beta.24.6.md`, `v4.0.0-beta.24.7.md`, `v4.0.0-beta.24.md`, `v4.0.0-beta.3.md`, `v4.0.0-beta.4.md`, `v4.0.0-beta.5.md`, `v4.0.0-beta.6.md`, `v4.0.0-beta.7.md`, `v4.0.0-beta.8.md`, `v4.0.0-beta.9.md`, `v4.0.0.md`, `v4.1.0.md`, `v4.1.1.md`, `v4.1.2.md`, `v4.1.3.md`, `v4.1.4.md`, `v4.2.0.md`, `v4.2.1.md`, `v4.2.2.md`, `v4.2.3.md`, `v4.2.4.md`, `v4.3.0.md`, `v4.5.0.md`, `v5.0.0.md`, `v5.0.1.md`, `v5.0.2.md`, `v5.5.0.md`, `v5.6.0.md`, `v5.6.1.md`, `v6.0.0.md`
-- **`docs/rfcs/`** (79): `0001-oxybrush.md`, `0002-updates.md`, `0003-mcp.md`, `0004-curve-stroke.md`, `0005-curve-move.md`, `0006-dynamic-detail.md`, `0007-plugin-api-read-access.md`, `0008-viewport-lights.md`, `0009-tube-tool.md`, `0010-blender-bridge.md`, `0011-wasm-plugins.md`, `0012-retopology.md`, `0013-plugin-api-3.md`, `0014-theme-window.md`, `0015-pen-gestures.md`, `0016-deform-window.md`, `0017-living-strokes.md`, `0018-poly-edit.md`, `0019-quad-subdivision.md`, `0020-uvs.md`, `0021-gaussian-splats.md`, `0022-surface-instances.md`, `0023-poly-edit-element-modes.md`, `0024-area-lights-and-lit-matcap.md`, `0025-editable-and-portable-strokes.md`, `0026-parts-bin.md`, `0027-tabbed-projects.md`, `0028-unified-title-bar.md`, `0029-linked-copies.md`, `0030-alpha-library.md`, `0031-per-brush-pressure-curves.md`, `0032-poly-edit-to-circle.md`, `0033-poly-edit-knife.md`, `0034-oxyspheres.md`, `0035-poly-edit-area-selection.md`, `0036-rebuild-lower-subdivision-level.md`, `0037-3mf-export.md`, `0038-oxyspheres-quad-base-mesh.md`, `0039-brush-accumulate.md`, `0040-poly-edit-delete-edge.md`, `0041-paint-color-jitter.md`, `0042-reference-image-planes.md`, `0043-kelvin-brush-response.md`, `0044-auto-retopology.md`, `0045-surface-noise.md`, `0046-scale-cover.md`, `0047-alpha-pack-tile-rotate.md`, `0048-dynamic-smooth.md`, `0049-custom-brush-shelves.md`, `0050-remesh-density-preview.md`, `0051-detail-reproject.md`, `0052-also-paint.md`, `0053-mcp-geometry-write.md`, `0054-split-view.md`, `0055-retopology-contours.md`, `0056-sculpt-variants.md`, `0057-import-topology-inspection.md`, `0058-transmissive-materials.md`, `0059-surface-fur.md`, `0060-screenshot-export.md`, `0061-dockable-menus.md`, `0064-paint-groups-shapes.md`, `0065-cloth-sculpting.md`, `0066-path-traced-presentation.md`, `0068-smooth-brush.md`, `0073-cutter-segment-limits.md`, `0074-text-and-svg-geometry.md`, `0075-dedicated-decimate.md`, `0077-browser-sculpt-preview.md`, `0078-paged-viewport-vertices.md`, `0079-compact-face-adjacency.md`, `0080-viewport-measure.md`, `0084-vdm-stamps.md`, `0086-live-boolean-preview.md`, `0087-piece-symmetry.md`, `0088-project-viewport.md`, `0089-custom-menus.md`, `0090-matcap-color-selector.md`, `0091-atelier.md`
+- **`docs/rfcs/`** (78): `0001-oxybrush.md`, `0002-updates.md`, `0003-mcp.md`, `0004-curve-stroke.md`, `0005-curve-move.md`, `0006-dynamic-detail.md`, `0007-plugin-api-read-access.md`, `0008-viewport-lights.md`, `0009-tube-tool.md`, `0010-blender-bridge.md`, `0011-wasm-plugins.md`, `0012-retopology.md`, `0013-plugin-api-3.md`, `0014-theme-window.md`, `0015-pen-gestures.md`, `0016-deform-window.md`, `0017-living-strokes.md`, `0018-poly-edit.md`, `0019-quad-subdivision.md`, `0020-uvs.md`, `0021-gaussian-splats.md`, `0022-surface-instances.md`, `0023-poly-edit-element-modes.md`, `0024-area-lights-and-lit-matcap.md`, `0025-editable-and-portable-strokes.md`, `0026-parts-bin.md`, `0027-tabbed-projects.md`, `0028-unified-title-bar.md`, `0029-linked-copies.md`, `0030-alpha-library.md`, `0031-per-brush-pressure-curves.md`, `0032-poly-edit-to-circle.md`, `0033-poly-edit-knife.md`, `0034-oxyspheres.md`, `0035-poly-edit-area-selection.md`, `0036-rebuild-lower-subdivision-level.md`, `0037-3mf-export.md`, `0038-oxyspheres-quad-base-mesh.md`, `0039-brush-accumulate.md`, `0040-poly-edit-delete-edge.md`, `0041-paint-color-jitter.md`, `0042-reference-image-planes.md`, `0043-kelvin-brush-response.md`, `0044-auto-retopology.md`, `0045-surface-noise.md`, `0046-scale-cover.md`, `0047-alpha-pack-tile-rotate.md`, `0048-dynamic-smooth.md`, `0049-custom-brush-shelves.md`, `0050-remesh-density-preview.md`, `0051-detail-reproject.md`, `0052-also-paint.md`, `0053-mcp-geometry-write.md`, `0054-split-view.md`, `0055-retopology-contours.md`, `0056-sculpt-variants.md`, `0057-import-topology-inspection.md`, `0058-transmissive-materials.md`, `0060-screenshot-export.md`, `0061-dockable-menus.md`, `0064-paint-groups-shapes.md`, `0065-cloth-sculpting.md`, `0066-path-traced-presentation.md`, `0068-smooth-brush.md`, `0073-cutter-segment-limits.md`, `0074-text-and-svg-geometry.md`, `0075-dedicated-decimate.md`, `0077-browser-sculpt-preview.md`, `0078-paged-viewport-vertices.md`, `0079-compact-face-adjacency.md`, `0080-viewport-measure.md`, `0084-vdm-stamps.md`, `0086-live-boolean-preview.md`, `0087-piece-symmetry.md`, `0088-project-viewport.md`, `0089-custom-menus.md`, `0090-matcap-color-selector.md`, `0091-atelier.md`
 - **`examples/plugins/`** (3): `mesh_stats.py`, `mesh_stats_reporter.py`, `spiral_generator.py`
 - **`integrations/blender/`** (2): `README.md`, `test_bridge.py`
 - **`integrations/blender/oxybrush_bridge/`** (3): `LICENSE`, `__init__.py`, `blender_manifest.toml`

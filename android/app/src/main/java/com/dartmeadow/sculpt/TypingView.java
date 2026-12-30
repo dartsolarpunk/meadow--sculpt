@@ -7,6 +7,7 @@ import android.text.InputType;
 import android.text.Selection;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
@@ -24,7 +25,10 @@ final class TypingView extends View {
     private static final int LINE = 0;
     private static final int PASSWORD = 2;
 
-    /** "T", version, start, end and text, or "E" and version, one per line, for the library. */
+    /**
+     * "T", version, start, end and text, or "E" and version, or "C" and how many
+     * pixels the keyboard covers, one per line, for the library.
+     */
     static final LinkedBlockingQueue<String> typed = new LinkedBlockingQueue<>();
 
     private final Editable text = Editable.Factory.getInstance().newEditable("");
@@ -33,6 +37,7 @@ final class TypingView extends View {
     private int version;
     private int kind;
     private String told = "";
+    private int covered;
 
     TypingView(Context context) {
         super(context);
@@ -70,6 +75,18 @@ final class TypingView extends View {
         active = false;
         keyboard.hideSoftInputFromWindow(getWindowToken(), 0);
         clearFocus();
+    }
+
+    /** The window no longer shrinks for the keyboard on newer Androids: the app makes the room itself. */
+    @SuppressWarnings("deprecation")
+    void insets(WindowInsets insets) {
+        int bottom = Build.VERSION.SDK_INT >= 30
+                ? insets.getInsets(WindowInsets.Type.ime()).bottom
+                : insets.getSystemWindowInsetBottom() - insets.getStableInsetBottom();
+        if (bottom != covered) {
+            covered = bottom;
+            typed.add("C\n" + Math.max(0, bottom));
+        }
     }
 
     @Override

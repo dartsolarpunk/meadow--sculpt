@@ -73,6 +73,7 @@ macro_rules! commands {
 }
 
 commands! {
+    OpenDemo => "Open the Coral demo", "", "Open Coral, the panther from DART Meadow's game, as a project to take apart: her sculpt and paint, live fur you can comb and cut, a hard-surface laser headset, and the same body with subdivision levels. You get your own copy each time; the original stays as it is.";
     Open => "Open…", "Ctrl+O", "Open a saved project or a mesh file.";
     Import => "Import mesh as piece…", "Ctrl+I", "Add one or more glTF, OBJ, STL or PLY files as new pieces. Shift-click or Ctrl/Cmd-click to pick several; dropping several files on the window does the same. Each file's objects become pieces, in one undo step.";
     Save => "Save", "Ctrl+S", "Save the project to its current file.";

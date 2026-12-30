@@ -919,6 +919,7 @@ impl App {
         crate::agent_screen::before(&self.egui_ctx, &mut self.editor, &mut raw.events);
         if crate::dialogs::has_keyboard() {
             self.keyboard.before(&self.egui_ctx, &mut raw.events);
+            crate::soft_keyboard::make_room(&mut raw, self.egui_ctx.pixels_per_point());
         }
         poll_background(&mut self.editor);
         let mut action = None;
@@ -1440,7 +1441,13 @@ impl App {
                 continue;
             }
             if self.instance_uploaded.get(&d.key) != Some(&d.generation) {
-                g.viewport.set_instances(&g.device, &g.queue, d.key, &d.transforms);
+                g.viewport.set_instances(
+                    &g.device,
+                    &g.queue,
+                    d.key,
+                    &d.transforms,
+                    d.skin.as_deref().map(Vec::as_slice),
+                );
                 self.instance_uploaded.insert(d.key, d.generation);
             }
             let strand_host = crate::fur::strand_host(d.source);
@@ -1911,7 +1918,7 @@ impl App {
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("Meadow Sculpt project (*.oxb)", &[oxy_doc::format::EXTENSION])
-                    .set_file_name("sculpt.oxb");
+                    .set_file_name(ed.active_doc().suggested_file_name());
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -1924,7 +1931,7 @@ impl App {
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("Meadow Sculpt project (*.oxb)", &[oxy_doc::format::EXTENSION])
-                    .set_file_name("sculpt.oxb");
+                    .set_file_name(ed.active_doc().suggested_file_name());
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
