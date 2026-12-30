@@ -91,6 +91,8 @@ fn ribbon_mesh(points: Vec<Vec3>) -> Mesh {
 
 struct DrawGroup {
     transforms: Arc<Vec<Mat4>>,
+    /// Color and normal of the skin under each strand, when the coat has colors of its own.
+    skin: Option<Arc<Vec<(Vec3, Vec3)>>>,
     ribbon: Option<Mesh>,
     style: Option<StyleProfile>,
 }
@@ -98,6 +100,7 @@ struct DrawGroup {
 struct DrawCache {
     coat: Arc<Coat>,
     versions: [u64; 3],
+    colored: bool,
     bound: bool,
     groups: Vec<DrawGroup>,
     count: u32,
@@ -137,8 +140,11 @@ impl Preview {
         for host in hosts {
             let Some(coat) = draw_coat(host, overrides) else { continue };
             let versions = versions(&host.mesh);
+            let colored = host.fur_colors.is_some();
             let old = self.cache.get(&host.id);
-            if old.is_none_or(|cached| !Arc::ptr_eq(&cached.coat, coat) || cached.versions != versions) {
+            if old.is_none_or(|cached| {
+                !Arc::ptr_eq(&cached.coat, coat) || cached.versions != versions || cached.colored != colored
+            }) {
                 let old = self.cache.remove(&host.id);
                 self.generation = self.generation.wrapping_add(1);
                 self.cache.insert(host.id, cache_draws(host, coat, versions, self.generation, old));
@@ -150,6 +156,7 @@ impl Preview {
                     host: host.id,
                     source: strand_source(host.id, slot),
                     transforms: Arc::clone(&group.transforms),
+                    skin: group.skin.clone(),
                     generation: cached.generation,
                 },
             ));
@@ -210,6 +217,8 @@ fn cache_draws(
         .rposition(|(index, lock)| !lock.points.is_empty() || styles.get(index).is_some_and(Option::is_some))
         .map_or(1, |index| index + 2);
     let mut transforms = vec![Vec::new(); slots];
+    let colored = host.fur_colors.is_some();
+    let mut skins = vec![Vec::new(); slots];
     let mut roots = Aabb::EMPTY;
     let mut count = 0;
     if bound {
@@ -221,14 +230,18 @@ fn cache_draws(
                 .map_or(0, |index| index + 1);
             let transform = style.map_or(strand.transform, |style| style.transform(&strand));
             transforms[slot].push(transform);
+            if colored {
+                skins[slot].push(coat.surface_look(&host.mesh, strand.root));
+            }
             roots.grow(strand.transform.w_axis.truncate());
             count += 1;
         }
     }
     let groups = transforms
         .into_iter()
+        .zip(skins)
         .enumerate()
-        .map(|(slot, transforms)| {
+        .map(|(slot, (transforms, skin))| {
             let style = slot.checked_sub(1).and_then(|index| styles.get_mut(index)?.take());
             let ribbon = (slot > 0 && !transforms.is_empty()).then(|| {
                 let points = coat.lock_profile(slot - 1).expect("used strand slot");
@@ -243,10 +256,10 @@ fn cache_draws(
                 });
                 cached.unwrap_or_else(|| style.as_ref().map_or_else(|| strand_mesh(points), styled_ribbon))
             });
-            DrawGroup { transforms: Arc::new(transforms), ribbon, style }
+            DrawGroup { transforms: Arc::new(transforms), skin: colored.then(|| Arc::new(skin)), ribbon, style }
         })
         .collect();
-    DrawCache { coat: Arc::clone(coat), versions, bound, groups, count, generation, roots, tiers }
+    DrawCache { coat: Arc::clone(coat), versions, colored, bound, groups, count, generation, roots, tiers }
 }
 
 pub fn versions(mesh: &Mesh) -> [u64; 3] {
@@ -985,8 +998,24 @@ fn color_controls(ui: &mut egui::Ui, ed: &mut Editor, before: Option<Colors>, ke
     ui.strong("Coat color");
     ui.switch(&mut custom, "Custom color").on_hover_text("Give the fur a color independent of the piece material.");
     if custom {
+        if ui
+            .checkbox(&mut colors.surface, "Color from the painted surface")
+            .on_hover_text(
+                "Every strand takes the color painted on the sculpt where it grows. Paint the piece and the fur \
+                 follows. The colors below then shade it: white leaves the paint as it is.",
+            )
+            .changed()
+            && colors.surface
+        {
+            colors = Colors { surface: true, center: 35, ..Colors::new([118, 118, 130], Some([255; 3])) };
+        }
+        let noun = if colors.surface { "shade" } else { "color" };
         ui.horizontal(|ui| {
-            ui.label(if colors.tip.is_some() { "Root color" } else { "Color" });
+            ui.label(match (colors.tip.is_some(), colors.surface) {
+                (true, _) => format!("Root {noun}"),
+                (false, true) => "Shade".into(),
+                (false, false) => "Color".into(),
+            });
             ui.color_edit_button_srgb(&mut colors.root);
         });
         let mut gradient = colors.tip.is_some();
@@ -995,7 +1024,7 @@ fn color_controls(ui: &mut egui::Ui, ed: &mut Editor, before: Option<Colors>, ke
         }
         if let Some(tip) = &mut colors.tip {
             ui.horizontal(|ui| {
-                ui.label("Tip color");
+                ui.label(format!("Tip {noun}"));
                 ui.color_edit_button_srgb(tip);
             });
             ui.add(crate::widgets::Bar(
@@ -1411,6 +1440,27 @@ mod tests {
         assert!(preview.draw_limits(Some(0), &Camera::default(), 600.0).next().is_none());
         host.mesh.set_hidden(vec![false]);
         assert_eq!(preview.draws(&[&host], &[])[0].transforms.as_slice(), full.transforms.as_slice());
+    }
+
+    #[test]
+    fn colored_fur_follows_new_paint_on_the_surface() {
+        let mesh = Mesh::new(vec![Vec3::ZERO, Vec3::X, Vec3::Y], vec![[0, 1, 2]]);
+        let mut host = Piece::new("Coat", mesh);
+        host.fur = Some(Arc::new(Coat::generate(&host.mesh.to_data(), Settings::for_span(1.0))));
+        let mut preview = Preview::default();
+        let plain = preview.draws(&[&host], &[]).pop().unwrap();
+        assert!(plain.skin.is_none(), "a coat without colors carries none");
+
+        host.fur_colors = Some(Colors { surface: true, ..Colors::new([255; 3], None) });
+        let bare = preview.draws(&[&host], &[]).pop().unwrap();
+        assert_ne!(bare.generation, plain.generation);
+        let bare = bare.skin.unwrap();
+        assert_eq!(bare.len(), plain.transforms.len());
+        assert!(bare.iter().all(|(c, n)| c.x == c.z && c.x > 0.75 && n.dot(Vec3::Z) > 0.99));
+
+        host.mesh.fill_color(Vec3::new(0.1, 0.2, 0.9), 1.0);
+        let blue = preview.draws(&[&host], &[]).pop().unwrap().skin.unwrap();
+        assert!(blue.iter().all(|(c, _)| c.z > 0.6 && c.z > c.x * 5.0), "the strands take the new color");
     }
 
     #[test]

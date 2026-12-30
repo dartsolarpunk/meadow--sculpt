@@ -1400,8 +1400,29 @@ impl ViewportRenderer {
     /// [`DrawItem`] with `instances: Some(key)` then draws its mesh once per
     /// transform. The buffer grows by half again when it runs out, so
     /// changing the count doesn't reallocate every frame.
-    pub fn set_instances(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, key: u64, transforms: &[glam::Mat4]) {
-        let data: Vec<[f32; 16]> = transforms.iter().map(|m| m.to_cols_array()).collect();
+    ///
+    /// `skin` (one per transform: sRGB color and normal) is what fur strands
+    /// take from the surface under them. It travels in the matrix's bottom
+    /// row, which is always 0 0 0 1.
+    pub fn set_instances(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        key: u64,
+        transforms: &[glam::Mat4],
+        skin: Option<&[(glam::Vec3, glam::Vec3)]>,
+    ) {
+        let mut data: Vec<[f32; 16]> = transforms.iter().map(|m| m.to_cols_array()).collect();
+        for (m, &(color, normal)) in data.iter_mut().zip(skin.unwrap_or_default()) {
+            let [r, g, b] = color.to_array().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u32);
+            let n = normal / (normal.x.abs() + normal.y.abs() + normal.z.abs()).max(1e-6);
+            let fold =
+                |a: f32, b: f32| if n.z >= 0.0 { a } else { (1.0 - b.abs()) * if a >= 0.0 { 1.0 } else { -1.0 } };
+            // 24 bits fit a float exactly.
+            m[3] = (r | g << 8 | b << 16) as f32;
+            m[7] = fold(n.x, n.y) * 0.5 + 1.5;
+            m[11] = fold(n.y, n.x) * 0.5 + 1.5;
+        }
         let count = data.len() as u32;
         let fits = self.instance_sets.get(&key).is_some_and(|s| s.capacity >= count.max(1));
         if !fits {
@@ -2247,7 +2268,8 @@ impl ViewportRenderer {
                     };
                     let center = f32::from(colors.center.min(100)) * 0.01;
                     let spread = f32::from(colors.spread.clamp(1, 100)) * 0.01;
-                    (linear(colors.root, 1.0 + center), linear(colors.tip.unwrap_or(colors.root), spread))
+                    let own_color = if colors.surface { 2.0 } else { 0.0 };
+                    (linear(colors.root, 1.0 + center), linear(colors.tip.unwrap_or(colors.root), spread + own_color))
                 });
                 let uniforms = PieceUniforms {
                     flags,
