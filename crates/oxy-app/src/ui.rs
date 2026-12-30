@@ -10237,14 +10237,19 @@ fn welcome(ctx: &egui::Context, ed: &mut Editor, action: &mut Option<UiAction>) 
         .default_width(width)
         .max_width(width)
         .show(ctx, |ui| {
+            let width = ui.available_width();
             ui.set_width(width);
             // Everything but the last row scrolls on a small screen, so the
             // way in is always there.
             let height = (screen.y - 190.0).max(100.0);
-            egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
-                ui.set_max_width(width - 10.0);
-                welcome_body(ui, ed, action, &mut close);
-            });
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, true])
+                .max_height(height)
+                .min_scrolled_height(height)
+                .show(ui, |ui| {
+                    ui.set_width(width - 14.0);
+                    welcome_body(ui, ed, action, &mut close);
+                });
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 let start = egui::Button::new(RichText::new("Start sculpting").strong().color(Color32::WHITE))
@@ -10266,6 +10271,10 @@ fn welcome_body(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, clo
     ui.label(RichText::new("Sculpt digital clay. Pick a starting shape, or open your work.").size(15.0));
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
+        // Full rows of the same length, spread over the whole width.
+        let (width, gap) = (ui.available_width(), ui.spacing().item_spacing.x);
+        let card = |n: f32| (width - (n - 1.0) * gap) / n - 0.1;
+        let card = card([8.0, 4.0, 2.0].into_iter().find(|n| card(*n) >= 118.0).unwrap_or(1.0));
         for (icon, title, sub, which, cmd) in [
             (Icon::Sphere, "Sphere", "Heads, creatures", "sphere", Cmd::NewSphere),
             (Icon::Cube, "Cube", "Hard surfaces", "cube", Cmd::NewCube),
@@ -10274,16 +10283,16 @@ fn welcome_body(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, clo
             (Icon::Human, "Male", "Human base mesh", "human_male", Cmd::NewHumanMale),
             (Icon::Empty, "Empty", "Start from nothing", "empty", Cmd::NewEmpty),
         ] {
-            if widgets::card(ui, icon, title, sub, &cmd.tip()).clicked() {
+            if widgets::card(ui, card, icon, title, sub, &cmd.tip()).clicked() {
                 ed.request(Pending::New(which));
                 *close = true;
             }
         }
-        if widgets::card(ui, Icon::Open, "Open…", "A .oxb project", &Cmd::Open.tip()).clicked() {
+        if widgets::card(ui, card, Icon::Open, "Open…", "A .oxb project", &Cmd::Open.tip()).clicked() {
             *action = Some(UiAction::Open);
             *close = true;
         }
-        if widgets::card(ui, Icon::Import, "Import…", "OBJ or STL mesh", &Cmd::Import.tip()).clicked() {
+        if widgets::card(ui, card, Icon::Import, "Import…", "OBJ or STL mesh", &Cmd::Import.tip()).clicked() {
             *action = Some(UiAction::Import);
             *close = true;
         }

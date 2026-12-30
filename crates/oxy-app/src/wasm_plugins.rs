@@ -804,6 +804,16 @@ pub fn plugins_menu(ui: &mut Ui, ed: &mut Editor) {
     if !ed.wasm_loaded {
         ed.load_wasm_plugins();
     }
+    if ui.button("Install plugin…").on_hover_text(crate::plugins_ui::INSTALL_TIP).clicked() {
+        ed.request_install_addon = true;
+        ui.close();
+    }
+    if ui.button("Manage plugins…").on_hover_text("See what each plugin can do, open its panel or remove it").clicked()
+    {
+        ed.open_settings(crate::editor::SettingsTab::Plugins);
+        ui.close();
+    }
+    ui.separator();
     let busy = ed.job.is_some();
     let mut run = None;
     let mut stop = None;
@@ -869,17 +879,8 @@ pub fn plugins_menu(ui: &mut Ui, ed: &mut Editor) {
             });
         }
     }
-    ui.separator();
-    if ui.button("Install plugin…").on_hover_text(crate::plugins_ui::INSTALL_TIP).clicked() {
-        ed.request_install_addon = true;
-        ui.close();
-    }
-    if ui.button("Manage plugins…").on_hover_text("See what each plugin can do, open its panel or remove it").clicked()
-    {
-        ed.open_settings(crate::editor::SettingsTab::Plugins);
-        ui.close();
-    }
     if crate::plugins::PYTHON {
+        ui.separator();
         if ui.button("Run Python script…").clicked() {
             ed.request_run_script = true;
             ui.close();

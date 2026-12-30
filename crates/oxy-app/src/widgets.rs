@@ -1255,8 +1255,8 @@ pub fn brush_icon_button_sensed(
 }
 
 /// Large clickable card with an icon, a title and a one-line subtitle.
-pub fn card(ui: &mut Ui, icon: Icon, title: &str, subtitle: &str, tooltip: &str) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(124.0, 112.0), Sense::click());
+pub fn card(ui: &mut Ui, width: f32, icon: Icon, title: &str, subtitle: &str, tooltip: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 112.0), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, title));
     if ui.is_rect_visible(rect) {
         let v = ui.visuals();
