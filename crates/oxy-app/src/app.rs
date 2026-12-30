@@ -1451,7 +1451,13 @@ impl App {
                 continue;
             }
             if self.instance_uploaded.get(&d.key) != Some(&d.generation) {
-                g.viewport.set_instances(&g.device, &g.queue, d.key, &d.transforms);
+                g.viewport.set_instances(
+                    &g.device,
+                    &g.queue,
+                    d.key,
+                    &d.transforms,
+                    d.skin.as_deref().map(Vec::as_slice),
+                );
                 self.instance_uploaded.insert(d.key, d.generation);
             }
             let strand_host = crate::fur::strand_host(d.source);
@@ -1923,7 +1929,7 @@ impl App {
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("Meadow Sculpt project (*.oxb)", &[oxy_doc::format::EXTENSION])
-                    .set_file_name("sculpt.oxb");
+                    .set_file_name(ed.active_doc().suggested_file_name());
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
@@ -1936,7 +1942,7 @@ impl App {
                 }
                 let mut dialog = crate::dialogs::AsyncFileDialog::new()
                     .add_filter("Meadow Sculpt project (*.oxb)", &[oxy_doc::format::EXTENSION])
-                    .set_file_name("sculpt.oxb");
+                    .set_file_name(ed.active_doc().suggested_file_name());
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }

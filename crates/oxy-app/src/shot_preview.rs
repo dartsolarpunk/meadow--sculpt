@@ -1027,6 +1027,7 @@ mod tests {
             host: ed.scene.active().id,
             source: id,
             transforms: Arc::new(vec![transform]),
+            skin: None,
             generation: 0,
         };
         let mut geometry = snapshot(&ed.scene, true, TraceLighting::default(), vec![copy]).unwrap();

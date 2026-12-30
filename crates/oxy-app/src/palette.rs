@@ -92,6 +92,9 @@ fn commands(ed: &Editor) -> Vec<Entry> {
 fn commands_always(ed: &Editor) -> Vec<Entry> {
     vec![
         ui_cmd(ed, Cmd::Open, "file project load", UiAction::Open),
+        cmd(ed, Cmd::OpenDemo, "file project example sample learn tutorial panther fur headset", |e| {
+            e.open_demo();
+        }),
         ui_cmd(ed, Cmd::Import, "obj stl file", UiAction::Import),
         ui_cmd(ed, Cmd::Save, "file project", UiAction::Save),
         ui_cmd(ed, Cmd::SaveAs, "file project", UiAction::SaveAs),

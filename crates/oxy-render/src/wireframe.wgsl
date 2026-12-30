@@ -73,7 +73,13 @@ fn vs_wireframe(v: VsIn) -> VsOut {
 @vertex
 fn vs_wireframe_instanced(v: VsIn, inst: InstIn) -> VsOut {
     var o: VsOut;
-    let model = mat4x4<f32>(inst.m0, inst.m1, inst.m2, inst.m3);
+    // The first three w can hold a strand's color, not the matrix's bottom row.
+    let model = mat4x4<f32>(
+        vec4<f32>(inst.m0.xyz, 0.0),
+        vec4<f32>(inst.m1.xyz, 0.0),
+        vec4<f32>(inst.m2.xyz, 0.0),
+        vec4<f32>(inst.m3.xyz, 1.0),
+    );
     o.clip = u.view_proj * vec4<f32>(toward_camera((model * vec4<f32>(v.position, 1.0)).xyz, LIFT), 1.0);
     return o;
 }

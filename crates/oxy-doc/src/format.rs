@@ -56,6 +56,9 @@
 //!   followed by three weighted guide indices for each coat root.
 //! - `FCL1` (optional): sRGB root color and optional tip color for the latest piece.
 //! - `FCG1` (optional): gradient center and spread for that coat color.
+//! - `FCS1` (optional, follows `FCL1`): one version byte (1). Each strand takes the
+//!   color painted on the surface under it, and the `FCL1` colors shade that color.
+//!   Older readers skip it and show the `FCL1` colors alone.
 //! - `FLK1` (optional, follows the coat): member roots and guide directions of fur locks.
 //! - `FLK2` (optional, follows `FLK1`): topology and lock count, then anchor,
 //!   point count and height/bend pairs per lock. Zero points use the standard ribbon.
@@ -499,6 +502,9 @@ pub fn encode(scene: &SceneData) -> Vec<u8> {
             sections.push((*b"FCL1", raw));
             if colors.center != 50 || colors.spread != 100 {
                 sections.push((*b"FCG1", vec![1, colors.center, colors.spread]));
+            }
+            if colors.surface {
+                sections.push((*b"FCS1", vec![1]));
             }
         }
         if p.instancers.iter().any(|ins| ins.settings.place.needs_ins3()) {
@@ -1446,6 +1452,7 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         let fur_locks = &tag == b"FLK1";
         let fur_colors = &tag == b"FCL1";
         let fur_gradient = &tag == b"FCG1";
+        let fur_surface_color = &tag == b"FCS1";
         let cameras = &tag == b"CAMR";
         let render_material = &tag == b"PMAT";
         let render_texture = &tag == b"PTEX";
@@ -1468,6 +1475,7 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
             || cameras
             || fur_colors
             || fur_gradient
+            || fur_surface_color
             || fur_locks
             || fur_lock_points
             || fur_styles
@@ -1541,6 +1549,9 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
             continue;
         }
         if fur_colors && (!matches!(raw_len, 4 | 7) || scene.pieces.is_empty()) {
+            continue;
+        }
+        if fur_surface_color && (raw_len != 1 || scene.pieces.last().is_none_or(|p| p.fur_colors.is_none())) {
             continue;
         }
         if fur_gradient && (raw_len != 3 || scene.pieces.last().is_none_or(|p| p.fur_colors.is_none())) {
@@ -1954,6 +1965,13 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
                 {
                     colors.center = *center;
                     colors.spread = *spread;
+                }
+            }
+            b"FCS1" => {
+                if raw == [1]
+                    && let Some(colors) = scene.pieces.last_mut().and_then(|piece| piece.fur_colors.as_mut())
+                {
+                    colors.surface = true;
                 }
             }
             b"FTR1" => {
@@ -4175,6 +4193,24 @@ mod tests {
         let tag = bytes.windows(4).position(|w| w == b"FCG1").unwrap();
         bytes[tag + 20] ^= 1;
         assert_eq!(decode(&bytes).unwrap().pieces[0].fur_colors, Some(defaults));
+    }
+
+    #[test]
+    fn fur_that_follows_the_paint_round_trips_and_falls_back_to_its_own_colors() {
+        use oxy_mesh::fur::Colors;
+        let mut scene = sample();
+        let plain = Colors::new([118, 118, 130], Some([255; 3]));
+        let painted = Colors { surface: true, ..plain };
+        scene.pieces[0].fur_colors = Some(painted);
+        let mut bytes = encode(&scene);
+        assert_eq!(decode(&bytes).unwrap().pieces[0].fur_colors, Some(painted));
+
+        let tag = bytes.windows(4).position(|w| w == b"FCS1").unwrap();
+        bytes[tag + 20] ^= 1;
+        assert_eq!(decode(&bytes).unwrap().pieces[0].fur_colors, Some(plain));
+
+        scene.pieces[0].fur_colors = Some(plain);
+        assert!(!encode(&scene).windows(4).any(|w| w == b"FCS1"), "older files stay byte for byte the same");
     }
 
     #[test]
