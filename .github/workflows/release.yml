@@ -1,0 +1,303 @@
+name: Release builds
+
+# Builds Windows and Linux packages:
+#   - Windows: Inno Setup installer (.exe) and a portable .zip
+#   - Linux:   Flatpak bundle (.flatpak) and a portable .tar.gz
+#   - macOS:   universal .dmg (Apple Silicon + Intel), ad-hoc signed
+#
+# To release: publish a GitHub release whose tag is `v<Cargo.toml version>`
+# (e.g. v0.0.1-alpha). This workflow then builds everything from that tag
+# and attaches the files, SHA256SUMS.txt and the notes from
+# docs/releases/<tag>.md to the release (marked pre-release when the tag
+# contains a '-'). Manual runs (workflow_dispatch) only upload workflow
+# artifacts, which is how packaging changes are tested.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      numeric: ${{ steps.v.outputs.numeric }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        name: Read version from Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          numeric="${version%%-*}.0"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "numeric=$numeric" >> "$GITHUB_OUTPUT"
+          echo "Version $version (numeric $numeric)"
+      - name: Tag must match Cargo.toml version
+        if: github.event_name == 'release'
+        run: |
+          if [ "${GITHUB_REF_NAME}" != "v${{ steps.v.outputs.version }}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${{ steps.v.outputs.version }}"
+            exit 1
+          fi
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+      # The command-line tool ships in the portable archives.
+      - run: cargo build --locked --profile dist -p oxy-app -p oxy-cli --target x86_64-pc-windows-msvc
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
+            /DAppVersion=${{ needs.version.outputs.version }} `
+            /DNumericVersion=${{ needs.version.outputs.numeric }} `
+            /DSourceDir=..\..\target\x86_64-pc-windows-msvc\dist `
+            packaging\windows\oxybrush.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $name = "OxyBrush-${{ needs.version.outputs.version }}-windows-x86_64-portable"
+          New-Item -ItemType Directory "dist\$name" | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\dist\oxybrush.exe, target\x86_64-pc-windows-msvc\dist\oxybrush-cli.exe, README.md "dist\$name\"
+          Copy-Item LICENSE-MEADOW "dist\$name\LICENSE-MEADOW.txt"
+          Copy-Item NOTICE "dist\$name\NOTICE.txt"
+          Copy-Item LICENSE-MIT "dist\$name\LICENSE-MIT.txt"
+          Copy-Item LICENSE-APACHE "dist\$name\LICENSE-APACHE.txt"
+          Copy-Item crates\oxy-app\assets\fonts\OFL.txt "dist\$name\LICENSE-Inter-font-OFL.txt"
+          Compress-Archive -Path "dist\$name" -DestinationPath "dist\$name.zip"
+          Remove-Item -Recurse "dist\$name"
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  linux:
+    needs: version
+    # Older Ubuntu = older glibc, so the binary runs on more distros.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --profile dist -p oxy-app -p oxy-cli --target x86_64-unknown-linux-gnu
+      - name: Portable tarball
+        run: |
+          name="OxyBrush-${{ needs.version.outputs.version }}-linux-x86_64"
+          mkdir -p "dist/$name"
+          cp target/x86_64-unknown-linux-gnu/dist/oxybrush target/x86_64-unknown-linux-gnu/dist/oxybrush-cli README.md LICENSE-MEADOW NOTICE LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          cp crates/oxy-app/assets/fonts/OFL.txt "dist/$name/LICENSE-Inter-font-OFL.txt"
+          cp packaging/icons/oxybrush-256.png "dist/$name/oxybrush.png"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          rm -r "dist/$name"
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+      # The exact binary goes into the Flatpak job.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-binary
+          path: target/x86_64-unknown-linux-gnu/dist/oxybrush
+
+  macos:
+    needs: version
+    # Build the native Intel and cross-compiled Apple Silicon binaries into
+    # one universal app on the Intel runner pool.
+    runs-on: macos-15-intel
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --profile dist -p oxy-app --target aarch64-apple-darwin
+      - run: cargo build --locked --profile dist -p oxy-app --target x86_64-apple-darwin
+      - name: Build app bundle and disk image
+        run: packaging/macos/make_app.sh "${{ needs.version.outputs.version }}"
+      - name: Smoke test
+        run: |
+          lipo dist/OxyBrush.app/Contents/MacOS/oxybrush -verify_arch x86_64 arm64
+          arch -x86_64 dist/OxyBrush.app/Contents/MacOS/oxybrush --version
+      - name: Headless render (informational)
+        # macOS has no `timeout`; the app exits by itself after the screenshot.
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          dist/OxyBrush.app/Contents/MacOS/oxybrush --demo --screenshot dist-screenshot-macos.png
+          ls -la dist-screenshot-macos.png
+      - name: Icon check (informational)
+        # What Finder and the Dock show for the app and for a project file,
+        # as macOS itself renders them after registering the bundle.
+        continue-on-error: true
+        run: |
+          LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+          mkdir -p icon-check/Applications
+          cp -R dist/OxyBrush.app icon-check/Applications/
+          APP="$PWD/icon-check/Applications/OxyBrush.app"
+          "$LSREGISTER" -f -R "$APP" 2>&1 | tee icon-check/lsregister.txt
+          printf 'OXB1' > icon-check/sample.oxb
+          {
+            plutil -lint "$APP/Contents/Info.plist"
+            plutil -p "$APP/Contents/Info.plist"
+            codesign -dvv "$APP" 2>&1
+            iconutil -c iconset -o icon-check/roundtrip.iconset "$APP/Contents/Resources/oxybrush.icns" && ls -la icon-check/roundtrip.iconset
+            mdls -name kMDItemContentType -name kMDItemContentTypeTree icon-check/sample.oxb
+            "$LSREGISTER" -dump | grep -B2 -A25 "io.github.crisprintsstuff.OxyBrush" | head -120
+          } > icon-check/report.txt 2>&1
+          cat > icon-check/icons.swift <<'SWIFT'
+          import AppKit
+          for path in CommandLine.arguments.dropFirst() {
+              let image = NSWorkspace.shared.icon(forFile: path)
+              image.size = NSSize(width: 256, height: 256)
+              guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                    let png = rep.representation(using: .png, properties: [:]) else { print("no image for \(path)"); continue }
+              let out = URL(fileURLWithPath: path).lastPathComponent + ".icon.png"
+              try png.write(to: URL(fileURLWithPath: "icon-check/" + out))
+              print("wrote \(out)")
+          }
+          SWIFT
+          sed -i '' 's/^          //' icon-check/icons.swift
+          swift icon-check/icons.swift "$APP" "$PWD/icon-check/sample.oxb" "$APP/Contents/Resources/oxybrush.icns"
+          cat icon-check/report.txt
+          sw_vers
+          # Small copies in the log too, for when the artifact can't be fetched.
+          # The small copies go to a temporary folder, not the artifact.
+          SMALL=$(mktemp -d)
+          for f in icon-check/*.icon.png; do
+            sips -z 64 64 "$f" --out "$SMALL/small.png" >/dev/null
+            echo "ICON-BASE64 $(basename "$f") $(base64 -i "$SMALL/small.png" | tr -d '\n')"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-screenshot
+          path: dist-screenshot-macos.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-icon-check
+          path: |
+            icon-check/*.png
+            icon-check/*.txt
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg
+
+  flatpak:
+    needs: [version, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-binary
+          path: packaging/flatpak
+      - name: Install flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder appstream desktop-file-utils
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Validate metadata
+        run: |
+          desktop-file-validate packaging/flatpak/io.github.crisprintsstuff.OxyBrush.desktop
+          appstreamcli validate --no-net packaging/flatpak/io.github.crisprintsstuff.OxyBrush.metainfo.xml
+      - name: Build bundle
+        run: |
+          chmod +x packaging/flatpak/oxybrush
+          flatpak-builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
+            --repo=flatpak-repo flatpak-build packaging/flatpak/io.github.crisprintsstuff.OxyBrush.yml
+          mkdir -p dist
+          flatpak build-bundle flatpak-repo \
+            "dist/OxyBrush-${{ needs.version.outputs.version }}-linux-x86_64.flatpak" \
+            io.github.crisprintsstuff.OxyBrush \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+          ls -la dist
+      - name: Smoke test (install and query the bundle)
+        run: |
+          flatpak install --user -y --noninteractive dist/*.flatpak
+          flatpak info --user io.github.crisprintsstuff.OxyBrush
+          flatpak run --user --command=oxybrush io.github.crisprintsstuff.OxyBrush --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: dist/*
+
+  blender-extension:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Package the Blender extension
+        env:
+          OXYBRUSH_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          git archive --format=zip \
+            --output="dist/OxyBrush-${OXYBRUSH_VERSION}-blender-extension.zip" \
+            HEAD:integrations/blender/oxybrush_bridge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blender-extension
+          path: dist/*.zip
+          if-no-files-found: error
+
+  browser:
+    needs: version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/web-preview.yml
+
+  publish:
+    if: github.event_name == 'release'
+    needs: [version, windows, linux, flatpak, macos, blender-extension, browser]
+    runs-on: ubuntu-latest
+    env:
+      # Optional: an ed25519 key that signs SHA256SUMS.txt for the in-app
+      # updater (docs/rfcs/0002-updates.md). Without it, releases are
+      # published unsigned, as before.
+      OXY_UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: "*"
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          rm -f oxybrush dist-screenshot-macos.png *.icon.png* report.txt lsregister.txt   # job-internal artifacts, not release assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: dtolnay/rust-toolchain@1.99.1
+        if: env.OXY_UPDATE_SIGNING_KEY != ''
+      - name: Sign checksums for the updater
+        if: env.OXY_UPDATE_SIGNING_KEY != ''
+        run: cargo run --locked --release -p oxy-update --bin oxy-update-sign -- sign dist/SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          name: ${{ needs.version.outputs.version == '6.0.0' && 'OxyBrush 6 Atelier' || format('OxyBrush {0}', needs.version.outputs.version) }}
+          body_path: docs/releases/${{ github.ref_name }}.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*

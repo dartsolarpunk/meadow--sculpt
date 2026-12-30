@@ -1,0 +1,85 @@
+# Builds Meadow Sculpt for Android: the Rust app as libmeadow_sculpt.so (arm64 phones/tablets, x86_64
+# Chromebooks/emulators) inside a NativeActivity APK. Every push makes a downloadable APK artifact;
+# every build of main is also published as a GitHub release (marked Latest, so
+# https://github.com/dartsolarpunk/meadow--sculpt/releases/latest always has the newest APK),
+# and a tag like v6.0.0-meadow.1 publishes a named release.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked --version 4.1.2
+      - name: Build the native library
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
+          CARGO_PROFILE_RELEASE_STRIP: "true"
+          CARGO_PROFILE_RELEASE_LTO: "thin"
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk -t arm64-v8a -t x86_64 -P 26 -o android/app/src/main/jniLibs build --release --locked -p meadow-android
+          ls -la android/app/src/main/jniLibs/*
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+      - name: Signing key (optional repository secret)
+        env:
+          KEYSTORE_B64: ${{ secrets.MEADOW_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/meadow.jks"
+            echo "MEADOW_KEYSTORE=$RUNNER_TEMP/meadow.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build the APK
+        env:
+          MEADOW_KEYSTORE_PASSWORD: ${{ secrets.MEADOW_KEYSTORE_PASSWORD }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
+          gradle -p android assembleRelease -PmeadowVersion="$version" -PmeadowBuild="${{ github.run_number }}"
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/MeadowSculpt-${version}-android.apk"
+          echo "MEADOW_VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: MeadowSculpt-android-apk
+          path: dist/*.apk
+          if-no-files-found: error
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/*.apk --title "Meadow Sculpt ${{ github.ref_name }}" --notes "Meadow Sculpt for Android, built on OxyBrush. Install the APK on a phone or tablet (allow installs from this source when asked)." || gh release upload "${{ github.ref_name }}" dist/*.apk --clobber
+      - name: Publish this build of main as the latest release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${MEADOW_VERSION}-build.${{ github.run_number }}"
+          gh release create "$tag" dist/*.apk --target "${{ github.sha }}" --latest \
+            --title "Meadow Sculpt ${MEADOW_VERSION} (build ${{ github.run_number }})" \
+            --notes "Meadow Sculpt for Android, built from main at ${{ github.sha }}.
+
+          To install: download the APK below on your Android phone or tablet, open it, and allow installs from your browser or files app when asked. Newer builds install over older ones as updates."
