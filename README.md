@@ -1,4 +1,4 @@
-<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a silver sculpted figure under a gold tree on a night-navy meadow, in a silver frame"></p>
+<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: the DART Meadow M in brushed silver with a gold leaf, over a sculpted meadow of green hills, purple and gold flowers and a winding path under a teal and violet sky"></p>
 <h1 align="center">Meadow Sculpt</h1>
 <p align="center">Digital sculpting for Android, Windows, macOS and Linux, by DART Meadow.<br>Built on <a href="https://github.com/crisprintsstuff/OxyBrush">OxyBrush</a>.</p>
 
@@ -24,8 +24,8 @@ What Meadow Sculpt adds:
 - **Slim on a tablet.** In the Touch layout the top bar, side strips, buttons and rows are about a third smaller than
   they were, so the model gets the room; a tap just beside a small control still counts. Settings > Appearance >
   Interface scale makes everything bigger or smaller together.
-- **The app icon.** A silver sculpted figure under a gold tree on a navy meadow, on the desktop, the Android launcher
-  (adaptive, with a one-color layer for themed icons) and the launch splash, plus a wordmark
+- **The app icon.** The DART Meadow M in brushed silver with its gold leaf, over a sculpted flower meadow, on the
+  desktop, the Android launcher (adaptive, with a one-color layer for themed icons) and the launch splash, plus a wordmark
   (`packaging/meadow/meadow-sculpt-wordmark.png`). It is drawn as vectors by
   `python3 packaging/meadow/make-icon.py`; the icons inside the app come from
   `python3 packaging/meadow/make-icons.py` (numpy, Pillow and librsvg; no other renderer). The two figures in the set

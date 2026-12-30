@@ -1937,10 +1937,11 @@ pub fn thumb_sized_sensed(
                     v.weak_text_color(),
                 );
             }
+            // A little over the tile's own width: the gap beside it is wider.
             let galley = egui::WidgetText::from(egui::RichText::new(label).size(10.0)).into_galley(
                 ui,
                 Some(egui::TextWrapMode::Truncate),
-                size,
+                size + 6.0,
                 egui::TextStyle::Small,
             );
             ui.painter().galley(

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive launcher icon (Android 8+): the background layer is the navy night meadow filling the whole 108 dp;
-     the foreground is the silver figure and the gold tree, kept inside the 66 dp safe zone so any launcher mask
+<!-- Adaptive launcher icon (Android 8+): the background layer is the flower meadow filling the whole 108 dp;
+     the foreground is the silver M with its gold leaf, kept inside the 66 dp safe zone so any launcher mask
      keeps them whole. The monochrome layer (the same mark in one color) is used for themed icons on Android 13+.
      All layers are drawn by packaging/meadow/make-icon.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">

@@ -127,9 +127,9 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-app/src/tips.rs` | +68 / -29 lines |
 | `crates/oxy-app/src/title_bar.rs` | +38 / -2 lines |
 | `crates/oxy-app/src/tube_ui.rs` | +6 / -5 lines |
-| `crates/oxy-app/src/ui.rs` | +2693 / -1643 lines |
+| `crates/oxy-app/src/ui.rs` | +2697 / -1642 lines |
 | `crates/oxy-app/src/wasm_plugins.rs` | +43 / -106 lines |
-| `crates/oxy-app/src/widgets.rs` | +1033 / -74 lines |
+| `crates/oxy-app/src/widgets.rs` | +1035 / -75 lines |
 | `crates/oxy-cli/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-cli/examples/base_mesh.rs` | +3 / -0 lines |
 | `crates/oxy-cli/src/main.rs` | +43 / -2 lines |
