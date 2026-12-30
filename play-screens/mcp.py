@@ -12,7 +12,15 @@ def connect():
     ports = [int(l.split()[1].split(":")[1], 16) for l in adb("cat /proc/net/tcp").splitlines()[1:] if l.split()[1].startswith("0100007F") and l.split()[3] == "0A" and l.split()[7] == uid]
     print("ports", ports, file=sys.stderr)
     for p in ports: subprocess.run(["adb", "forward", f"tcp:{p}", f"tcp:{p}"], capture_output=True)
-    script = f"""for r in $(grep -E 'rw-p.*(scudo|libc_malloc|heap)' /proc/{pid}/maps | cut -d' ' -f1); do a=$((0x${{r%-*}}/4096)); b=$((0x${{r#*-}}/4096)); n=$((b-a)); [ $n -gt 0 ] && [ $n -lt 9000 ] && dd if=/proc/{pid}/mem bs=4096 skip=$a count=$n 2>/dev/null; done | grep -aoE '[0-9a-f]{{48}}' | sort -u"""
+    lines = []
+    for l in adb(f"cat /proc/{pid}/maps").splitlines():
+        f = l.split(None, 5); lo, hi = (int(x, 16) // 4096 for x in f[0].split("-"))
+        name = f[5] if len(f) > 5 else ""
+        if f[1].startswith("rw") and hi - lo < 9000 and (name == "" or "scudo" in name or "malloc" in name or name == "[heap]"):
+            lines.append(f"dd if=/proc/{pid}/mem bs=4096 skip={lo} count={hi - lo} 2>/dev/null")
+    open("/tmp/scan.sh", "w").write("{\n" + "\n".join(lines) + "\n} | grep -aoE '[0-9a-f]{48}' | sort -u\n"); print("regions", len(lines), file=sys.stderr)
+    subprocess.run(["adb", "push", "/tmp/scan.sh", "/data/local/tmp/scan.sh"], capture_output=True)
+    script = "sh /data/local/tmp/scan.sh"
     toks = adb(script).split(); print("candidates", len(toks), file=sys.stderr)
     for p in ports:
         for t in toks:
