@@ -140,8 +140,11 @@ impl Editor {
         };
         // Tapping a picked object again while adding takes it out.
         let had = self.selected_piece_ids();
-        let combine =
-            if combine == SelectCombine::Add && ids.iter().all(|i| had.contains(i)) { SelectCombine::Remove } else { combine };
+        let combine = if combine == SelectCombine::Add && ids.iter().all(|i| had.contains(i)) {
+            SelectCombine::Remove
+        } else {
+            combine
+        };
         self.pick_objects(&ids, combine);
         if combine == SelectCombine::New {
             self.selected_group = group;
@@ -151,12 +154,13 @@ impl Editor {
     /// Pick `ids`: instead of, besides or out of what is picked. At least one object stays
     /// picked, since the tools always have one to work on.
     pub fn pick_objects(&mut self, ids: &[u64], combine: SelectCombine) {
-        let ids: Vec<u64> =
-            ids.iter().copied().filter(|&id| self.scene.get(id).is_some_and(|p| p.visible)).collect();
+        let ids: Vec<u64> = ids.iter().copied().filter(|&id| self.scene.get(id).is_some_and(|p| p.visible)).collect();
         let mut picked = self.selected_piece_ids();
         match combine {
             SelectCombine::New => picked = ids,
-            SelectCombine::Add => picked.extend(ids.iter().filter(|id| !picked.contains(id)).copied().collect::<Vec<_>>()),
+            SelectCombine::Add => {
+                picked.extend(ids.iter().filter(|id| !picked.contains(id)).copied().collect::<Vec<_>>())
+            }
             SelectCombine::Remove => picked.retain(|id| !ids.contains(id)),
         }
         let Some((&first, rest)) = picked.split_first() else {
@@ -201,9 +205,10 @@ impl Editor {
             .iter()
             .filter(|p| {
                 p.visible
-                    && p.mesh.positions.par_iter().any(|&v| {
-                        camera.project(v, size).is_some_and(|s| s.cmpge(min).all() && s.cmple(max).all())
-                    })
+                    && p.mesh
+                        .positions
+                        .par_iter()
+                        .any(|&v| camera.project(v, size).is_some_and(|s| s.cmpge(min).all() && s.cmple(max).all()))
             })
             .map(|p| p.id)
             .collect();

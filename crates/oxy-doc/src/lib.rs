@@ -1212,10 +1212,8 @@ impl Scene {
                 })
                 .collect();
         }
-        let mut physics = self
-            .physics
-            .as_ref()
-            .map(|physics| physics.map_pieces(|id| u32::try_from(self.index_of(id)?).ok()));
+        let mut physics =
+            self.physics.as_ref().map(|physics| physics.map_pieces(|id| u32::try_from(self.index_of(id)?).ok()));
         for (i, weights) in physics.iter_mut().flat_map(|p| &mut p.pin_paint) {
             let (piece, saved) = (&self.pieces[*i as usize].mesh, &pieces[*i as usize].mesh);
             if let Some(w) = physics::reorder_paint(weights, &piece.positions, &saved.positions) {

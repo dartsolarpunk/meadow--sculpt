@@ -177,6 +177,9 @@ server-sent-events stream; use `--attach` for clients that require one.
 | `view_snapshot` | The viewport as PNG **only while the user has switched on "Let Claude see the model"** (a badge shows on the viewport); an error otherwise. Desktop app only |
 | `list_commands` / `run_command` | Every command-palette command (id, name, what it does, menu path, shortcut), optional `query`; run one by id exactly as the palette does. Commands that open a file chooser refuse (use `open`/`import`/`save`/`export`). Desktop app only |
 | `list_menus` / `run_menu` | The menus as paths (`View › Shading › X-ray`) with enabled and checked state; choose one by path (`>` works too). Items that open web pages, the file manager or the clipboard, or run or install outside code, refuse. Desktop app only |
+| `screen_controls` | The windows, panels and controls on the screen now: id, kind, name, window, value, range, on. `window` and `query` narrow it. Desktop and Android app only |
+| `use_control` | Works one of them, by `id` or `name` (and `window`): press it, set its `value`, or `drag` across it. Replies with its new state, what appeared, and windows opened or closed. Desktop and Android app only |
+| `viewport_gesture` | Presses and drags along `points` in the viewport with the tool in hand, with `shift`/`ctrl`/`alt`, `clicks` and `button`: transform handles, selection shapes, cut lines, tubes, combing. Desktop and Android app only |
 | `transform_piece` | `translate`, `rotate_deg`, `scale` (number or `[x, y, z]`) about the gizmo pivot, one undo step. Desktop app only |
 | `piece_edit` | `op` rename (`new_name`), show, hide, solo, duplicate. Rename and visibility aren't undo steps, as in the Pieces list. Desktop app only |
 | `delete_piece` | Deletes a piece (by id, index or name; the active piece by default), one undo step. Desktop app only |
@@ -236,7 +239,12 @@ The [Python SDK](../python/README.md) wraps these tools, reads OXYG files
 into arrays, and provides `follow_changes()` to iterate over events.
 
 `list_commands` and `list_menus` read the app's own command palette and
-menu model, so new features are reachable without new tools. Calls that
+menu model, so new features are reachable without new tools. What has no
+command (the buttons, sliders and lists inside panels and windows, and tools
+worked by hand in the view) is reached with `screen_controls`, `use_control`
+and `viewport_gesture`, which go through the interface's accessibility tree:
+a control added to the app is covered as soon as it has a name, and a test
+opens every window to check that they do. Calls that
 watch or stop a running operation (`activity`, `scene_summary`,
 `physics_get`, `physics_playback` `stop_bake`) run during it; other edits wait for it.
 
@@ -246,7 +254,7 @@ remove the user's sculpt data or files, even undoably: `stroke`, `mask`,
 `remesh`, `decimate`, `subdivide`, `transform_piece`, `delete_piece`,
 `remove_strokes`, `physics_bake`, `physics_apply_frame`, `undo`, `redo`,
 `open`, `save`, `export`, `set_geometry`, `patch_geometry`, `run_command`,
-`run_menu`), `idempotentHint`, and `openWorldHint: false`. Clients such as
+`run_menu`, `use_control`, `viewport_gesture`), `idempotentHint`, and `openWorldHint: false`. Clients such as
 Claude may ask before running a destructive tool.
 
 **Changed in this version:** `physics` was split into `physics_get`,
@@ -273,4 +281,8 @@ labelled `Claude:`. It doesn't offer `screenshot` (it has the gated
 - See the viewport through `view_snapshot` unless the user has switched on
   Let Claude see the model.
 - Open a file chooser, a web page or the file manager, use the clipboard, or
-  run or install Python plugins and add-ons through `run_command`/`run_menu`.
+  run or install Python plugins and add-ons, through `run_command`,
+  `run_menu` or `use_control`. An add-on the user installed can be used.
+- Work the Claude window (the key, the switches, the connection), the
+  Plugins, AI agent and Updates pages of Preferences, or the app's own
+  questions about unsaved work. A Python plugin can't work the app's controls.

@@ -42,8 +42,8 @@ mod cases;
 mod live;
 mod sim;
 
-pub(crate) use sim::{PROXY_ABOVE, finer};
 use sim::{BodyInput, ClothInput, HairInput, Sim, SimFrame, SimState, on_pool, refined};
+pub(crate) use sim::{PROXY_ABOVE, finer};
 
 /// Points per simulated fur guide.
 const STRAND_POINTS: usize = 8;
@@ -949,11 +949,9 @@ impl Editor {
     fn refresh_display(&mut self) {
         // While baking, the viewport follows the bake.
         if let Some(run) = &self.timeline.run {
-            let latest =
-                run.preview.lock().ok().and_then(|p| {
-                    (p.generation != self.timeline.preview_shown)
-                        .then(|| (p.generation, p.cloth.clone(), p.meshes.clone()))
-                });
+            let latest = run.preview.lock().ok().and_then(|p| {
+                (p.generation != self.timeline.preview_shown).then(|| (p.generation, p.cloth.clone(), p.meshes.clone()))
+            });
             if let Some((generation, cloth, meshes)) = latest {
                 self.timeline.preview_shown = generation;
                 let mut display = std::mem::take(&mut self.timeline.display);

@@ -6,6 +6,7 @@
 //! "Claude: ").
 
 use crate::agent::{Apply, background_started, find_piece, tag};
+use crate::agent_screen::Task;
 use crate::editor::Editor;
 use crate::menu_model::{MenuId, Node};
 use crate::tips::Cmd;
@@ -53,7 +54,33 @@ pub(crate) fn apply(ed: &mut Editor, action: ControlAction, ctx: Option<&egui::C
             tag(ed, before);
             done(result)
         }
+        ControlAction::ScreenControls { window, query } => Apply::Screen(Box::new(Task::list(ed, window, query))),
+        ControlAction::UseControl(call) => Apply::Screen(Box::new(Task::control(ed, call))),
+        ControlAction::ViewportGesture { points, button, keys, clicks } => {
+            Apply::Screen(Box::new(Task::gesture(ed, points, button, keys, clicks)))
+        }
     }
+}
+
+/// The names of the menu items [`refused`] keeps from an agent, as
+/// [`normalize_path`] writes them: the same items can be pressed in a menu.
+pub(crate) fn refused_items(ed: &Editor) -> std::collections::HashSet<String> {
+    fn gather(nodes: &[Node], out: &mut std::collections::HashSet<String>) {
+        for node in nodes {
+            match node {
+                Node::Item(item) if refused(&item.id).is_some() => {
+                    out.insert(normalize_path(&item.label));
+                }
+                Node::Sub { items, .. } => gather(items, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = std::collections::HashSet::new();
+    for menu in crate::menu_model::menus(ed) {
+        gather(&menu.items, &mut out);
+    }
+    out
 }
 
 fn done(r: Result<String, String>) -> Apply {
@@ -208,7 +235,12 @@ fn run_command(ed: &mut Editor, id: &str) -> Apply {
     let before = ed.history.revision();
     let had_job = ed.documents.iter().any(|d| d.job.is_some());
     ed.finish_released_stroke();
-    match crate::palette::run_cmd(ed, cmd) {
+    let run = crate::palette::run_cmd(ed, cmd);
+    // Some commands only ask for the next frame to open a chooser.
+    if std::mem::take(&mut ed.request_run_script) | std::mem::take(&mut ed.request_install_addon) {
+        return done(Err(format!("{} runs or installs outside code; ask the user to do it", cmd.label())));
+    }
+    match run {
         None => done(Err(format!("{} isn't available right now", cmd.label()))),
         Some(Some(_)) => done(Err(format!(
             "{} needs the user to choose a file; use open, import, save or export with a path, or ask the user",
@@ -789,6 +821,7 @@ mod tests {
             Apply::Screenshot => ToolResult::ok("<screenshot>"),
             Apply::PendingJob => ToolResult::ok("<job>"),
             Apply::Background(f) => f(),
+            Apply::Screen(_) => ToolResult::ok("<screen>"),
         }
     }
 

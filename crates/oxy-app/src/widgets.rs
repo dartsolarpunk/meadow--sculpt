@@ -56,6 +56,20 @@ pub(crate) fn preview_tint_checkbox(ui: &mut Ui, enabled: &mut bool) {
         .on_hover_text("Tint primitive, Tube and OxySpheres previews blue. Turn off to see their viewport material.");
 }
 
+/// Say what a control the app draws itself is, for screen readers and for an
+/// agent (`agent_screen`). `on` is for the ones that toggle.
+pub fn named(response: &egui::Response, on: Option<bool>, name: &str) {
+    response.widget_info(|| match on {
+        Some(on) => egui::WidgetInfo::selected(Role::Button, response.enabled(), on, name),
+        None => egui::WidgetInfo::labeled(Role::Button, response.enabled(), name),
+    });
+}
+
+/// The same for a surface worked by dragging: a bar, a curve, a canvas.
+pub fn named_area(response: &egui::Response, name: &str) {
+    response.widget_info(|| egui::WidgetInfo::labeled(Role::Unknown, response.enabled(), name));
+}
+
 /// One-line explanation of each brush, shown in tooltips.
 pub fn brush_description(k: BrushKind) -> &'static str {
     match k {

@@ -9,9 +9,15 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.view.ViewGroup;
 import android.webkit.MimeTypeMap;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -24,7 +30,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 
 /**
  * The app's window, plus the few things only Java can ask Android for: the system file picker, files
- * another app opens or shares with Meadow Sculpt, and the clipboard. The app itself is the Rust library.
+ * another app opens or shares with Meadow Sculpt, pictures and clips for Claude, the clipboard and the
+ * on-screen keyboard. The app itself is the Rust library.
  *
  * <p>Whatever a file came through, it is copied into the app's own storage first, so the app can always
  * read it (it can't read other apps' files directly). The library calls the public methods from its own
@@ -33,14 +40,25 @@ import java.util.concurrent.LinkedBlockingQueue;
  */
 public final class MeadowActivity extends NativeActivity {
     private static final int PICK = 1;
+    private static final int PICK_MEDIA = 2;
+
+    /** The longest side of a picture for Claude, and of each still of a clip (which come by the dozen). */
+    private static final int PICTURE_EDGE = 1568;
+    private static final int STILL_EDGE = 1024;
+    private static final int MOST_STILLS = 16;
 
     // Static: Android can rebuild the activity while the file picker is in front.
     private static final LinkedBlockingQueue<String> opened = new LinkedBlockingQueue<>();
     private static volatile LinkedBlockingQueue<String> picking;
+    private static volatile LinkedBlockingQueue<String> pickingMedia;
+
+    private TypingView typing;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        typing = new TypingView(this);
+        addContentView(typing, new ViewGroup.LayoutParams(1, 1));
         if (state == null) {
             receive(getIntent());
         }
@@ -110,19 +128,18 @@ public final class MeadowActivity extends NativeActivity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_MEDIA) {
+            LinkedBlockingQueue<String> reply = pickingMedia;
+            List<Uri> media = picked(result, data);
+            if (reply != null) {
+                new Thread(() -> reply.add(prepare(media))).start();
+            }
+            return;
+        }
         if (request != PICK) {
             return;
         }
-        List<Uri> uris = new ArrayList<>();
-        if (result == Activity.RESULT_OK && data != null) {
-            ClipData clip = data.getClipData();
-            for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
-                uris.add(clip.getItemAt(i).getUri());
-            }
-            if (uris.isEmpty() && data.getData() != null) {
-                uris.add(data.getData());
-            }
-        }
+        List<Uri> uris = picked(result, data);
         LinkedBlockingQueue<String> reply = picking;
         if (uris.isEmpty()) {
             if (reply != null) {
@@ -133,6 +150,170 @@ public final class MeadowActivity extends NativeActivity {
         // Nobody is waiting when Android restarted the app behind the picker: open the files then.
         LinkedBlockingQueue<String> to = reply != null ? reply : opened;
         new Thread(() -> to.add(copyIn(uris))).start();
+    }
+
+    private static List<Uri> picked(int result, Intent data) {
+        List<Uri> uris = new ArrayList<>();
+        if (result == Activity.RESULT_OK && data != null) {
+            ClipData clip = data.getClipData();
+            for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+                uris.add(clip.getItemAt(i).getUri());
+            }
+            if (uris.isEmpty() && data.getData() != null) {
+                uris.add(data.getData());
+            }
+        }
+        return uris;
+    }
+
+    /**
+     * Shows Android's picker for pictures and clips and waits. Not for the main thread. The reply has a
+     * line per item, "item", its name, its length in milliseconds (-1 for a picture), its address and
+     * what went wrong, tab-separated, each followed by a line per picture: "still", its time, its path.
+     */
+    public String pickMedia() throws InterruptedException {
+        LinkedBlockingQueue<String> reply = new LinkedBlockingQueue<>();
+        pickingMedia = reply;
+        runOnUiThread(() -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*", "video/*"})
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try {
+                startActivityForResult(intent, PICK_MEDIA);
+            } catch (ActivityNotFoundException e) {
+                reply.add("!This device has no file picker");
+            }
+        });
+        try {
+            return reply.take();
+        } finally {
+            if (pickingMedia == reply) {
+                pickingMedia = null;
+            }
+        }
+    }
+
+    /** Claude reads JPEG pictures of a modest size, whatever the camera made. */
+    private String prepare(List<Uri> uris) {
+        File dir = new File(getCacheDir(), "ForClaude/" + System.currentTimeMillis());
+        if (!dir.mkdirs() && !dir.isDirectory()) {
+            return "!There is no room to prepare the pictures";
+        }
+        StringBuilder out = new StringBuilder();
+        int n = 0;
+        for (Uri uri : uris) {
+            String type = getContentResolver().getType(uri);
+            boolean clip = type != null && type.startsWith("video/");
+            long length = -1;
+            String problem = "";
+            StringBuilder stills = new StringBuilder();
+            try {
+                if (clip) {
+                    MediaMetadataRetriever video = new MediaMetadataRetriever();
+                    try {
+                        video.setDataSource(this, uri);
+                        String ms = video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                        length = ms == null ? 0 : Long.parseLong(ms);
+                        // About one a second, from a few for a short clip to a fixed most for a long one.
+                        int count = (int) Math.min(MOST_STILLS, Math.max(4, length / 1000));
+                        for (int i = 0; i < count; i++) {
+                            long at = length * (2 * i + 1) / (2 * count);
+                            Bitmap still = video.getFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST);
+                            if (still != null) {
+                                File file = new File(dir, n++ + ".jpg");
+                                write(still, STILL_EDGE, 82, file);
+                                stills.append("still\t").append(at).append('\t').append(file.getPath()).append('\n');
+                            }
+                        }
+                    } finally {
+                        video.release();
+                    }
+                } else {
+                    File file = new File(dir, n++ + ".jpg");
+                    write(picture(uri), PICTURE_EDGE, 90, file);
+                    stills.append("still\t0\t").append(file.getPath()).append('\n');
+                }
+            } catch (IOException | RuntimeException e) {
+                String why = e.getMessage();
+                problem = clip ? "its pictures could not be read" : "it could not be read as a picture";
+                problem += why == null ? "" : " (" + why.replaceAll("\\p{Cntrl}", " ") + ")";
+            }
+            out.append("item\t").append(nameOf(uri)).append('\t').append(length).append('\t').append(uri)
+                    .append('\t').append(problem).append('\n').append(stills);
+        }
+        return out.toString();
+    }
+
+    private Bitmap picture(Uri uri) throws IOException {
+        if (Build.VERSION.SDK_INT >= 28) {
+            // Also reads HEIC, and turns a photo the way it was taken.
+            ImageDecoder.Source source = ImageDecoder.createSource(getContentResolver(), uri);
+            return ImageDecoder.decodeBitmap(source, (decoder, info, s) -> {
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                int most = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                decoder.setTargetSampleSize(Math.max(1, most / PICTURE_EDGE));
+            });
+        }
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            Bitmap picture = in == null ? null : BitmapFactory.decodeStream(in);
+            if (picture == null) {
+                throw new IOException("unknown kind of picture");
+            }
+            return picture;
+        }
+    }
+
+    private static void write(Bitmap picture, int edge, int quality, File file) throws IOException {
+        int w = picture.getWidth();
+        int h = picture.getHeight();
+        float scale = Math.min(1f, (float) edge / Math.max(w, h));
+        Bitmap small = Bitmap.createBitmap(
+                Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), Bitmap.Config.ARGB_8888);
+        // JPEG has no transparency: see-through parts turn white, not black.
+        android.graphics.Canvas canvas = new android.graphics.Canvas(small);
+        canvas.drawColor(android.graphics.Color.WHITE);
+        canvas.drawBitmap(picture, null, new android.graphics.Rect(0, 0, small.getWidth(), small.getHeight()),
+                new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+        picture.recycle();
+        try (OutputStream out = new FileOutputStream(file)) {
+            small.compress(Bitmap.CompressFormat.JPEG, quality, out);
+        }
+        small.recycle();
+    }
+
+    /** Opens the Claude app (or a list of apps, without it) with the picture or clip at this address. */
+    public void sendToClaudeApp(String address) {
+        Uri uri = Uri.parse(address);
+        String type = getContentResolver().getType(uri);
+        Intent send = new Intent(Intent.ACTION_SEND)
+                .setType(type == null ? "image/*" : type)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(ClipData.newRawUri("", uri));
+        runOnUiThread(() -> {
+            try {
+                startActivity(new Intent(send).setPackage("com.anthropic.claude"));
+            } catch (ActivityNotFoundException | SecurityException e) {
+                startActivity(Intent.createChooser(send, null));
+            }
+        });
+    }
+
+    /** The text field being typed in: see TypingView. */
+    public void editText(int version, String text, int start, int end, int kind, boolean show) {
+        runOnUiThread(() -> typing.edit(version, text, start, end, kind, show));
+    }
+
+    /** No text field is being typed in. */
+    public void endText() {
+        runOnUiThread(() -> typing.end());
+    }
+
+    /** Waits for what the keyboard does next. */
+    public String nextTyped() throws InterruptedException {
+        return TypingView.typed.take();
     }
 
     public String clipboardText() {

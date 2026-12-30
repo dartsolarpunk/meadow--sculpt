@@ -17,7 +17,11 @@ pub(crate) fn pane(ui: &mut Ui, ed: &mut Editor) {
     note(ui, format!("{}. Two fingers move the view.", ed.select_hint()));
     caption(ui, "Pick");
     cells(ui, 2, |c| {
-        if c.choice(ed.select_objects, "Whole objects", "A pointer: tap objects to pick them, or drag a box over several") {
+        if c.choice(
+            ed.select_objects,
+            "Whole objects",
+            "A pointer: tap objects to pick them, or drag a box over several",
+        ) {
             ed.set_select_objects(true);
         }
         if c.choice(!ed.select_objects, "Part of one", "Draw a shape over part of the active object") {
@@ -128,7 +132,7 @@ fn objects_pane(ui: &mut Ui, ed: &mut Editor) {
             }
         }
     });
-    ui.checkbox(&mut ed.select_groups, "Pick whole groups")
+    ui.switch(&mut ed.select_groups, "Pick whole groups")
         .on_hover_text("On: tapping an object in a group picks everything in that group.");
     let ids = ed.selected_piece_ids();
     let names: Vec<String> = ids.iter().filter_map(|&id| ed.scene.get(id).map(|p| p.name.clone())).collect();
@@ -164,7 +168,11 @@ fn objects_pane(ui: &mut Ui, ed: &mut Editor) {
         if c.button(true, "Move, turn, scale", "Put the transform handles on everything picked") {
             ed.move_selection();
         }
-        if c.button(true, "Cloth…", "Open the cloth window with these objects: choose which are cloth and which are solid") {
+        if c.button(
+            true,
+            "Cloth…",
+            "Open the cloth window with these objects: choose which are cloth and which are solid",
+        ) {
             ed.finish_select_tool();
             ed.drape_open();
         }

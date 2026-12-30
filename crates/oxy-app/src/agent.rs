@@ -24,6 +24,8 @@ pub(crate) enum Apply {
     Screenshot,
     /// Finish off the UI thread (writing a file), then reply.
     Background(Box<dyn FnOnce() -> ToolResult + Send>),
+    /// Work the app's own controls or pointer, over the next frames.
+    Screen(Box<crate::agent_screen::Task>),
 }
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -32,6 +34,13 @@ struct Envelope {
     name: String,
     args: serde_json::Value,
     reply: Sender<ToolResult>,
+}
+
+struct ScreenCall {
+    task: Box<crate::agent_screen::Task>,
+    reply: Sender<ToolResult>,
+    revision: u64,
+    had_job: bool,
 }
 
 struct Bridge {
@@ -92,6 +101,9 @@ pub struct Inbox {
     held: Option<Envelope>,
     /// Background job being awaited: `(doc_id, reply_channel)`.
     pending_job: Option<(u64, Sender<ToolResult>)>,
+    /// A call working the app's own controls, and the undo revision and
+    /// running operation it began with.
+    screen: Option<ScreenCall>,
     /// Tab session id this inbox is latched to (`Some` for Python plugins).
     target_doc_id: Option<u64>,
     changes: Arc<oxy_mcp::state::SharedChanges>,
@@ -150,6 +162,7 @@ impl Inbox {
             closing,
             held: None,
             pending_job: None,
+            screen: None,
             target_doc_id: None,
             changes,
             origin,
@@ -171,6 +184,7 @@ impl Inbox {
             closing: Arc::new(AtomicBool::new(false)),
             held: None,
             pending_job: None,
+            screen: None,
             target_doc_id: None,
             changes: Arc::new(oxy_mcp::state::SharedChanges::default()),
             origin: Arc::new(AtomicU64::new(oxy_mcp::state::new_edit_origin())),
@@ -257,6 +271,22 @@ impl Inbox {
                 }
             }
         }
+        if let Some(mut call) = self.screen.take() {
+            let Some(result) = call.task.step(ed, ctx) else {
+                self.screen = Some(call);
+                return None;
+            };
+            ed.agent_label.clone_from(&self.label);
+            // The document may have been replaced: its history starts over.
+            tag(ed, call.revision.min(ed.history.revision()));
+            let waits = !call.had_job && !result.is_error && background_started(ed).is_some();
+            ed.agent_label = AGENT_LABEL.to_owned();
+            if waits {
+                self.pending_job = Some((ed.documents[ed.active_document].id, call.reply));
+                return None;
+            }
+            let _ = call.reply.send(result);
+        }
         loop {
             let env = if let Some(env) = self.held.take() {
                 env
@@ -323,6 +353,18 @@ impl Inbox {
                         return None;
                     }
                     Apply::Screenshot => return Some(env.reply),
+                    Apply::Screen(task) => {
+                        if self.target_doc_id.is_some() {
+                            let _ = env.reply.send(ToolResult::error("a plugin can't work the app's own controls"));
+                            continue;
+                        }
+                        self.screen =
+                            Some(ScreenCall { task, reply: env.reply, revision: ed.history.revision(), had_job: job });
+                        if let Some(ctx) = ctx {
+                            ctx.request_repaint();
+                        }
+                        return None;
+                    }
                     Apply::Background(work) => {
                         let reply = env.reply;
                         std::thread::spawn(move || {
@@ -1304,7 +1346,9 @@ mod tests {
                 assert!(!result.is_error, "{}", result.text);
                 assert!(result.text.contains("Agent: Draw"), "{}", result.text);
             }
-            Apply::PendingJob | Apply::Screenshot | Apply::Background(_) => panic!("stroke should finish immediately"),
+            Apply::PendingJob | Apply::Screenshot | Apply::Background(_) | Apply::Screen(_) => {
+                panic!("stroke should finish immediately")
+            }
         }
         assert_ne!(ed.scene.active().mesh.positions, before);
         assert!(ed.history.undo_labels().any(|label| label.starts_with("Agent:")));

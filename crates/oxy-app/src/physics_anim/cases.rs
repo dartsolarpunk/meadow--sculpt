@@ -37,8 +37,11 @@ fn assert_nothing_passes(e: &Editor, what: &str) {
     let cache = e.timeline.cache.as_ref().expect("baked");
     let last = cache.end;
     for f in (cache.start + 5..=last).step_by(5).chain([last]) {
-        let cloths: Vec<(Vec<Vec3>, &[[u32; 3]])> =
-            cache.cloth.iter().map(|t| (cache.cloth_at(t.piece, f).unwrap(), t.template.triangles.as_slice())).collect();
+        let cloths: Vec<(Vec<Vec3>, &[[u32; 3]])> = cache
+            .cloth
+            .iter()
+            .map(|t| (cache.cloth_at(t.piece, f).unwrap(), t.template.triangles.as_slice()))
+            .collect();
         for (i, (x, t)) in cloths.iter().enumerate() {
             let own = self_crossings(x, t).len();
             assert_eq!(own, 0, "{what}: cloth {i} goes through itself at frame {f}");
@@ -211,8 +214,7 @@ fn pins_painted_on_the_ball_hold_the_sheet_there_and_let_the_rest_fall() {
     let cache = e.timeline.cache.as_ref().unwrap();
     let (a, b) = (cache.cloth_at(ids[1], 20).unwrap(), cache.cloth_at(ids[1], 45).unwrap());
     let red_top: Vec<Vec3> = ball.iter().zip(&w).filter(|(_, w)| **w >= 0.99).map(|(p, _)| *p).collect();
-    let held: Vec<usize> =
-        (0..a.len()).filter(|&i| red_top.iter().any(|p| p.distance(a[i]) < 0.05)).collect();
+    let held: Vec<usize> = (0..a.len()).filter(|&i| red_top.iter().any(|p| p.distance(a[i]) < 0.05)).collect();
     assert!(held.len() > 4, "cloth lies on the red part");
     for &i in &held {
         assert!(a[i].distance(b[i]) < 0.01, "held cloth stays put, moved {}", a[i].distance(b[i]));
@@ -344,7 +346,11 @@ fn the_pointer_picks_several_objects_a_box_and_a_whole_group() {
     e.select_groups = false;
     e.frame();
     let [x, y, w, h] = e.canvas;
-    e.finish_area(SelectCombine::New, &[Vec2::new(x, y), Vec2::new(x + w, y + h)], crate::editor::SelectShape::Rectangle);
+    e.finish_area(
+        SelectCombine::New,
+        &[Vec2::new(x, y), Vec2::new(x + w, y + h)],
+        crate::editor::SelectShape::Rectangle,
+    );
     assert_eq!(e.selected_piece_ids().len(), 3, "{}", e.status);
     e.finish_select_tool();
     assert_eq!(e.scene.pieces[0].mesh.mask, mask, "picking objects leaves masks alone");

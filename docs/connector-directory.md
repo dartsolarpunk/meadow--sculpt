@@ -58,7 +58,7 @@ The connector offers exactly the Claude panel's tools: `oxy_mcp::tool_defs()`
 minus `HIDDEN_TOOLS` in `crates/oxy-app/src/claude_host.rs` (`screenshot`,
 `scene_state`, `changes`, `get_geometry`, `set_geometry`, `patch_geometry`,
 `get_viewport_state`, `set_viewport_image`, `clear_viewport_image`), served
-by `claude_host::mcp_tools()`. That is 38 tools, plus the relay's own
+by `claude_host::mcp_tools()`. That is 43 tools, plus the relay's own
 `meadow_status` while the app is away. The relay forwards the app's
 `tools/list` unchanged, so titles and annotations reach Claude as the app
 writes them.
@@ -110,6 +110,9 @@ user's sculpt data or files, even if undoable).
 | `run_command` | Run app command | D | no | generic command runner, kept (see below) |
 | `list_menus` | List menus | R | yes |  |
 | `run_menu` | Choose menu item | D | no | generic menu runner, kept (see below) |
+| `screen_controls` | List controls on screen | R | yes |  |
+| `use_control` | Use control on screen | D | no | presses or sets one control; the user's own are refused |
+| `viewport_gesture` | Press or drag in viewport | D | no | the tool in hand, worked by pointer |
 | `transform_piece` | Move, rotate or scale piece | D | no |  |
 | `piece_edit` | Edit piece | W | no | rename, show, hide, duplicate, solo |
 | `delete_piece` | Delete piece | D | no | split out of `piece_edit` |
@@ -179,6 +182,10 @@ annotated **destructive**, with their descriptions saying that a command may
 change or remove the user's work. `list_commands` and `list_menus` are
 read-only. That is honest, and Claude asks before each call unless the user
 allows the tool.
+
+`use_control` and `viewport_gesture` are the same kind of tool: they work the
+interface itself, so the owner's "every tool" holds for panels and hand tools
+too. What was said for the runners goes for them, below included.
 
 **For a directory listing this likely still fails.** The review criteria
 reject the "catch-all request tool" shape ("Don't ship a catch-all

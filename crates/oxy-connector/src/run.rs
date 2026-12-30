@@ -2,7 +2,7 @@
 //! reconnect with backoff. Runs on its own thread; the app reads [`Status`]
 //! each frame and sends [`Command`]s.
 
-use crate::config::{DeviceStore, RelayUrl};
+use crate::config::{DeviceStore, RelayUrl, SavedCode};
 use crate::device::{Command, Event, Tools, handle_frame};
 use crate::ws::{self, Message, WsError};
 use std::io::{Read, Write};
@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Keep-alive ping interval (also keeps NAT mappings open on a tablet).
 pub const PING_EVERY: Duration = Duration::from_secs(25);
@@ -45,8 +45,10 @@ pub struct Status {
     pub device: Option<String>,
     /// Claude apps paired with this device and not revoked.
     pub grants: usize,
-    /// The code to show, and when it stops working.
-    pub pairing: Option<(String, Instant)>,
+    /// The code to show, and when it stops working (on the clock: the device
+    /// may sleep meanwhile). It stays through a lost connection, because the
+    /// relay keeps it too.
+    pub pairing: Option<(String, SystemTime)>,
     pub last_call: Option<Instant>,
     pub last_tool: Option<String>,
     pub calls: u64,
@@ -103,6 +105,7 @@ impl Connector {
                     status: status_t,
                     commands: rx,
                     token: None,
+                    code_grants: 0,
                 };
                 run.main();
             })
@@ -153,6 +156,8 @@ struct Run<D: Dialer> {
     status: Arc<Mutex<Status>>,
     commands: Receiver<Command>,
     token: Option<String>,
+    /// Claude apps paired when the shown code was made.
+    code_grants: usize,
 }
 
 impl<D: Dialer> Run<D> {
@@ -163,6 +168,13 @@ impl<D: Dialer> Run<D> {
 
     fn main(&mut self) {
         self.token = self.store.as_ref().and_then(|s| s.load(&self.relay));
+        // Closed while the code was being typed into the browser: show it again.
+        if self.token.is_some()
+            && let Some(kept) = self.store.as_ref().and_then(|s| s.load_code(&self.relay, SystemTime::now()))
+        {
+            self.code_grants = kept.grants;
+            self.set(|s| s.pairing = Some((kept.code, kept.expires)));
+        }
         let mut backoff = Duration::from_secs(1);
         let mut retried_token = false;
         while !self.stop.load(Ordering::Relaxed) {
@@ -191,6 +203,7 @@ impl<D: Dialer> Run<D> {
                         let _ = store.clear();
                     }
                     self.token = None;
+                    self.show_code(None);
                     self.set(|s| s.notice = Some("The relay didn't know this device; registered it again.".into()));
                     continue;
                 }
@@ -205,10 +218,7 @@ impl<D: Dialer> Run<D> {
                     let wait = backoff.max(at_least);
                     backoff = (backoff * 2).min(MAX_BACKOFF);
                     let next = Instant::now() + wait;
-                    self.set(|s| {
-                        s.state = State::Retrying { error, next };
-                        s.pairing = None;
-                    });
+                    self.set(|s| s.state = State::Retrying { error, next });
                     wait
                 }
             };
@@ -246,7 +256,7 @@ impl<D: Dialer> Run<D> {
             while let Ok(command) = self.commands.try_recv() {
                 ws.send_text(&command.frame()).map_err(|e| Fail::Other(e.to_string(), Duration::ZERO))?;
                 if command == Command::CancelPair {
-                    self.set(|s| s.pairing = None);
+                    self.show_code(None);
                 }
             }
             if last_ping.elapsed() >= PING_EVERY {
@@ -255,7 +265,7 @@ impl<D: Dialer> Run<D> {
             }
             match ws.poll() {
                 Ok(Some(Message::Text(text))) => {
-                    let (reply, events) = handle_frame(&text, self.tools.as_mut(), Instant::now());
+                    let (reply, events) = handle_frame(&text, self.tools.as_mut(), SystemTime::now());
                     if let Some(reply) = reply {
                         ws.send_text(&reply).map_err(|e| Fail::Other(e.to_string(), Duration::ZERO))?;
                     }
@@ -276,6 +286,29 @@ impl<D: Dialer> Run<D> {
         }
     }
 
+    /// Show `code` (or none), and keep it for when the app comes back.
+    fn show_code(&mut self, code: Option<(String, SystemTime)>) {
+        self.code_grants = self.status.lock().unwrap_or_else(|e| e.into_inner()).grants;
+        if let Some(store) = &self.store {
+            let kept = code.clone().map(|(code, expires)| SavedCode { code, expires, grants: self.code_grants });
+            if let Err(e) = store.save_code(&self.relay, kept.as_ref()) {
+                self.set(|s| s.notice = Some(format!("Couldn't keep the code: {e}")));
+            }
+        }
+        self.set(|s| s.pairing = code);
+    }
+
+    /// How many Claude apps are paired now. One more than when the code was
+    /// made means the code was used, also when that happened while offline.
+    fn grants(&mut self, n: usize) {
+        let used = n > self.code_grants;
+        self.set(|s| s.grants = n);
+        if used {
+            self.show_code(None);
+        }
+        self.code_grants = self.code_grants.min(n);
+    }
+
     fn apply(&mut self, event: Event) {
         match event {
             Event::Registered { device, token } => {
@@ -287,18 +320,12 @@ impl<D: Dialer> Run<D> {
                 self.token = Some(token);
                 self.set(|s| s.device = Some(device));
             }
-            Event::Hello { device, grants } => self.set(|s| {
-                s.device = Some(device);
-                s.grants = grants;
-            }),
-            Event::Pairing { code, expires_at } => self.set(|s| s.pairing = code.zip(expires_at)),
-            Event::Grants(n) => self.set(|s| {
-                s.grants = n;
-                // A Claude app just paired: the code was used.
-                if n > 0 {
-                    s.pairing = None;
-                }
-            }),
+            Event::Hello { device, grants } => {
+                self.set(|s| s.device = Some(device));
+                self.grants(grants);
+            }
+            Event::Pairing { code, expires_at } => self.show_code(code.zip(expires_at)),
+            Event::Grants(n) => self.grants(n),
             Event::Call { tool } => self.set(|s| {
                 s.calls += 1;
                 s.last_call = Some(Instant::now());
@@ -445,6 +472,46 @@ mod tests {
         wait_for(|| matches!(connector.status().state, State::Stopped(_)));
         assert!(store.load(&relay).is_none());
         wait_for(|| connector.is_finished());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The user leaves for the browser to type the code: Android drops the
+    /// connection, or closes the app altogether. The code stays until it is used.
+    #[test]
+    fn the_code_stays_through_a_lost_connection_and_a_restart_until_it_is_used() {
+        let dir = std::env::temp_dir().join(format!("oxy-connector-code-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = DeviceStore::in_dir(&dir);
+        let relay = RelayUrl::parse("https://relay.test").unwrap();
+        store.save(&relay, &format!("msd_{}_{}", "5".repeat(32), "6".repeat(64))).unwrap();
+        let hello = |grants: usize| json!({"t": "hello", "device": "5".repeat(32), "grants": grants});
+        let start = |pipes: Vec<Pipe>| {
+            let dialer = PipeDialer { pipes: Arc::new(Mutex::new(pipes)) };
+            Connector::start(dialer, relay.clone(), Some(store.clone()), Box::new(Tool), Arc::new(|| {})).unwrap()
+        };
+        let shown = |c: &Connector| c.status().pairing.map(|(code, _)| code);
+
+        let (first, second) = (Pipe::default(), Pipe::default());
+        let connector = start(vec![first.clone(), second.clone()]);
+        accept(&first, &[hello(1), json!({"t": "pairing", "code": "ABCD-EFGH", "expires_in": 600})]);
+        wait_for(|| shown(&connector).as_deref() == Some("ABCD-EFGH"));
+        *first.eof.lock().unwrap() = true;
+        wait_for(|| matches!(connector.status().state, State::Retrying { .. }));
+        assert_eq!(shown(&connector).as_deref(), Some("ABCD-EFGH"), "still shown while reconnecting");
+        accept(&second, &[hello(1)]);
+        wait_for(|| connector.status().state == State::Online);
+        assert_eq!(shown(&connector).as_deref(), Some("ABCD-EFGH"), "and after");
+        drop(connector);
+
+        // Android closed the app. It opens again before the code was used, then after.
+        let third = Pipe::default();
+        let connector = start(vec![third.clone()]);
+        wait_for(|| shown(&connector).as_deref() == Some("ABCD-EFGH"));
+        accept(&third, &[hello(2)]);
+        wait_for(|| connector.status().grants == 2);
+        wait_for(|| shown(&connector).is_none());
+        assert!(store.load_code(&relay, SystemTime::now()).is_none(), "used, so not kept");
+        drop(connector);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

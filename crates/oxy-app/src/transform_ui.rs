@@ -20,9 +20,15 @@ const MODES: [GizmoMode; 4] = [GizmoMode::Move, GizmoMode::Rotate, GizmoMode::Sc
 fn mode_hint(mode: GizmoMode) -> &'static str {
     match mode {
         GizmoMode::Move => "Drag an arrow to move along it, a square to slide flat, or the middle to move freely.",
-        GizmoMode::Rotate => "Drag a colored ring to turn around it, or the dashed outer ring to turn it flat to the screen.",
-        GizmoMode::Scale => "Drag a cube to stretch along it, or the brown ring to change the size evenly in all directions.",
-        GizmoMode::Combined => "Arrows move, colored rings turn and cubes stretch. The brown ring changes the size in all directions, and the dashed ring outside it turns the piece flat to the screen.",
+        GizmoMode::Rotate => {
+            "Drag a colored ring to turn around it, or the dashed outer ring to turn it flat to the screen."
+        }
+        GizmoMode::Scale => {
+            "Drag a cube to stretch along it, or the brown ring to change the size evenly in all directions."
+        }
+        GizmoMode::Combined => {
+            "Arrows move, colored rings turn and cubes stretch. The brown ring changes the size in all directions, and the dashed ring outside it turns the piece flat to the screen."
+        }
     }
 }
 

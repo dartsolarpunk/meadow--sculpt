@@ -88,6 +88,8 @@ pub struct App {
     instance_uploaded: std::collections::HashMap<u64, u64>,
     /// Android: off screen, with no window to draw into until `resumed`.
     paused: bool,
+    /// Android's on-screen keyboard.
+    keyboard: crate::soft_keyboard::Keyboard,
     fur_preview: crate::fur::Preview,
     /// Middle button held over a panel: last pointer position, for drag-scrolling.
     mmb_scroll: Option<Vec2>,
@@ -377,6 +379,7 @@ impl App {
             material_slots: vec![None; oxy_render::MATERIAL_SLOTS as usize],
             instance_uploaded: Default::default(),
             paused: false,
+            keyboard: Default::default(),
             fur_preview: Default::default(),
             mmb_scroll: None,
             last_pressure: None,
@@ -913,6 +916,10 @@ impl App {
         }
         self.editor.window_maximized = g.window.is_maximized();
         raw.screen_rect = screen_rect;
+        crate::agent_screen::before(&self.egui_ctx, &mut self.editor, &mut raw.events);
+        if crate::dialogs::has_keyboard() {
+            self.keyboard.before(&self.egui_ctx, &mut raw.events);
+        }
         poll_background(&mut self.editor);
         let mut action = None;
         let mut canvas = egui::Rect::NOTHING;
@@ -924,6 +931,7 @@ impl App {
                 action = Some(a);
             }
         });
+        crate::agent_screen::after(&self.egui_ctx, ed, &mut out.platform_output, &mut action);
         if let Some(request) = ed.window_request.take() {
             use crate::title_bar::WindowRequest as W;
             match request {
@@ -968,6 +976,13 @@ impl App {
             if let egui::OutputCommand::CopyText(text) = command {
                 crate::dialogs::set_clipboard_text(text);
             }
+        }
+        if crate::dialogs::has_keyboard() {
+            if let Some(field) = self.keyboard.after(&self.egui_ctx, &out.platform_output) {
+                crate::dialogs::keyboard(field.as_ref());
+            }
+            // The keyboard comes up for its own field, not for the whole window.
+            out.platform_output.ime = None;
         }
         g.egui_state.handle_platform_output(&g.window, out.platform_output);
         let ppp = out.pixels_per_point;
@@ -1046,11 +1061,10 @@ impl App {
             sculpt_operand != Some(id) && covered_boolean_tools.as_ref().is_some_and(|tools| tools.contains(&Some(id)))
         };
         let pin_hidden: Vec<u64> = ed.scene.pieces.iter().map(|p| p.id).filter(|&id| ed.pin_hides(id)).collect();
-        let shown =
-            |p: &oxy_doc::Piece| {
-                let there = p.visible && !boolean_hidden(p.id) && !pin_hidden.contains(&p.id);
-                compare.map_or(there, |pair| pair.contains(&p.id))
-            };
+        let shown = |p: &oxy_doc::Piece| {
+            let there = p.visible && !boolean_hidden(p.id) && !pin_hidden.contains(&p.id);
+            compare.map_or(there, |pair| pair.contains(&p.id))
+        };
 
         let ids: Vec<u64> = ed.scene.pieces.iter().filter(|p| shown(p)).map(|p| p.id).collect();
         // A hidden source still supplies the geometry of copies on a shown host.
@@ -1174,8 +1188,11 @@ impl App {
             })
             .collect();
         // The objects picked with the Select tool's pointer stand out in amber.
-        let objects_picked: Vec<u64> =
-            if compare.is_none() && pin_painted.is_none() && ed.pointer_picking() { ed.selected_piece_ids() } else { Vec::new() };
+        let objects_picked: Vec<u64> = if compare.is_none() && pin_painted.is_none() && ed.pointer_picking() {
+            ed.selected_piece_ids()
+        } else {
+            Vec::new()
+        };
         for &id in &objects_picked {
             let amber = oxy_doc::viewport::MatcapColor { tint: [255, 186, 84], brightness: 125 };
             draw_colors.insert(id, crate::matcap_color_ui::linear_color(amber));

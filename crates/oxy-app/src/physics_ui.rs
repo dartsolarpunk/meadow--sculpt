@@ -178,6 +178,7 @@ enum Icon {
 /// A square button with a painted icon (no font glyphs needed).
 fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    crate::widgets::named(&response, Some(on), tip);
     let v = ui.visuals();
     let accent = v.selection.stroke.color;
     let fill = if response.is_pointer_button_down_on() {
@@ -366,6 +367,7 @@ fn live_switch(ui: &mut Ui, ed: &mut Editor, size: f32) {
     let v = ui.visuals().clone();
     let accent = v.selection.stroke.color;
     let (rect, response) = ui.allocate_exact_size(vec2(size * 1.9, size), Sense::click());
+    crate::widgets::named(&response, Some(on), "Live physics");
     let painter = ui.painter();
     let fill = if on {
         v.selection.bg_fill.gamma_multiply(0.6)
@@ -430,6 +432,7 @@ fn track(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32, after: f32) 
     // Leave room for the end field and whatever follows the track in this row.
     let w = (ui.available_width() - 56.0 - after).max(120.0);
     let (rect, response) = ui.allocate_exact_size(vec2(w, size), Sense::click_and_drag());
+    crate::widgets::named_area(&response, "Timeline: drag to a frame");
     let e = ui
         .add(egui::DragValue::new(&mut end).range(start..=start + oxy_doc::physics::MAX_FRAMES - 1).speed(0.25))
         .on_hover_text("Range end");

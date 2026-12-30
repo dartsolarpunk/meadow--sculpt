@@ -139,6 +139,7 @@ fn paint_lock(p: &egui::Painter, rect: egui::Rect, locked: bool, c: Color32) {
 fn lock_button(ui: &mut Ui, locked: bool, tip: &str) -> egui::Response {
     let size = egui::Vec2::splat(ui.spacing().interact_size.y.max(22.0));
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    crate::widgets::named(&response, Some(locked), tip);
     if ui.is_rect_visible(rect) {
         let v = ui.visuals();
         if response.hovered() {

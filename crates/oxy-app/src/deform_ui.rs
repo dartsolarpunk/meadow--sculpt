@@ -445,6 +445,7 @@ fn deform_row(ui: &mut Ui, ed: &mut Editor, kind: Deformer) {
         let dragging = ed.deform_drag.as_ref().filter(|d| d.kind == kind).map(|d| d.amount);
         let (rect, resp) = ui.allocate_exact_size(vec2(width, AXIS_SIZE.y), Sense::click_and_drag());
         let resp = tips::hover(resp, kind.help());
+        crate::widgets::named_area(&resp, &format!("{} amount", kind.label()));
         if resp.drag_started() && ed.deform_begin(kind) {
             // Measure from where the press was, so the movement that
             // started the drag counts too.

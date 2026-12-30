@@ -224,10 +224,15 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
 ## Claude in the app
 
 **Claude** (top bar, or **☰ > Claude…** under Plugins) shows both ways to work with Claude, step by step. **Chat here with an API key** opens a chat with Claude, who can run the app for you: menus and commands, brushes, pieces,
-transforms, physics (roles, settings, bake, play), export, the camera and strokes in the viewport. Every change is one
-undo step labelled **Claude:**, and each tool call shows in the chat as it runs. Type with the keyboard, or on a
-tablet tap the box to bring up the on-screen keyboard (its dictation key works too; a hands-free voice mode is
-designed but not in this build).
+transforms, physics (roles, settings, bake, play), export, the camera and strokes in the viewport, and the buttons and
+sliders inside every panel and window (fur, Tessera, cloth, garments, lights, plugin panels) and the tools worked by
+hand in the view. Every change is one undo step labelled **Claude:**, and each tool call shows in the chat as it runs.
+Type with the keyboard, or on a tablet tap the box to bring up the on-screen keyboard; its microphone works too (a
+hands-free voice mode is designed but not in this build). Installing or running outside code, updates, web pages, file
+choosers and questions about unsaved work stay with you.
+
+- **Attach** pictures, and on Android video clips. Claude's API takes no video, so a clip goes as up to 16 still frames
+  without sound. **Claude app** beside an attachment hands it to the Claude app through Android's share.
 
 - **Your own key, off by default.** On the first visit, tick *Let Claude use the internet* and paste an API key
   from the [Anthropic Console](https://platform.claude.com) (API keys). The key stays on this device, in its own file

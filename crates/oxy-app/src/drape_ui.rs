@@ -15,8 +15,8 @@
 //! a decimated proxy (`physics_anim::PROXY_ABOVE`), and one with only a few points on a finer mesh.
 
 use crate::editor::{Drag, Editor};
-use crate::physics_anim::{PROXY_ABOVE, can_be};
 use crate::panel_kit::cells;
+use crate::physics_anim::{PROXY_ABOVE, can_be};
 use crate::physics_ui::{axis_combo, bake_button, cloth_role_ui};
 use crate::pin_paint::{PinBrush, heat};
 use crate::widgets::SwitchExt as _;
@@ -56,11 +56,11 @@ impl Editor {
         // becomes cloth.
         let physics = self.physics();
         let picked = self.selected_piece_ids();
-        let able = |id: &u64| {
-            self.scene.get(*id).is_some_and(|p| p.visible && can_be(p, Role::Cloth(ClothRole::default())))
-        };
+        let able =
+            |id: &u64| self.scene.get(*id).is_some_and(|p| p.visible && can_be(p, Role::Cloth(ClothRole::default())));
         let cloth = |id: &u64| able(id) && matches!(physics.role_of(*id), Role::Cloth(_));
-        let existing = picked.iter().copied().find(cloth).or_else(|| self.scene.pieces.iter().map(|p| p.id).find(cloth));
+        let existing =
+            picked.iter().copied().find(cloth).or_else(|| self.scene.pieces.iter().map(|p| p.id).find(cloth));
         let Some(piece) = existing.or_else(|| picked.iter().copied().find(able)) else {
             self.status = "Drape needs a visible, editable mesh without subdivision levels.".into();
             return;
@@ -76,9 +76,8 @@ impl Editor {
         if self.timeline.frame < p.start || self.timeline.frame > p.end {
             self.timeline.frame = p.start;
         }
-        self.status = format!(
-            "{name} is the cloth and everything else is solid. Change that in the list, then Simulate."
-        );
+        self.status =
+            format!("{name} is the cloth and everything else is solid. Change that in the list, then Simulate.");
     }
 
     /// The settings a drape of the garment uses: the scene's physics (with the wind off for a
@@ -100,17 +99,15 @@ impl Editor {
             p.pin_to.retain(|(_, body)| *body != id);
         }
         p.set_role(id, role);
-        let other = self
-            .scene
-            .pieces
-            .iter()
-            .find(|q| q.visible && matches!(p.role_of(q.id), Role::Cloth(_)))
-            .map(|q| q.id);
+        let other =
+            self.scene.pieces.iter().find(|q| q.visible && matches!(p.role_of(q.id), Role::Cloth(_))).map(|q| q.id);
         if let Some(session) = &mut self.drape {
             session.assumed = false;
             if matches!(role, Role::Cloth(_)) {
                 session.piece = id;
-            } else if id == session.piece && let Some(other) = other {
+            } else if id == session.piece
+                && let Some(other) = other
+            {
                 session.piece = other;
             }
         }
@@ -304,8 +301,10 @@ fn paint_panel(ui: &mut egui::Ui, ed: &mut Editor, piece: u64) {
     });
     crate::panel_kit::row(ui, "Size", |ui| ui.add(egui::Slider::new(&mut paint.radius, 6.0..=160.0).logarithmic(true)));
     crate::panel_kit::row(ui, "Strength", |ui| {
-        ui.add(egui::Slider::new(&mut paint.strength, 0.05..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)))
-            .on_hover_text("How firmly the middle of a stroke holds: 100% is red, fully pinned");
+        ui.add(
+            egui::Slider::new(&mut paint.strength, 0.05..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+        )
+        .on_hover_text("How firmly the middle of a stroke holds: 100% is red, fully pinned");
     });
     let (mut clear, mut all, mut done) = (false, false, false);
     cells(ui, 3, |c| {
@@ -372,8 +371,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
     let several = rows.iter().filter(|r| r.picked).count() > 1;
     let cloths: Vec<(u64, String)> =
         rows.iter().filter(|r| matches!(r.role, Role::Cloth(_))).map(|r| (r.id, r.name.clone())).collect();
-    let solids: Vec<(u64, String)> =
-        rows.iter().filter(|r| is_body(r.role)).map(|r| (r.id, r.name.clone())).collect();
+    let solids: Vec<(u64, String)> = rows.iter().filter(|r| is_body(r.role)).map(|r| (r.id, r.name.clone())).collect();
     let target = view.pin_target(garment).filter(|t| solids.iter().any(|(id, _)| id == t));
     let mut pin_to = target;
     let painted = target
@@ -466,8 +464,10 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                                     let is_cloth = matches!(row.role, Role::Cloth(_));
                                     let on = is_cloth && row.id == garment;
                                     let text = egui::RichText::new(&row.name);
-                                    let r = ui
-                                        .add(egui::Label::new(if on { text.strong() } else { text }).sense(egui::Sense::click()));
+                                    let r = ui.add(
+                                        egui::Label::new(if on { text.strong() } else { text })
+                                            .sense(egui::Sense::click()),
+                                    );
                                     if r.clicked() && is_cloth {
                                         show_cloth = row.id;
                                     }
@@ -495,39 +495,49 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                         if vertices > PROXY_ABOVE {
                             ui.weak("Dense cloth: simulated on a lighter proxy, then carried back to every point.");
                         }
-                        egui::CollapsingHeader::new("Pins: where the cloth is held").default_open(true).show(ui, |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("Pin to");
-                                let text = target
-                                    .and_then(|t| solids.iter().find(|(id, _)| *id == t))
-                                    .map_or("Nothing", |(_, n)| n.as_str());
-                                egui::ComboBox::from_id_salt("drape_pin_to").selected_text(text).show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut pin_to, None, "Nothing");
-                                    for (id, name) in &solids {
-                                        ui.push_id(id, |ui| ui.selectable_value(&mut pin_to, Some(*id), name));
+                        egui::CollapsingHeader::new("Pins: where the cloth is held").default_open(true).show(
+                            ui,
+                            |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label("Pin to");
+                                    let text = target
+                                        .and_then(|t| solids.iter().find(|(id, _)| *id == t))
+                                        .map_or("Nothing", |(_, n)| n.as_str());
+                                    egui::ComboBox::from_id_salt("drape_pin_to").selected_text(text).show_ui(
+                                        ui,
+                                        |ui| {
+                                            ui.selectable_value(&mut pin_to, None, "Nothing");
+                                            for (id, name) in &solids {
+                                                ui.push_id(id, |ui| ui.selectable_value(&mut pin_to, Some(*id), name));
+                                            }
+                                        },
+                                    );
+                                    if ui
+                                        .add_enabled(!solids.is_empty(), egui::Button::new("Paint pins…"))
+                                        .on_hover_text(
+                                            "Paint on the object where it holds the cloth: red is fully pinned",
+                                        )
+                                        .clicked()
+                                    {
+                                        paint = pin_to.or_else(|| solids.first().map(|(id, _)| *id));
                                     }
                                 });
-                                if ui
-                                    .add_enabled(!solids.is_empty(), egui::Button::new("Paint pins…"))
-                                    .on_hover_text("Paint on the object where it holds the cloth: red is fully pinned")
-                                    .clicked()
-                                {
-                                    paint = pin_to.or_else(|| solids.first().map(|(id, _)| *id));
-                                }
-                            });
-                            if target.is_some() {
-                                heat_legend(ui);
-                                ui.horizontal(|ui| {
-                                    ui.weak(match painted {
-                                        0 if !any_paint => "Nothing painted yet.".into(),
-                                        n => format!("{}% of it is painted.", n.max(1)),
+                                if target.is_some() {
+                                    heat_legend(ui);
+                                    ui.horizontal(|ui| {
+                                        ui.weak(match painted {
+                                            0 if !any_paint => "Nothing painted yet.".into(),
+                                            n => format!("{}% of it is painted.", n.max(1)),
+                                        });
+                                        clear_paint = any_paint && ui.small_button("Clear").clicked();
                                     });
-                                    clear_paint = any_paint && ui.small_button("Clear").clicked();
-                                });
-                            } else {
-                                ui.weak("Pick an object and paint where it holds the cloth, like a belt round a waist.");
-                            }
-                        });
+                                } else {
+                                    ui.weak(
+                                        "Pick an object and paint where it holds the cloth, like a belt round a waist.",
+                                    );
+                                }
+                            },
+                        );
                         egui::CollapsingHeader::new("Cloth").default_open(true).show(ui, |ui| {
                             cloth_role_ui(ui, role, &groups);
                         });
@@ -600,7 +610,6 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                         .button("Physics & animation…")
                         .on_hover_text("All the scene's physics settings and every piece's role")
                         .clicked();
-
                 });
             });
         });

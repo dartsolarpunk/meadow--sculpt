@@ -105,6 +105,13 @@ as they start and finish, with their results and numbers).\n\
 - Everything in the menus and the command palette can be run with list_commands / run_command and \
 list_menus / run_menu. Prefer the typed tools (strokes, brushes, primitives, transform_piece, \
 piece_edit, delete_piece, select_pieces, cloth_pins, the physics_ tools, camera, export) when one fits.\n\
+- The rest of the app is worked as the user works it: screen_controls lists the windows, panels and \
+controls on the screen, use_control presses or sets one, and viewport_gesture presses and drags in the \
+view with the tool in hand (handles, selection shapes, cut lines, tubes, combing fur). Open the tool's window or \
+section first, then list its controls. Where things are: fur is Materials > Fur in the side panel; the \
+Tessera remesh is Projection Remesh (Tessera) under Topology; Drape garment, Cloth Filter, hair and \
+Physics & animation are under Tools; installed plugins are in the Plugins menu.\n\
+- The user may attach pictures. A clip arrives as still frames from it, in order, without its sound.\n\
 - Every change you make is one undo step labelled \"Claude:\", so the user can undo it. Make small \
 changes, check the result, and say what you changed.\n\
 - view_snapshot shows you the viewport only while the user has switched on 'Let Claude see the model'. \
@@ -170,34 +177,42 @@ pub fn headers(key: &ApiKey, cfg: &RequestConfig) -> Vec<(String, String)> {
     h
 }
 
+/// How [`error_text`] starts when the key's account has no credit left, so
+/// the panel can offer the page to add some.
+pub const NO_CREDIT: &str = "Your Anthropic API account has no credit left.";
+/// Where API credit is added.
+pub const BILLING_PAGE: &str = "https://platform.claude.com/settings/billing";
+
 /// The message of an API error body (`{"type":"error","error":{...}}`),
-/// in words for the panel.
+/// in words for the panel: what to do first, then what the API said.
 pub fn error_text(status: u16, body: &str) -> String {
     let parsed: Option<Value> = serde_json::from_str(body).ok();
     let kind = parsed.as_ref().and_then(|v| v["error"]["type"].as_str()).unwrap_or_default().to_owned();
     let message = parsed.as_ref().and_then(|v| v["error"]["message"].as_str()).unwrap_or_default().to_owned();
+    let credit = format!(
+        "{NO_CREDIT} Add credit on Anthropic's billing page, or use My Claude, which runs on your Claude plan."
+    );
     let hint = match (status, kind.as_str()) {
+        _ if message.contains("credit balance") => &credit,
+        (402, _) | (_, "billing_error") => &credit,
         (401, _) | (_, "authentication_error") => {
-            "The API key was refused. Check it in Settings > Claude (keys come from the Anthropic Console)."
+            "The API key was refused. Put in another one under Options (keys come from the Anthropic Console)."
         }
         (403, _) | (_, "permission_error") => "This API key may not use that model.",
-        (404, _) | (_, "not_found_error") => "The model was not found: pick another in the Claude panel.",
-        (429, _) | (_, "rate_limit_error") => "Rate limited: wait a moment and send again.",
-        (529, _) | (_, "overloaded_error") => "The API is overloaded right now: try again shortly.",
-        (413, _) | (_, "request_too_large") => "The conversation is too large: start a new chat.",
+        (404, _) | (_, "not_found_error") => "The model was not found. Pick another one under Options.",
+        (429, _) | (_, "rate_limit_error") => "Too many requests for now. Wait a moment and send again.",
+        (529, _) | (_, "overloaded_error") => "Claude is very busy right now. Try again shortly.",
+        (413, _) | (_, "request_too_large") => "This chat has grown too large. Start a new one under Options.",
         _ => "",
     };
-    let mut text = format!("HTTP {status}");
+    let mut said = format!("HTTP {status}");
     if !kind.is_empty() {
-        text.push_str(&format!(" ({kind})"));
+        said.push_str(&format!(", {kind}"));
     }
     if !message.is_empty() {
-        text.push_str(&format!(": {message}"));
+        said.push_str(&format!(": {message}"));
     }
-    if !hint.is_empty() {
-        text.push_str(&format!(". {hint}"));
-    }
-    text
+    if hint.is_empty() { format!("The Claude API answered with an error. {said}") } else { format!("{hint}\n{said}") }
 }
 
 /// Statuses worth one more try after a pause.
@@ -244,7 +259,10 @@ mod tests {
         let body = r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#;
         let text = error_text(401, body);
         assert!(text.contains("invalid x-api-key") && text.contains("Anthropic Console"), "{text}");
-        assert!(error_text(500, "not json").starts_with("HTTP 500"));
+        assert!(error_text(500, "not json").ends_with("HTTP 500"));
+        let body = r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}"#;
+        let text = error_text(400, body);
+        assert!(text.starts_with(NO_CREDIT) && text.contains("too low"), "{text}");
         assert!(retryable(529) && !retryable(400));
     }
 }

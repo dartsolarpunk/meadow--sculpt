@@ -325,6 +325,7 @@ fn profile_editor(ui: &mut egui::Ui, tube: &mut crate::tube::TubeEdit) {
     // tube's normal thickness (the faint circle).
     let side = ui.available_width().clamp(160.0, 240.0);
     let (resp, painter) = ui.allocate_painter(egui::vec2(side, side), egui::Sense::click_and_drag());
+    crate::widgets::named_area(&resp, "Tube profile: drag its points");
     let rect = resp.rect;
     let extent = 1.4;
     let to_screen = |p: Vec2| {

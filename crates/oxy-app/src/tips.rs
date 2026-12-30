@@ -692,7 +692,9 @@ pub fn gizmo_handle_tip(mode: GizmoMode, handle: Handle) -> &'static str {
         (GizmoMode::Scale, Handle::Axis(0)) => "Drag to scale left and right. Masked parts stay put.",
         (GizmoMode::Scale, Handle::Axis(1)) => "Drag to scale up and down. Masked parts stay put.",
         (GizmoMode::Scale, Handle::Axis(2)) => "Drag to scale forward and back. Masked parts stay put.",
-        (GizmoMode::Scale, Handle::Center) => "Drag outward to grow, inward to shrink, evenly in all directions. Masked parts stay put.",
+        (GizmoMode::Scale, Handle::Center) => {
+            "Drag outward to grow, inward to shrink, evenly in all directions. Masked parts stay put."
+        }
         (GizmoMode::Move, Handle::Plane(_)) => "Drag to move in this plane (along both of its axes). Shift snaps.",
         (GizmoMode::Scale, Handle::Plane(_)) => "Drag to scale along both axes of this plane. Shift snaps.",
         (GizmoMode::Rotate, Handle::Plane(_)) => "Drag to spin around the view direction.",

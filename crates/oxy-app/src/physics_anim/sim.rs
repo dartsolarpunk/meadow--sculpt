@@ -160,8 +160,7 @@ struct StandIn {
 
 impl StandIn {
     fn new(b: &BodyInput) -> Self {
-        let coarse =
-            oxy_topo::decimate(&Mesh::new(b.positions.clone(), b.triangles.clone()), BODY_TRIANGLES).to_data();
+        let coarse = oxy_topo::decimate(&Mesh::new(b.positions.clone(), b.triangles.clone()), BODY_TRIANGLES).to_data();
         Self {
             nearest: meadow_sim::nearest_points(&coarse.positions, &b.positions),
             embedding: Embedding::new(&coarse.positions, &b.positions, &b.triangles),
@@ -278,9 +277,9 @@ impl Sim {
         let mut moves = Vec::new();
         for b in bodies_in {
             let same = before.and_then(|s| {
-                s.bodies.iter().find(|o| {
-                    o.piece == b.piece && o.topology == b.topology && o.vertices == b.positions.len()
-                })
+                s.bodies
+                    .iter()
+                    .find(|o| o.piece == b.piece && o.topology == b.topology && o.vertices == b.positions.len())
             });
             let stand_in = match same {
                 Some(o) => o.stand_in.clone(),

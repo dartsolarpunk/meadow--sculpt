@@ -356,8 +356,7 @@ impl Editor {
                 .map(|i| i as u32)
                 .collect();
             if !changed.is_empty() {
-                let weights: Vec<f32> =
-                    (0..n).map(|i| painted.map_or(0.0, |w| f32::from(w[i]) / 255.0)).collect();
+                let weights: Vec<f32> = (0..n).map(|i| painted.map_or(0.0, |w| f32::from(w[i]) / 255.0)).collect();
                 view.recolor(source, &weights, &changed);
             }
         }

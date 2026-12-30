@@ -2743,6 +2743,7 @@ fn theme_note(t: ThemePreset) -> &'static str {
 /// button, and an accent dot, with its name under it.
 fn theme_card(ui: &mut Ui, ed: &Editor, theme: ThemePreset, selected: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(116.0, 92.0), egui::Sense::click());
+    widgets::named(&response, Some(selected), theme.label());
     let mut p = theme_palette(theme, theme == ThemePreset::HighContrast);
     if !ed.high_contrast && theme != ThemePreset::HighContrast {
         p = p.adjusted(ed.ui_tint_color, ed.ui_tint_intensity, ed.ui_brightness);
@@ -2881,6 +2882,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
             ui.horizontal(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
+                widgets::named(&resp, Some(ed.accent == a), a.label());
                 ui.painter().rect_filled(rect, widgets::rounding(3.0), Color32::from_rgb(r, g, b));
                 let label = ui.selectable_label(ed.accent == a, short_label(a.label())).on_hover_text(a.label());
                 if resp.clicked() || label.clicked() {
@@ -3133,6 +3135,7 @@ fn theme_tab_layout_scale(ui: &mut Ui, ed: &mut Editor) {
         for c in CornerStyle::ALL {
             let selected = ed.corner_style == c;
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(84.0, 56.0), egui::Sense::click());
+            widgets::named(&resp, Some(selected), c.label());
             let painter = ui.painter_at(rect);
             let sample = egui::Rect::from_center_size(rect.center() - egui::vec2(0.0, 8.0), egui::vec2(56.0, 22.0));
             let r = c.radius_pt().min(11.0);
@@ -3166,6 +3169,7 @@ fn theme_tab_layout_scale(ui: &mut Ui, ed: &mut Editor) {
         for size in SliderSize::ALL {
             let selected = ed.slider_size == size;
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(84.0, 56.0), egui::Sense::click());
+            widgets::named(&resp, Some(selected), size.label());
             let painter = ui.painter_at(rect);
             let accent = ui.visuals().selection.stroke.color;
             // A sample bar at the thickness this choice gives in the current
@@ -3517,6 +3521,8 @@ fn tab_strip(ui: &mut Ui, ed: &mut Editor, scroll_max_w: f32) {
                         .interact(body_rect, ui.make_persistent_id(("tab_body", doc_id)), egui::Sense::click_and_drag())
                         .on_hover_text(tooltip);
 
+                    let open = i == ed.active_document;
+                    widgets::named(&tab_interact, Some(open), &format!("Tab: {title_text}"));
                     if tab_interact.dragged() {
                         tab_interact.dnd_set_drag_payload(i);
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -3730,6 +3736,7 @@ fn toolbar(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bo
                 crate::title_bar::paint_logo(ui, egui::Rect::from_center_size(logo.center(), egui::Vec2::splat(20.0)));
                 // Three painted bars (the interface font has no ☰).
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(32.0, 28.0), egui::Sense::click());
+                widgets::named(&response, None, "Main menu");
                 let w = ui.style().interact(&response);
                 if widgets::meadow_style() {
                     if response.hovered() {
@@ -6185,7 +6192,11 @@ fn paint_transform_gizmo(
         if let Some(radius) = layout.scale_ring {
             let hot = hover == Some(Handle::ScaleAll) || !combined && hover == Some(Handle::Center);
             let col = if hot { Color32::from_rgb(245, 200, 140) } else { SCALE_RING_COLOR };
-            painter.circle_stroke(c, radius / ppp, EStroke::new(if hot { 8.0 } else { 6.5 }, Color32::from_black_alpha(130)));
+            painter.circle_stroke(
+                c,
+                radius / ppp,
+                EStroke::new(if hot { 8.0 } else { 6.5 }, Color32::from_black_alpha(130)),
+            );
             painter.circle_stroke(c, radius / ppp, EStroke::new(if hot { 5.5 } else { 4.0 }, col));
         }
         let hot = hover == Some(Handle::Center);
@@ -6234,6 +6245,7 @@ fn orientation_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
     let pos = canvas.right_top() + egui::vec2(-size - OVERLAY_MARGIN, OVERLAY_MARGIN);
     egui::Area::new(egui::Id::unique("orientation_gizmo")).fixed_pos(pos).show(ctx, |ui| {
         let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click_and_drag());
+        widgets::named_area(&response, "View axes: drag to turn the view, press an axis to face it");
         if response.dragged() {
             let d = response.drag_delta() * ed.pixels_per_point.max(0.1);
             ed.orbit_by(glam::Vec2::new(d.x, d.y));
@@ -6979,6 +6991,7 @@ fn pressure_curve_plot(ui: &mut Ui, size: egui::Vec2, curve: impl Fn(f32) -> f32
 fn pressure_shape_handles(ui: &mut Ui, plot: &egui::Response, s: &mut [f32; 4]) {
     let rect = plot.rect;
     let resp = ui.interact(rect, plot.id.with("shape"), egui::Sense::click_and_drag());
+    widgets::named_area(&resp, "Pressure curve: drag its points");
     let to_screen = |x: f32, y: f32| egui::pos2(rect.left() + x * rect.width(), rect.bottom() - y * rect.height());
     let to_unit = |p: egui::Pos2| {
         (((p.x - rect.left()) / rect.width()).clamp(0.0, 1.0), ((rect.bottom() - p.y) / rect.height()).clamp(0.0, 1.0))
@@ -8924,6 +8937,7 @@ fn paint_controls(ui: &mut Ui, ed: &mut Editor) {
         for (i, s) in SWATCHES.iter().enumerate() {
             let col = Color32::from_rgb((s[0] * 255.0) as u8, (s[1] * 255.0) as u8, (s[2] * 255.0) as u8);
             let (rect, r) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
+            widgets::named(&r, Some(ed.paint_color.to_array() == *s), tips::SWATCH_NAMES[i]);
             ui.painter().rect_filled(rect, widgets::rounding(3.0), col);
             if ed.paint_color.to_array() == *s {
                 ui.painter().rect_stroke(
