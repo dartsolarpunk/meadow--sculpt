@@ -4,7 +4,7 @@ T10="1440x2560 280 1"; T7="1080x1920 280 1"; PH="1080x1920 400 1"
 size $T10
 prep "'show_splash = false'"
 adb push play-screens/cloth.txt $D/projects/Cloth.obj; own
-go() { stop; adb shell "find $D -type d \( -iname '*recover*' -o -iname '*autosave*' \) | head; rm -rf \$(find $D -type d \( -iname '*recover*' -o -iname '*autosave*' \))"; rm -f /tmp/mcp.json; start 7; m connect; }
+go() { stop; adb shell "find $D -name 'autosave*' -print -exec rm -rf {} +" | tee -a "$OUT/log.txt"; rm -f /tmp/mcp.json; start 7; m connect; }
 all() { shot "$1-tab10"; size $T7; sleep 7; shot "$1-tab7"; size $PH; sleep 7; shot "$1-phone"; size $T10; sleep 6; }
 go
 m open "{\"path\":\"$D/projects/Coral.obj\",\"discard\":true}"; sleep 2; m delete_piece '{"name":"Sphere"}'

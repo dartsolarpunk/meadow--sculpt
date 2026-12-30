@@ -30,7 +30,7 @@ jobs:
       - name: Run
         env:
           GH_TOKEN: ${{ github.token }}
-        timeout-minutes: 14
+        timeout-minutes: 20
         run: bash play-screens/run.sh
       - name: Hand over
         if: always()
