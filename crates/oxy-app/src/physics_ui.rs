@@ -52,7 +52,7 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
     ui.horizontal_wrapped(|ui| {
         ui.label("Fabric");
         for (i, preset) in Preset::ALL.into_iter().enumerate() {
-            if ui.selectable_label(c.preset == i as u8, preset.label()).clicked() {
+            if crate::widgets::choice_button(ui, c.preset == i as u8, preset.label().into(), |b| b).clicked() {
                 // A preset comes with its own stiffness and friction.
                 *c = ClothRole { preset: i as u8, friction: None, stiffness: None, ..*c };
                 changed = true;
@@ -64,7 +64,9 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         ui.label("Stiffness");
         let mut k = c.stiffness.unwrap_or(1.0);
         let r = ui
-            .add(egui::Slider::new(&mut k, 0.1..=10.0).logarithmic(true).custom_formatter(|v, _| format!("{v:.2}×")))
+            .add(crate::widgets::Bar(
+                egui::Slider::new(&mut k, 0.1..=10.0).logarithmic(true).custom_formatter(|v, _| format!("{v:.2}×")),
+            ))
             .on_hover_text("Stretch and bend stiffness, as a multiple of the fabric's.");
         if r.changed() {
             c.stiffness = ((k - 1.0).abs() > 1e-3).then_some(k);
@@ -74,7 +76,7 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         ui.label("Friction");
         let mut fr = c.friction.unwrap_or(fabric.friction);
         let r = ui
-            .add(egui::Slider::new(&mut fr, 0.0..=1.0))
+            .add(crate::widgets::Bar(egui::Slider::new(&mut fr, 0.0..=1.0)))
             .on_hover_text("0 slides freely over the bodies, 1 sticks where it lands.");
         if r.changed() {
             c.friction = Some(fr);
@@ -115,7 +117,9 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         changed |= ui
             .add_enabled(
                 above,
-                egui::Slider::new(&mut height, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+                crate::widgets::Bar(
+                    egui::Slider::new(&mut height, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+                ),
             )
             .on_hover_text("Pin every vertex above this fraction of the piece's height.")
             .changed();
@@ -660,7 +664,7 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                         });
                         ui.end_row();
                         ui.label("Substeps");
-                        ui.add(egui::Slider::new(&mut p.substeps, 1..=16))
+                        ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.substeps, 1..=16)))
                             .on_hover_text("Solver steps per frame: more is steadier and slower.");
                         ui.end_row();
                     });
@@ -681,7 +685,7 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                         });
                         ui.end_row();
                         ui.label("Air drag");
-                        ui.add(egui::Slider::new(&mut p.air_drag, 0.0..=5.0))
+                        ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.air_drag, 0.0..=5.0)))
                             .on_hover_text("Velocity lost to the air each second.");
                         ui.end_row();
                         ui.switch(&mut p.floor, "Floor");
@@ -702,11 +706,11 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                             let mut rise = d.y.clamp(-1.0, 1.0).asin().to_degrees();
                             ui.label("Blows toward");
                             let h = ui
-                                .add(egui::Slider::new(&mut heading, -180.0..=180.0).suffix("°"))
+                                .add(crate::widgets::Bar(egui::Slider::new(&mut heading, -180.0..=180.0).suffix("°")))
                                 .on_hover_text("0° is +Z, 90° is +X.");
                             ui.end_row();
                             ui.label("Rise");
-                            let r = ui.add(egui::Slider::new(&mut rise, -60.0..=60.0).suffix("°"));
+                            let r = ui.add(crate::widgets::Bar(egui::Slider::new(&mut rise, -60.0..=60.0).suffix("°")));
                             ui.end_row();
                             if h.changed() || r.changed() {
                                 let (hs, hc) = heading.to_radians().sin_cos();
@@ -714,19 +718,23 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                                 p.wind_dir = Vec3::new(hs * rc, rs, hc * rc);
                             }
                             ui.label("Speed");
-                            ui.add(egui::Slider::new(&mut p.wind_speed, 0.0..=30.0).suffix(" m/s"));
+                            ui.add(crate::widgets::Bar(
+                                egui::Slider::new(&mut p.wind_speed, 0.0..=30.0).suffix(" m/s"),
+                            ));
                             ui.end_row();
                             ui.label("Gusts");
-                            ui.add(egui::Slider::new(&mut p.gust, 0.0..=1.0));
+                            ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.gust, 0.0..=1.0)));
                             ui.end_row();
                             ui.label("Gust rate");
-                            ui.add(egui::Slider::new(&mut p.gust_rate, 0.0..=3.0).suffix(" /s"));
+                            ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.gust_rate, 0.0..=3.0).suffix(" /s")));
                             ui.end_row();
                             ui.label("Turbulence");
-                            ui.add(egui::Slider::new(&mut p.turbulence, 0.0..=1.5));
+                            ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.turbulence, 0.0..=1.5)));
                             ui.end_row();
                             ui.label("Swirl size");
-                            ui.add(egui::Slider::new(&mut p.turbulence_scale, 0.02..=5.0).logarithmic(true));
+                            ui.add(crate::widgets::Bar(
+                                egui::Slider::new(&mut p.turbulence_scale, 0.02..=5.0).logarithmic(true),
+                            ));
                             ui.end_row();
                             ui.label("Seed");
                             ui.horizontal(|ui| {
@@ -747,10 +755,12 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                                             ui.add(egui::DragValue::new(c).speed(0.01));
                                         }
                                     });
-                                    ui.add(
+                                    ui.add(crate::widgets::Bar(
                                         egui::Slider::new(&mut z.radius, 0.05..=50.0).logarithmic(true).text("radius"),
-                                    );
-                                    ui.add(egui::Slider::new(&mut z.inner, 0.0..=1.0).text("full strength"));
+                                    ));
+                                    ui.add(crate::widgets::Bar(
+                                        egui::Slider::new(&mut z.inner, 0.0..=1.0).text("full strength"),
+                                    ));
                                 });
                             });
                             p.wind_zone = zone.then_some(z);
@@ -811,16 +821,20 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                                     let mut changed = false;
                                     egui::Frame::group(ui.style()).show(ui, |ui| {
                                         changed |= ui
-                                            .add(egui::Slider::new(&mut h.stiffness, 0.0..=1.0).text("Stiffness"))
+                                            .add(crate::widgets::Bar(
+                                                egui::Slider::new(&mut h.stiffness, 0.0..=1.0).text("Stiffness"),
+                                            ))
                                             .changed();
                                         changed |= ui
-                                            .add(egui::Slider::new(&mut h.damping, 0.0..=1.0).text("Damping"))
+                                            .add(crate::widgets::Bar(
+                                                egui::Slider::new(&mut h.damping, 0.0..=1.0).text("Damping"),
+                                            ))
                                             .changed();
                                         changed |= ui
-                                            .add(
+                                            .add(crate::widgets::Bar(
                                                 egui::Slider::new(&mut h.wind_response, 0.0..=3.0)
                                                     .text("Wind response"),
-                                            )
+                                            ))
                                             .changed();
                                         changed |=
                                             ui.switch(&mut h.collide, "Collide with the body and colliders").changed();

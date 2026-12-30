@@ -1722,7 +1722,9 @@ impl App {
         }
 
         self.frames += 1;
-        let want_shot = self.auto.screenshot.is_some() && self.frames >= 4;
+        // The Drape garment scenes have windows, which fade in first.
+        let first = if std::env::var_os("MEADOW_DEMO_DRAPE").is_some() { 60 } else { 4 };
+        let want_shot = self.auto.screenshot.is_some() && self.frames >= first;
         let shot = want_shot.then(|| snapshot::copy_to_buffer(&g.device, &mut encoder, &frame.texture, None));
         if export_area == Some(Area::Window) {
             export_pixels = snapshot::copy_to_buffer(&g.device, &mut encoder, &frame.texture, None);
@@ -2715,7 +2717,7 @@ impl App {
             self.editor.demo_physics(kind, frame);
             return;
         }
-        // MEADOW_DEMO_DRAPE=window|result|stale: a Drape garment scene for screenshots instead.
+        // MEADOW_DEMO_DRAPE=window|result|stale|...: a Drape garment scene for screenshots instead.
         if let Ok(mode) = std::env::var("MEADOW_DEMO_DRAPE") {
             self.editor.demo_drape(&mode);
             return;

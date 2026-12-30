@@ -6533,7 +6533,7 @@ impl Editor {
         }
     }
 
-    fn primitive(which: &str) -> (String, Mesh) {
+    pub(crate) fn primitive(which: &str) -> (String, Mesh) {
         match which {
             "human_female" => ("Human (female)".into(), base_mesh(HUMAN_FEMALE)),
             "human_male" => ("Human (male)".into(), base_mesh(HUMAN_MALE)),

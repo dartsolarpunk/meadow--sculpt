@@ -124,7 +124,7 @@ impl Editor {
     /// Whether `piece` can be painted with pins.
     pub(crate) fn pin_target_ok(&self, piece: u64) -> bool {
         self.scene.get(piece).is_some_and(|p| p.visible && p.mesh.triangle_count() > 0)
-            && !matches!(self.physics().role_of(piece), Role::Cloth(_))
+            && !matches!(self.drape_physics().unwrap_or_else(|| self.physics()).role_of(piece), Role::Cloth(_))
     }
 
     /// Open the pin brush on `piece`, whose paint holds `cloth`.
@@ -174,15 +174,24 @@ impl Editor {
 
     /// Whether the view leaves `piece` out while pins are painted (cloth would cover the skin).
     pub(crate) fn pin_hides(&self, piece: u64) -> bool {
+        // The window's list counts: until Simulate its cloth is only chosen there.
         self.pin_painting().is_some_and(|p| p != piece)
-            && matches!(self.scene.physics.as_ref().map(|p| p.role_of(piece)), Some(Role::Cloth(_)))
+            && matches!(self.drape_physics().unwrap_or_else(|| self.physics()).role_of(piece), Role::Cloth(_))
     }
 
     /// Set which object's paint pins `cloth`, as one undo step.
     pub(crate) fn pin_link(&mut self, cloth: u64, body: Option<u64>) {
-        let mut next = self.physics();
+        let mut next = self.pin_physics();
         next.set_pin_target(cloth, body);
         self.pin_record("Pin target", next);
+    }
+
+    /// The scene's physics to change; a scene without any starts as the open window does.
+    fn pin_physics(&self) -> oxy_doc::physics::Physics<u64> {
+        match (&self.scene.physics, self.drape_physics()) {
+            (None, Some(p)) => p,
+            _ => self.physics(),
+        }
     }
 
     fn pin_record(&mut self, label: &str, next: oxy_doc::physics::Physics<u64>) {
@@ -204,7 +213,7 @@ impl Editor {
 
     /// Replace the pins on `piece`, as one undo step.
     pub(crate) fn pin_set(&mut self, piece: u64, label: &str, weights: &[f32]) {
-        let mut next = self.physics();
+        let mut next = self.pin_physics();
         next.set_paint(piece, weights.iter().copied().map(byte).collect());
         self.pin_record(label, next);
     }

@@ -175,6 +175,7 @@ fn pins_painted_on_the_ball_hold_the_sheet_there_and_let_the_rest_fall() {
     e.scene.set_active(1);
     e.drape_open();
     assert!(e.pin_paint_open(ids[0], Some(ids[1])), "{}", e.status);
+    assert!(e.pin_hides(ids[1]) && !e.pin_hides(ids[0]), "the sheet is out of the way before it was ever simulated");
     e.scene.set_active(0);
     e.frame();
     // Look down on it, so the stroke lands on the top.

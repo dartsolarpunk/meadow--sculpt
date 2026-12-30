@@ -19,10 +19,11 @@ use crate::panel_kit::cells;
 use crate::physics_anim::{PROXY_ABOVE, can_be};
 use crate::physics_ui::{axis_combo, bake_button, cloth_role_ui};
 use crate::pin_paint::{PinBrush, heat};
-use crate::widgets::SwitchExt as _;
+use crate::widgets::{SwitchExt as _, choice_button};
 use glam::Vec3;
 use oxy_doc::Piece;
 use oxy_doc::physics::{ClothRole, FRAME_RATES, Physics, Role};
+use oxy_mesh::Mesh;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -193,7 +194,13 @@ impl Editor {
     /// Screenshot scene (`--demo` with `MEADOW_DEMO_DRAPE=window|result|stale`): a cloth sheet
     /// above a sphere with the Drape window open; with `result` it is simulated onto the
     /// timeline, and with `stale` a setting was then changed, so Rebake shows.
+    /// `objects|objects-done|select|ring|pins|skirt|jeans` show several objects under a sheet, the
+    /// same draped, whole objects being picked, the transform handles, a belt being painted on a
+    /// dress form, the skirt it holds, and jeans held by a belt on a body.
     pub(crate) fn demo_drape(&mut self, mode: &str) {
+        if matches!(mode, "objects" | "objects-done" | "select" | "ring" | "pins" | "skirt" | "jeans") {
+            return self.demo_drape_objects(mode);
+        }
         let mut scene = oxy_doc::Scene::new(Piece::new("Body", oxy_mesh::primitives::icosphere(4, 0.6)));
         let mut sheet = oxy_mesh::primitives::plane(60, 2.0);
         let lifted: Vec<Vec3> = sheet.positions.iter().map(|p| *p + Vec3::Y * 0.8).collect();
@@ -228,6 +235,171 @@ impl Editor {
     }
 }
 
+impl Editor {
+    fn demo_drape_objects(&mut self, mode: &str) {
+        let at = |mesh: Mesh, scale: f32, by: Vec3| {
+            let mut mesh = mesh;
+            let moved: Vec<Vec3> = mesh.positions.iter().map(|p| *p * scale + by).collect();
+            mesh.replace_positions(moved);
+            mesh
+        };
+        let body = matches!(mode, "pins" | "skirt" | "jeans");
+        let mut ids = Vec::new();
+        if matches!(mode, "pins" | "skirt") {
+            // Height, half width and half depth.
+            let form = [
+                (0.72, 0.0, 0.0),
+                (0.72, 0.20, 0.15),
+                (0.80, 0.215, 0.165),
+                (0.92, 0.225, 0.18),
+                (1.02, 0.20, 0.155),
+                (1.12, 0.165, 0.125),
+                (1.18, 0.155, 0.115),
+                (1.26, 0.17, 0.125),
+                (1.38, 0.20, 0.15),
+                (1.48, 0.205, 0.145),
+                (1.55, 0.17, 0.11),
+                (1.59, 0.08, 0.07),
+                (1.66, 0.06, 0.06),
+                (1.68, 0.04, 0.04),
+                (1.68, 0.0, 0.0),
+            ];
+            let form = Piece::new("Dress form", lathe(&form, 96, 6));
+            let skirt: Vec<(f32, f32, f32)> = (0..=40)
+                .map(|i| i as f32 / 40.0)
+                .map(|t| (1.19 - t * 0.62, 0.165 + 0.33 * t.powf(0.75), 0.125 + 0.35 * t.powf(0.75)))
+                .collect();
+            let mut skirt = lathe(&skirt, 140, 1).to_data();
+            skirt.color = vec![Vec3::new(0.24, 0.36, 0.58); skirt.positions.len()];
+            let skirt = Piece::new("Skirt", Mesh::from_data(skirt));
+            let belt = |p: &Vec3| ((1.0 - (p.y - 1.17).abs() / 0.09) * 1.8).clamp(0.0, 1.0);
+            let weights: Vec<f32> = form.mesh.positions.iter().map(belt).collect();
+            ids = vec![skirt.id, form.id];
+            let mut scene = oxy_doc::Scene::new(form);
+            scene.pieces.push(skirt);
+            self.replace_document(scene, None);
+            self.pin_set(ids[1], "Paint pins", &weights);
+            self.pin_link(ids[0], Some(ids[1]));
+        } else if body {
+            let human = Self::primitive("human_male").1;
+            self.replace_document(oxy_doc::Scene::new(Piece::new("Body", human)), None);
+            let piece = self.scene.active();
+            let b = piece.mesh.bounds();
+            let (low, h) = (b.min.y, b.max.y - b.min.y);
+            // Jeans: the body's own surface from the ankles to the waist, a little out from it.
+            let mut d = piece.mesh.to_data();
+            let normals = piece.mesh.normals.clone();
+            let keep: Vec<bool> = d
+                .triangles
+                .iter()
+                .map(|t| {
+                    let c = t.iter().map(|&i| d.positions[i as usize]).sum::<Vec3>() / 3.0;
+                    let y = (c.y - low) / h;
+                    (0.07..0.625).contains(&y) && c.x.abs() < h * 0.125
+                })
+                .collect();
+            for (p, n) in d.positions.iter_mut().zip(&normals) {
+                let y = (p.y - low) / h;
+                *p += *n * h * (0.007 + 0.012 * (0.5 - y).max(0.0));
+            }
+            d.color = vec![Vec3::new(0.24, 0.36, 0.58); d.positions.len()];
+            d.retain_triangles(&keep);
+            let jeans = Piece::new("Jeans", oxy_mesh::topo::subdivide(&Mesh::from_data(d), 0));
+            let body = piece.id;
+            let belt = |p: &Vec3| ((1.0 - ((p.y - low) / h - 0.612).abs() / 0.03) * 2.2).clamp(0.0, 1.0);
+            let arms = h * 0.125;
+            let weights: Vec<f32> =
+                piece.mesh.positions.iter().map(|p| if p.x.abs() < arms { belt(p) } else { 0.0 }).collect();
+            self.scene.pieces.push(jeans);
+            let jeans = self.scene.pieces.last().expect("just added").id;
+            self.pin_set(body, "Paint pins", &weights);
+            self.pin_link(jeans, Some(body));
+            ids = vec![jeans, body];
+        } else {
+            let mut scene = oxy_doc::Scene::new(Piece::new(
+                "Ball",
+                at(oxy_mesh::primitives::icosphere(5, 0.42), 1.0, Vec3::new(-0.75, 0.42, 0.1)),
+            ));
+            let cube = at(oxy_mesh::primitives::cube(12, 0.7), 1.0, Vec3::new(0.15, 0.35, -0.25));
+            scene.pieces.push(Piece::new("Cube", cube));
+            let ring = at(oxy_mesh::primitives::torus(64, 24, 0.3, 0.12), 1.0, Vec3::new(0.85, 0.42, 0.25));
+            scene.pieces.push(Piece::new("Ring", ring));
+            if mode.starts_with("objects") {
+                let sheet = at(oxy_mesh::primitives::plane(90, 2.8), 1.0, Vec3::Y * 1.0);
+                scene.pieces.push(Piece::new("Sheet", sheet));
+            }
+            self.replace_document(scene, None);
+        }
+        let shown = if body { 0 } else { self.scene.pieces.len() - 1 };
+        self.scene.set_active(shown);
+        self.frame();
+        match mode {
+            "select" => {
+                let ids: Vec<u64> = self.scene.pieces.iter().map(|p| p.id).collect();
+                self.add_group_with_pieces(&ids[..2]);
+                self.open_select_tool();
+                self.set_select_objects(true);
+                self.pick_objects(&ids[..2], crate::select_tool::SelectCombine::New);
+            }
+            "ring" => self.toggle_gizmo(crate::pose::GizmoMode::Combined),
+            "pins" => {
+                self.scene.set_active(1);
+                self.drape_open();
+                self.pin_paint_open(ids[1], Some(ids[0]));
+            }
+            "objects" => self.drape_open(),
+            _ => {
+                if body {
+                    self.scene.set_active(1);
+                }
+                self.drape_open();
+                if let Some(mut p) = self.drape_physics() {
+                    p.end = 60;
+                    self.physics_set(p, false);
+                }
+                self.drape_run();
+                while self.job.is_some() {
+                    self.poll_job();
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                eprintln!("{}", self.status);
+            }
+        }
+    }
+}
+
+/// A shape turned around the Y axis from `rings` (height, half width, half depth), `around`
+/// points round and each step cut into `cuts`. An end without a width closes it. For the
+/// screenshot scenes.
+fn lathe(rings: &[(f32, f32, f32)], around: u32, cuts: u32) -> Mesh {
+    let mut d = oxy_mesh::MeshData::default();
+    let mut rows = 0;
+    for (k, pair) in rings.windows(2).enumerate() {
+        let last = k + 2 == rings.len();
+        for c in 0..cuts + u32::from(last) {
+            let t = c as f32 / cuts as f32;
+            let [y, w, z] = [(pair[0].0, pair[1].0), (pair[0].1, pair[1].1), (pair[0].2, pair[1].2)]
+                .map(|(a, b)| a + (b - a) * t)
+                .map(|v| v.max(0.0));
+            // A closed end is a tiny ring, so every point has its own place.
+            let (w, z) = (w.max(2e-3), z.max(2e-3));
+            for i in 0..around {
+                let (s, co) = (i as f32 / around as f32 * std::f32::consts::TAU).sin_cos();
+                d.positions.push(Vec3::new(w * s, y, z * co));
+            }
+            rows += 1;
+        }
+    }
+    for r in 0..rows - 1 {
+        for i in 0..around {
+            let (a, b) = (r * around + i, r * around + (i + 1) % around);
+            let (up_a, up_b) = (a + around, b + around);
+            d.triangles.extend([[a, b, up_b], [a, up_b, up_a]]);
+        }
+    }
+    Mesh::from_data(d)
+}
+
 /// One object in the window's list.
 struct Row {
     id: u64,
@@ -242,7 +414,8 @@ struct Row {
 fn role_buttons(ui: &mut egui::Ui, row: &Row) -> Option<Role> {
     let mut out = None;
     let mut choice = |ui: &mut egui::Ui, on: bool, enabled: bool, label: &str, tip: &str, role: Role| {
-        let r = ui.add_enabled(enabled, egui::Button::new(label).selected(on).frame(true));
+        let r =
+            ui.add_enabled_ui(enabled, |ui| choice_button(ui, on, label.into(), |b| b.frame_when_inactive(true))).inner;
         let r = if enabled {
             r.on_hover_text(tip)
         } else {
@@ -288,6 +461,8 @@ fn heat_legend(ui: &mut egui::Ui) {
 
 /// The window while pins are painted: just the brush, so the model stays in view.
 fn paint_panel(ui: &mut egui::Ui, ed: &mut Editor, piece: u64) {
+    // The rows fill what they are given, so without a width the window would grow with them.
+    ui.set_width(300.0);
     let name = ed.scene.get(piece).map(|p| p.name.clone()).unwrap_or_default();
     ui.label(format!("Painting pins on {name}"));
     heat_legend(ui);
@@ -299,11 +474,13 @@ fn paint_panel(ui: &mut egui::Ui, ed: &mut Editor, piece: u64) {
             }
         }
     });
-    crate::panel_kit::row(ui, "Size", |ui| ui.add(egui::Slider::new(&mut paint.radius, 6.0..=160.0).logarithmic(true)));
+    crate::panel_kit::row(ui, "Size", |ui| {
+        ui.add(crate::widgets::Bar(egui::Slider::new(&mut paint.radius, 6.0..=160.0).logarithmic(true)))
+    });
     crate::panel_kit::row(ui, "Strength", |ui| {
-        ui.add(
+        ui.add(crate::widgets::Bar(
             egui::Slider::new(&mut paint.strength, 0.05..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
-        )
+        ))
         .on_hover_text("How firmly the middle of a stroke holds: 100% is red, fully pinned");
     });
     let (mut clear, mut all, mut done) = (false, false, false);
@@ -464,10 +641,25 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                                     let is_cloth = matches!(row.role, Role::Cloth(_));
                                     let on = is_cloth && row.id == garment;
                                     let text = egui::RichText::new(&row.name);
-                                    let r = ui.add(
-                                        egui::Label::new(if on { text.strong() } else { text })
-                                            .sense(egui::Sense::click()),
+                                    // Names share a column, so the buttons line up.
+                                    let size = egui::vec2(
+                                        (ui.available_width() - 190.0).clamp(70.0, 160.0),
+                                        ui.spacing().interact_size.y,
                                     );
+                                    let r = ui
+                                        .allocate_ui_with_layout(
+                                            size,
+                                            egui::Layout::left_to_right(egui::Align::Center),
+                                            |ui| {
+                                                ui.set_min_width(size.x);
+                                                ui.add(
+                                                    egui::Label::new(if on { text.strong() } else { text })
+                                                        .truncate()
+                                                        .sense(egui::Sense::click()),
+                                                )
+                                            },
+                                        )
+                                        .inner;
                                     if r.clicked() && is_cloth {
                                         show_cloth = row.id;
                                     }
