@@ -1,0 +1,224 @@
+--------- beginning of main
+12-30 23:22:45.381  1114  1114 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-30 23:22:55.367  2170  2462 W System.err: Seeding context with ref: 85507161
+12-30 23:22:55.373  2170  2463 W System.err: Seeding context with ref: 55029452
+12-30 23:22:55.373  2170  2463 W System.err: val in interceptor: null
+12-30 23:22:55.373  2170  2464 W System.err: Seeding context with ref: 177194261
+12-30 23:22:55.374  2170  2464 W System.err: val in interceptor: null
+12-30 23:22:55.381  2170  2464 W System.err: Seeding context with ref: 20225425
+12-30 23:22:55.381  2170  2464 W System.err: val in interceptor: null
+12-30 23:22:55.381  2170  2465 W System.err: Seeding context with ref: 177173750
+12-30 23:22:55.381  2170  2465 W System.err: val in interceptor: null
+12-30 23:22:55.381  2170  2466 W System.err: Seeding context with ref: 16511223
+12-30 23:22:55.381  2170  2466 W System.err: val in interceptor: null
+12-30 23:22:55.381  2170  2467 W System.err: Seeding context with ref: 79367012
+12-30 23:22:55.381  2170  2467 W System.err: val in interceptor: null
+12-30 23:22:55.382  2170  2462 W System.err: val in interceptor: null
+12-30 23:22:55.407  2170  2463 W System.err: Seeding context with ref: 74744269
+12-30 23:22:55.408  2170  2463 W System.err: val in interceptor: null
+12-30 23:23:00.073  2170  2464 W System.err: Seeding context with ref: 192193939
+12-30 23:23:00.073  2170  2464 W System.err: val in interceptor: null
+12-30 23:23:00.074  2170  2464 W System.err: Seeding context with ref: 2559233
+12-30 23:23:00.074  2170  2779 W System.err: Seeding context with ref: 240453095
+12-30 23:23:00.074  2170  2777 W System.err: Seeding context with ref: 106760102
+12-30 23:23:00.074  2170  2464 W System.err: val in interceptor: null
+12-30 23:23:00.074  2170  2777 W System.err: val in interceptor: null
+12-30 23:23:00.074  2170  2779 W System.err: val in interceptor: null
+12-30 23:23:00.074  2170  2779 W System.err: Seeding context with ref: 162141588
+12-30 23:23:00.074  2170  2779 W System.err: val in interceptor: null
+12-30 23:23:00.074  2170  2464 W System.err: Seeding context with ref: 81590016
+12-30 23:23:00.074  2170  2786 W System.err: Seeding context with ref: 257383225
+12-30 23:23:00.074  2170  2464 W System.err: val in interceptor: null
+12-30 23:23:00.074  2170  2786 W System.err: val in interceptor: null
+12-30 23:23:00.075  2170  2465 W System.err: Seeding context with ref: 219374974
+12-30 23:23:00.075  2170  2465 W System.err: val in interceptor: null
+12-30 23:23:00.075  2170  2466 W System.err: Seeding context with ref: 128109279
+12-30 23:23:00.075  2170  2466 W System.err: val in interceptor: null
+12-30 23:23:00.075  2170  2467 W System.err: Seeding context with ref: 26903340
+12-30 23:23:00.075  2170  2467 W System.err: val in interceptor: null
+12-30 23:23:00.079  2170  2778 W System.err: Seeding context with ref: 46756341
+12-30 23:23:00.079  2170  2778 W System.err: val in interceptor: null
+12-30 23:23:00.098  2170  2780 W System.err: Seeding context with ref: 150756234
+12-30 23:23:00.098  2170  2781 W System.err: Seeding context with ref: 236140027
+12-30 23:23:00.099  2170  2781 W System.err: val in interceptor: null
+12-30 23:23:00.099  2170  2462 W System.err: Seeding context with ref: 139225459
+12-30 23:23:00.100  2170  2462 W System.err: val in interceptor: null
+12-30 23:23:00.118  2170  2463 W System.err: Seeding context with ref: 43786288
+12-30 23:23:00.119  2170  2782 W System.err: Seeding context with ref: 63088152
+12-30 23:23:00.119  2170  2782 W System.err: val in interceptor: null
+12-30 23:23:00.119  2170  2783 W System.err: Seeding context with ref: 118241393
+12-30 23:23:00.119  2170  2783 W System.err: val in interceptor: null
+12-30 23:23:00.122  2170  2463 W System.err: val in interceptor: null
+12-30 23:23:00.122  2170  2784 W System.err: Seeding context with ref: 30189142
+12-30 23:23:00.122  2170  2784 W System.err: val in interceptor: null
+12-30 23:23:00.123  2170  2780 W System.err: val in interceptor: null
+12-30 23:23:00.139  2170  2785 W System.err: Seeding context with ref: 190133975
+12-30 23:23:00.139  2170  2785 W System.err: val in interceptor: null
+12-30 23:23:00.139  2170  2777 W System.err: Seeding context with ref: 189270980
+12-30 23:23:00.139  2170  2777 W System.err: val in interceptor: null
+12-30 23:23:00.150  2170  2787 W System.err: Seeding context with ref: 249227949
+12-30 23:23:00.150  2170  2787 W System.err: val in interceptor: null
+12-30 23:23:00.155  2170  2788 W System.err: Seeding context with ref: 92590562
+12-30 23:23:00.155  2170  2788 W System.err: val in interceptor: null
+12-30 23:23:00.766  2170  2833 W System.err: Seeding context with ref: 242887119
+12-30 23:23:00.766  2170  2833 W System.err: val in interceptor: null
+12-30 23:23:00.782  2170  2788 W System.err: Seeding context with ref: 131796828
+12-30 23:23:00.782  2170  2788 W System.err: val in interceptor: null
+12-30 23:23:00.782  2170  2466 W System.err: Seeding context with ref: 68928101
+12-30 23:23:00.782  2170  2466 W System.err: val in interceptor: null
+12-30 23:23:00.782  2170  2467 W System.err: Seeding context with ref: 69909306
+12-30 23:23:00.783  2170  2467 W System.err: val in interceptor: null
+12-30 23:23:00.783  2170  2785 W System.err: Seeding context with ref: 68785131
+12-30 23:23:00.783  2170  2785 W System.err: val in interceptor: null
+12-30 23:23:00.783  2170  2777 W System.err: Seeding context with ref: 213370184
+12-30 23:23:00.783  2170  2777 W System.err: val in interceptor: null
+12-30 23:23:00.789  2170  2787 W System.err: Seeding context with ref: 101392353
+12-30 23:23:00.789  2170  2787 W System.err: val in interceptor: null
+12-30 23:23:00.789  2170  2784 W System.err: Seeding context with ref: 259608838
+12-30 23:23:00.789  2170  2784 W System.err: val in interceptor: null
+12-30 23:23:00.789  2170  2783 W System.err: Seeding context with ref: 234587079
+12-30 23:23:00.790  2170  2783 W System.err: val in interceptor: null
+12-30 23:23:00.790  2170  2782 W System.err: Seeding context with ref: 153611764
+12-30 23:23:00.790  2170  2782 W System.err: val in interceptor: null
+12-30 23:23:00.790  2170  2778 W System.err: Seeding context with ref: 255383837
+12-30 23:23:00.790  2170  2778 W System.err: val in interceptor: null
+12-30 23:23:00.793  2170  2464 W System.err: Seeding context with ref: 113866642
+12-30 23:23:00.793  2170  2464 W System.err: val in interceptor: null
+12-30 23:23:00.793  2170  2465 W System.err: Seeding context with ref: 52598115
+12-30 23:23:00.793  2170  2465 W System.err: val in interceptor: null
+12-30 23:23:00.794  2170  2463 W System.err: Seeding context with ref: 214955360
+12-30 23:23:00.794  2170  2463 W System.err: val in interceptor: null
+12-30 23:23:00.814  2170  2786 W System.err: Seeding context with ref: 160360985
+12-30 23:23:00.814  2170  2786 W System.err: val in interceptor: null
+12-30 23:23:00.814  2170  2834 W System.err: Seeding context with ref: 92502750
+12-30 23:23:00.815  2170  2834 W System.err: val in interceptor: null
+12-30 23:23:00.815  2170  2779 W System.err: Seeding context with ref: 236922047
+12-30 23:23:00.815  2170  2779 W System.err: val in interceptor: null
+12-30 23:23:00.815  2170  2462 W System.err: Seeding context with ref: 187631500
+12-30 23:23:00.815  2170  2462 W System.err: val in interceptor: null
+12-30 23:23:00.822  2170  2780 W System.err: Seeding context with ref: 161156821
+12-30 23:23:00.822  2170  2780 W System.err: val in interceptor: null
+12-30 23:23:00.823  2170  2781 W System.err: Seeding context with ref: 55076586
+12-30 23:23:00.823  2170  2781 W System.err: val in interceptor: null
+12-30 23:23:00.895  2170  2783 W System.err: Seeding context with ref: 137055707
+12-30 23:23:00.895  2170  2783 W System.err: val in interceptor: null
+12-30 23:23:00.902  2170  2778 W System.err: Seeding context with ref: 243994744
+12-30 23:23:00.902  2170  2778 W System.err: val in interceptor: null
+12-30 23:23:00.902  2170  2782 W System.err: Seeding context with ref: 84591441
+12-30 23:23:00.902  2170  2782 W System.err: val in interceptor: null
+12-30 23:23:00.903  2170  2467 W System.err: Seeding context with ref: 247334838
+12-30 23:23:00.973  2170  2785 W System.err: Seeding context with ref: 82264973
+12-30 23:23:00.973  2170  2785 W System.err: val in interceptor: null
+12-30 23:23:00.974  2170  2466 W System.err: Seeding context with ref: 261196681
+12-30 23:23:00.974  2170  2466 W System.err: val in interceptor: null
+12-30 23:23:00.974  2170  2777 W System.err: Seeding context with ref: 152758594
+12-30 23:23:00.974  2170  2777 W System.err: val in interceptor: null
+12-30 23:23:00.974  2170  2788 W System.err: Seeding context with ref: 242374542
+12-30 23:23:00.974  2170  2788 W System.err: val in interceptor: null
+12-30 23:23:00.974  2170  2840 W System.err: Seeding context with ref: 163355573
+12-30 23:23:00.974  2170  2840 W System.err: val in interceptor: null
+12-30 23:23:00.974  2170  2784 W System.err: Seeding context with ref: 244555091
+12-30 23:23:00.974  2170  2784 W System.err: val in interceptor: null
+12-30 23:23:00.974  2170  2787 W System.err: Seeding context with ref: 268138128
+12-30 23:23:00.974  2170  2787 W System.err: val in interceptor: null
+12-30 23:23:00.974  2170  2779 W System.err: Seeding context with ref: 108943173
+12-30 23:23:00.974  2170  2779 W System.err: val in interceptor: null
+12-30 23:23:00.974  2170  2833 W System.err: Seeding context with ref: 250200126
+12-30 23:23:00.974  2170  2833 W System.err: val in interceptor: null
+12-30 23:23:00.975  2170  2783 W System.err: Seeding context with ref: 30893003
+12-30 23:23:00.975  2170  2783 W System.err: val in interceptor: null
+12-30 23:23:00.975  2170  2462 W System.err: Seeding context with ref: 113270426
+12-30 23:23:00.975  2170  2780 W System.err: Seeding context with ref: 84836675
+12-30 23:23:00.975  2170  2780 W System.err: val in interceptor: null
+12-30 23:23:00.975  2170  2778 W System.err: Seeding context with ref: 49768697
+12-30 23:23:00.975  2170  2778 W System.err: val in interceptor: null
+12-30 23:23:00.975  2170  2786 W System.err: Seeding context with ref: 156310660
+12-30 23:23:00.975  2170  2786 W System.err: val in interceptor: null
+12-30 23:23:00.975  2170  2834 W System.err: Seeding context with ref: 34149015
+12-30 23:23:00.975  2170  2834 W System.err: val in interceptor: null
+12-30 23:23:00.976  2170  2464 W System.err: Seeding context with ref: 168225975
+12-30 23:23:00.976  2170  2464 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2781 W System.err: Seeding context with ref: 258057152
+12-30 23:23:00.979  2170  2781 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2462 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2845 W System.err: Seeding context with ref: 255564054
+12-30 23:23:00.979  2170  2845 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2844 W System.err: Seeding context with ref: 157826609
+12-30 23:23:00.979  2170  2844 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2843 W System.err: Seeding context with ref: 51915480
+12-30 23:23:00.979  2170  2843 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2842 W System.err: Seeding context with ref: 174904763
+12-30 23:23:00.979  2170  2842 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2782 W System.err: Seeding context with ref: 222915516
+12-30 23:23:00.979  2170  2782 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2841 W System.err: Seeding context with ref: 264086090
+12-30 23:23:00.979  2170  2841 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2839 W System.err: Seeding context with ref: 43858924
+12-30 23:23:00.979  2170  2839 W System.err: val in interceptor: null
+12-30 23:23:00.979  2170  2838 W System.err: Seeding context with ref: 913055
+12-30 23:23:00.979  2170  2838 W System.err: val in interceptor: null
+12-30 23:23:00.982  2170  2463 W System.err: Seeding context with ref: 80752802
+12-30 23:23:00.982  2170  2463 W System.err: val in interceptor: null
+12-30 23:23:00.982  2170  2467 W System.err: val in interceptor: null
+12-30 23:23:00.985  2170  2836 W System.err: Seeding context with ref: 5344365
+12-30 23:23:00.986  2170  2836 W System.err: val in interceptor: null
+12-30 23:23:01.000  2170  2465 W System.err: Seeding context with ref: 228375588
+12-30 23:23:01.000  2170  2465 W System.err: val in interceptor: null
+12-30 23:23:01.145  2170  2465 W System.err: Seeding context with ref: 180502835
+12-30 23:23:01.145  2170  2465 W System.err: val in interceptor: null
+12-30 23:23:01.145  2170  2782 W System.err: Seeding context with ref: 84245744
+12-30 23:23:01.146  2170  2782 W System.err: val in interceptor: null
+12-30 23:23:01.146  2170  2841 W System.err: Seeding context with ref: 17269353
+12-30 23:23:01.146  2170  2841 W System.err: val in interceptor: null
+12-30 23:23:01.146  2170  2842 W System.err: Seeding context with ref: 2405614
+12-30 23:23:01.146  2170  2842 W System.err: val in interceptor: null
+12-30 23:23:01.146  2170  2843 W System.err: Seeding context with ref: 215334287
+12-30 23:23:01.146  2170  2843 W System.err: val in interceptor: null
+12-30 23:23:01.146  2170  2844 W System.err: Seeding context with ref: 39680028
+12-30 23:23:01.147  2170  2838 W System.err: Seeding context with ref: 235723813
+12-30 23:23:01.147  2170  2838 W System.err: val in interceptor: null
+12-30 23:23:01.157  2170  2839 W System.err: Seeding context with ref: 2830842
+12-30 23:23:01.158  2170  2839 W System.err: val in interceptor: null
+12-30 23:23:01.159  2170  2836 W System.err: Seeding context with ref: 217752491
+12-30 23:23:01.159  2170  2836 W System.err: val in interceptor: null
+12-30 23:23:01.163  2170  2463 W System.err: Seeding context with ref: 98040328
+12-30 23:23:01.163  2170  2463 W System.err: val in interceptor: null
+12-30 23:23:01.163  2170  2467 W System.err: Seeding context with ref: 89396641
+12-30 23:23:01.163  2170  2467 W System.err: val in interceptor: null
+12-30 23:23:01.247  2170  2844 W System.err: val in interceptor: null
+12-30 23:23:18.099  2170  2844 W System.err: Seeding context with ref: 125528797
+12-30 23:23:18.375  2170  3715 W System.err: val in interceptor: null
+12-30 23:23:20.528  3801  3801 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-30 23:23:20.533  3801  3801 I AndroidRuntime: Using default boot image
+12-30 23:23:20.533  3801  3801 I AndroidRuntime: Leaving lock profiling enabled
+12-30 23:23:20.954  3801  3801 D AndroidRuntime: Calling main entry com.android.commands.content.Content
+12-30 23:23:23.673  2170  2844 W System.err: Seeding context with ref: 79761536
+12-30 23:23:30.811  2170  3715 W System.err: val in interceptor: null
+12-30 23:23:31.013  2170  2844 W System.err: Seeding context with ref: 200858366
+12-30 23:23:31.612  2170  3715 W System.err: val in interceptor: null
+12-30 23:23:34.902  3801  3801 D AndroidRuntime: Shutting down VM
+12-30 23:23:36.312  4414  4430 I MeadowSculpt: oxy_app::support: OxyBrush 6.0.0 on android x86_64
+12-30 23:23:36.312  4414  4430 I MeadowSculpt: oxy_app::support: log file: /data/user/0/com.dartmeadow.sculpt/files/data/oxybrush/logs/oxybrush.log
+12-30 23:23:36.620  4414  4430 I MeadowSculpt: oxy_app::app: layout Touch, welcome window shown
+12-30 23:23:37.093  4414  4430 I MeadowSculpt: wgpu_hal::gles::egl: EGL says it can present to the window but not natively
+12-30 23:23:37.741  4414  4430 I MeadowSculpt: oxy_app::app: GPU adapter: AdapterInfo { name: "SwiftShader Device (Subzero)", vendor: 6880, device: 49374, device_type: Cpu, device_pci_bus_id: "", driver: "SwiftShader driver", driver_info: "", backend: Vulkan, subgroup_min_size: 4, subgroup_max_size: 4, transient_saves_memory: Some(false), limit_bucket: None }
+12-30 23:23:38.364  4414  4430 I MeadowSculpt: oxy_app::app: exact face-group colors: false
+12-30 23:23:38.475  4414  4430 I MeadowSculpt: oxy_app::app: saved settings to /data/user/0/com.dartmeadow.sculpt/files/config/oxybrush/settings.txt
+12-30 23:23:40.555  4414  4430 I MeadowSculpt: oxy_app::app: saved settings to /data/user/0/com.dartmeadow.sculpt/files/config/oxybrush/settings.txt
+12-30 23:23:43.043  2170  2844 W System.err: Seeding context with ref: 209955082
+12-30 23:23:43.071  2170  3715 W System.err: val in interceptor: null
+12-30 23:23:44.249  2170  2844 W System.err: Seeding context with ref: 169870321
+12-30 23:23:49.917  4704  4720 I MeadowSculpt: oxy_app::support: OxyBrush 6.0.0 on android x86_64
+12-30 23:23:49.917  4704  4720 I MeadowSculpt: oxy_app::support: log file: /data/user/0/com.dartmeadow.sculpt/files/data/oxybrush/logs/oxybrush.log
+12-30 23:23:49.993  4704  4720 I MeadowSculpt: oxy_app::app: layout Touch, welcome window skipped
+12-30 23:23:50.364  4704  4720 I MeadowSculpt: wgpu_hal::gles::egl: EGL says it can present to the window but not natively
+12-30 23:23:50.536  4704  4720 I MeadowSculpt: oxy_app::app: GPU adapter: AdapterInfo { name: "SwiftShader Device (Subzero)", vendor: 6880, device: 49374, device_type: Cpu, device_pci_bus_id: "", driver: "SwiftShader driver", driver_info: "", backend: Vulkan, subgroup_min_size: 4, subgroup_max_size: 4, transient_saves_memory: Some(false), limit_bucket: None }
+12-30 23:23:51.306  4704  4720 I MeadowSculpt: oxy_app::app: exact face-group colors: false
+12-30 23:23:54.711  2170  3715 W System.err: val in interceptor: null
+12-30 23:23:54.720  2170  2844 W System.err: Seeding context with ref: 232697431
+12-30 23:23:55.321  2170  3715 W System.err: val in interceptor: null
+12-30 23:24:32.683  5261  5261 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-30 23:24:32.686  5261  5261 I AndroidRuntime: Using default boot image
+12-30 23:24:32.686  5261  5261 I AndroidRuntime: Leaving lock profiling enabled
+12-30 23:24:32.770  5261  5261 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-30 23:24:33.794  5261  5261 D AndroidRuntime: Shutting down VM
