@@ -152,8 +152,8 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   turns and scales them together, as one undo step per drag. The Transform pane then shows **Move / Rotate / Scale**
   fields for all of them (world axes, about their middle); **Apply** or Enter applies them as one undo step.
 - **The gimbal on each object** is the combined gizmo: arrows move along an axis, squares move in a plane, the centre
-  dot moves in the view, the coloured rings turn about an axis and the outer ring about the view, the cubes scale
-  along an axis and the circle round the centre scales evenly. The pane has the typed values for the piece.
+  dot moves in the view, the coloured rings turn about an axis and the dashed outer ring about the view, the cubes scale
+  along an axis and the brown ring round them, always facing you, scales evenly. The pane has the typed values for the piece.
 - **Snapping.** **Snap** in the Transform pane, then **Move**, **Rotate** and **Scale** next to it switch each kind on or
   off on its own. **Steps** sets the move step and the scale step (any decimal, e.g. 0.25 or 0.1), the angle
   (e.g. 15°), the decimal places the fields show, and the **Handle size** (Large for fingers on a tablet; the

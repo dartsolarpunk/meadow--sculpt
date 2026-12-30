@@ -52,6 +52,16 @@ pub enum PhysicsOp {
     ClearCache,
 }
 
+/// Where cloth pins go on an object, in world units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PinArea {
+    /// Around a point.
+    Ball { center: [f32; 3], radius: f32 },
+    /// Between two heights (Y): a belt round a waist.
+    Band { low: f32, high: f32 },
+    Everywhere,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlAction {
     ListCommands { query: Option<String> },
@@ -64,6 +74,10 @@ pub enum ControlAction {
     TransformPiece { piece: PieceRef, translate: [f32; 3], rotate_deg: [f32; 3], scale: [f32; 3] },
     PieceEdit { piece: PieceRef, op: PieceOp },
     Physics(PhysicsOp),
+    /// Pick whole objects, as with the Select tool's pointer; optionally put them in a group.
+    SelectPieces { pieces: Vec<PieceRef>, group: Option<String>, mode: String, make_group: Option<String> },
+    /// Paint how strongly an object holds cloth: `strength` 0 erases.
+    ClothPins { piece: PieceRef, cloth: Option<PieceRef>, area: PinArea, fade: f32, strength: f32 },
 }
 
 /// Most activity entries one call returns.
@@ -75,6 +89,15 @@ pub fn is_read_only(name: &str) -> bool {
 
 fn piece_ref(args: &Value) -> Result<PieceRef, String> {
     Ok(PieceRef { id: opt_u64(args, "id")?, index: opt_usize(args, "index")?, name: opt_string(args, "name")? })
+}
+
+/// A piece given as a name or an id.
+fn one_piece(v: &Value) -> Result<PieceRef, String> {
+    match (v.as_u64(), v.as_str()) {
+        (Some(id), _) => Ok(PieceRef { id: Some(id), ..Default::default() }),
+        (_, Some(name)) => Ok(PieceRef { name: Some(name.to_owned()), ..Default::default() }),
+        _ => Err("a piece is its name or its id".into()),
+    }
 }
 
 fn scale(args: &Value) -> Result<[f32; 3], String> {
@@ -135,6 +158,47 @@ pub fn parse(name: &str, args: &Value) -> Option<Result<ControlAction, String>> 
             Ok(ControlAction::PieceEdit { piece, op })
         })(),
         "delete_piece" => piece_ref(args).map(|piece| ControlAction::PieceEdit { piece, op: PieceOp::Delete }),
+        "select_pieces" => (|| {
+            let pieces = match args.get("pieces") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Array(list)) => list.iter().map(one_piece).collect::<Result<_, _>>()?,
+                Some(_) => return Err("`pieces` must be a list of names or ids".into()),
+            };
+            let group = opt_string(args, "group")?;
+            if pieces.is_empty() && group.is_none() {
+                return Err("select_pieces needs `pieces` or `group`".into());
+            }
+            let mode = opt_string(args, "mode")?.unwrap_or_else(|| "new".into());
+            if !matches!(mode.as_str(), "new" | "add" | "remove") {
+                return Err(format!("unknown mode `{mode}` (new, add, remove)"));
+            }
+            Ok(ControlAction::SelectPieces { pieces, group, mode, make_group: opt_string(args, "make_group")? })
+        })(),
+        "cloth_pins" => (|| {
+            let finite = |key: &str| -> Result<Option<f32>, String> {
+                let v = opt_f32(args, key)?;
+                if v.is_some_and(|v| !v.is_finite()) { Err(format!("`{key}` must be finite")) } else { Ok(v) }
+            };
+            let area = match (opt_vec3(args, "center")?, finite("low")?, finite("high")?) {
+                (Some(center), None, None) => {
+                    let radius = finite("radius")?.filter(|r| *r > 0.0).ok_or("`center` needs a `radius` above 0")?;
+                    PinArea::Ball { center, radius }
+                }
+                (None, Some(low), Some(high)) if low <= high => PinArea::Band { low, high },
+                (None, None, None) if args.get("everywhere").and_then(Value::as_bool) == Some(true) => {
+                    PinArea::Everywhere
+                }
+                _ => return Err("say where: `center` and `radius`, `low` and `high`, or `everywhere`: true".into()),
+            };
+            let cloth = args.get("cloth").filter(|v| !v.is_null()).map(one_piece).transpose()?;
+            Ok(ControlAction::ClothPins {
+                piece: piece_ref(args)?,
+                cloth,
+                area,
+                fade: finite("fade")?.unwrap_or(0.0).max(0.0),
+                strength: finite("strength")?.unwrap_or(1.0).clamp(0.0, 1.0),
+            })
+        })(),
         "physics_get" => Ok(ControlAction::Physics(PhysicsOp::Get)),
         "physics_set" => (|| {
             let settings = args.get("settings").filter(|v| !v.is_null());
@@ -302,6 +366,38 @@ pub fn tool_defs() -> Vec<Value> {
             &[],
         ),
         tool(
+            "select_pieces",
+            "Select whole objects",
+            W,
+            true,
+            "Pick whole objects as the Select tool's pointer does: `pieces` (names or ids) and/or every object in `group` (its name). mode new (default) replaces the selection, add and remove change it. The first one becomes the active piece, and the transform handles, groups, Join and the cloth window work on all of them. make_group also puts the selection in a new group with that name (one undo step). Selecting isn't an undo step.",
+            &json!({
+                "pieces": {"type": "array", "items": {"type": ["string", "integer"]}},
+                "group": {"type": "string"},
+                "mode": {"type": "string", "enum": ["new", "add", "remove"]},
+                "make_group": {"type": "string"}
+            }),
+            &[],
+        ),
+        tool(
+            "cloth_pins",
+            "Paint cloth pins",
+            D,
+            false,
+            "Paint where an object holds the cloth that touches it, as the pin brush does, as one undo step: strength 1 pins it fully (shown red), less holds it softly, 0 erases the pins there. The object is the piece by id/index/name (by default the active one): the thing the cloth lands on, such as a sphere or a character's skin. Where, in world units: center and radius, or low and high (a band between two heights, such as a belt), or everywhere: true. fade: distance over which the hold runs out past that. cloth: the cloth piece (name or id) that gets pinned to this object. Pinned cloth goes along when the object moves; the rest hangs and collides.",
+            &with_piece(json!({
+                "cloth": {"type": ["string", "integer"]},
+                "center": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+                "radius": {"type": "number"},
+                "low": {"type": "number"},
+                "high": {"type": "number"},
+                "everywhere": {"type": "boolean"},
+                "fade": {"type": "number"},
+                "strength": {"type": "number", "description": "0-1, default 1"}
+            })),
+            &[],
+        ),
+        tool(
             "physics_get",
             "Get physics settings",
             R,
@@ -315,7 +411,7 @@ pub fn tool_defs() -> Vec<Value> {
             "Set physics settings or role",
             W,
             true,
-            "Change physics settings or one piece's role, as one undo step. settings: any of gravity, gravity_strength, gravity_dir, wind, wind_dir, wind_speed, gust, gust_rate, turbulence, turbulence_scale, air_drag, floor, floor_height, quality 0-2, substeps, fps 24/30/60, start, end, seed. Or role (none, collider, cloth or hair) for a piece (without id/index/name, the active piece), with options for cloth {preset 0 silk..4 cape, pin_mask, pin_above, pin_group, thickness, self_collision, friction, stiffness} or hair {stiffness, damping, wind_response, collide}. One of settings or role per call. The reply says when this leaves an existing bake out of date.",
+            "Change physics settings or one piece's role, as one undo step. settings: any of gravity, gravity_strength, gravity_dir, wind, wind_dir, wind_speed, gust, gust_rate, turbulence, turbulence_scale, air_drag, floor, floor_height, quality 0-2, substeps, fps 24/30/60, start, end, seed. Or role for a piece: cloth, hair, collider (solid: what every object is until told otherwise) or none (cloth passes through it) (without id/index/name, the active piece), with options for cloth {preset 0 silk..4 cape, pin_mask, pin_above, pin_group, thickness, self_collision, friction, stiffness} or hair {stiffness, damping, wind_response, collide}. Several pieces can be cloth; they collide with each other and, with self_collision (on by default), with themselves. cloth_pins sets which object holds a cloth. One of settings or role per call. The reply says when this leaves an existing bake out of date.",
             &with_piece(json!({
                 "settings": {"type": "object"},
                 "role": {"type": "string", "enum": ["none", "collider", "cloth", "hair"]},
@@ -391,6 +487,8 @@ mod tests {
             "transform_piece",
             "piece_edit",
             "delete_piece",
+            "select_pieces",
+            "cloth_pins",
             "physics_get",
             "physics_set",
             "physics_playback",
@@ -479,5 +577,22 @@ mod tests {
         assert_eq!(normalize_path("File › Export…"), "file › export");
         assert!(matches_query("voxel REMESH", "Remesh — rebuild topology with voxel"));
         assert!(!matches_query("decimate", "Remesh"));
+    }
+
+    #[test]
+    fn selection_and_pins_say_which_objects_and_where() {
+        let a = parse("select_pieces", &json!({"pieces": ["Belt", 7], "mode": "add"})).unwrap().unwrap();
+        let ControlAction::SelectPieces { pieces, mode, .. } = a else { panic!() };
+        assert_eq!((pieces.len(), pieces[1].id, mode.as_str()), (2, Some(7), "add"));
+        assert!(parse("select_pieces", &json!({})).unwrap().is_err());
+        assert!(parse("select_pieces", &json!({"pieces": ["A"], "mode": "toggle"})).unwrap().is_err());
+        let a = parse("cloth_pins", &json!({"name": "Body", "cloth": "Belt", "low": 0.1, "high": 0.2, "fade": 0.05}));
+        assert!(matches!(
+            a.unwrap().unwrap(),
+            ControlAction::ClothPins { area: PinArea::Band { .. }, strength: 1.0, cloth: Some(_), .. }
+        ));
+        for bad in [json!({}), json!({"center": [0, 0, 0]}), json!({"low": 1, "high": 0}), json!({"low": 1})] {
+            assert!(parse("cloth_pins", &bad).unwrap().is_err(), "{bad}");
+        }
     }
 }

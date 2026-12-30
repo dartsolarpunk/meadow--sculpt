@@ -180,6 +180,8 @@ server-sent-events stream; use `--attach` for clients that require one.
 | `transform_piece` | `translate`, `rotate_deg`, `scale` (number or `[x, y, z]`) about the gizmo pivot, one undo step. Desktop app only |
 | `piece_edit` | `op` rename (`new_name`), show, hide, solo, duplicate. Rename and visibility aren't undo steps, as in the Pieces list. Desktop app only |
 | `delete_piece` | Deletes a piece (by id, index or name; the active piece by default), one undo step. Desktop app only |
+| `select_pieces` | Picks whole objects: `pieces` (names or ids) and/or a `group` by name, `mode` new/add/remove; `make_group` puts them in a new group (one undo step). Desktop app only |
+| `cloth_pins` | Paints how strongly an object holds the cloth on it: `center` + `radius`, `low` + `high` heights, or `everywhere`; `fade`, `strength` 0–1 (0 erases), `cloth` the piece pinned to it. One undo step. Desktop app only |
 | `physics_get` | Physics settings, piece roles and the bake/play state as JSON. Desktop app only |
 | `physics_set` | `settings` (the fields to change) or `role` none/collider/cloth/hair for a piece with `options`; one undo step. Desktop app only |
 | `physics_playback` | `op` play, pause, frame (`frame`), stop_bake (keeps the frames finished so far). Desktop app only |

@@ -11,7 +11,7 @@ use crate::menu_model::{MenuId, Node};
 use crate::tips::Cmd;
 use oxy_doc::physics::{ClothRole, HairRole, Physics, Role};
 use oxy_mcp::ToolResult;
-use oxy_mcp::control::{ControlAction, PhysicsOp, PieceOp, PieceRef, matches_query, normalize_path};
+use oxy_mcp::control::{ControlAction, PhysicsOp, PieceOp, PieceRef, PinArea, matches_query, normalize_path};
 use serde_json::{Value, json};
 
 pub(crate) fn apply(ed: &mut Editor, action: ControlAction, ctx: Option<&egui::Context>) -> Apply {
@@ -41,6 +41,18 @@ pub(crate) fn apply(ed: &mut Editor, action: ControlAction, ctx: Option<&egui::C
         }
         ControlAction::PieceEdit { piece, op } => piece_edit(ed, &piece, op),
         ControlAction::Physics(op) => physics(ed, op),
+        ControlAction::SelectPieces { pieces, group, mode, make_group } => {
+            let before = ed.history.revision();
+            let result = select_pieces(ed, &pieces, group.as_deref(), &mode, make_group.as_deref());
+            tag(ed, before);
+            done(result)
+        }
+        ControlAction::ClothPins { piece, cloth, area, fade, strength } => {
+            let before = ed.history.revision();
+            let result = cloth_pins(ed, &piece, cloth.as_ref(), area, fade, strength);
+            tag(ed, before);
+            done(result)
+        }
     }
 }
 
@@ -366,6 +378,123 @@ fn piece_edit(ed: &mut Editor, piece: &PieceRef, op: PieceOp) -> Apply {
 }
 
 // ---------------------------------------------------------------------------
+// Whole objects and cloth pins
+
+fn select_pieces(
+    ed: &mut Editor,
+    pieces: &[PieceRef],
+    group: Option<&str>,
+    mode: &str,
+    make_group: Option<&str>,
+) -> Result<String, String> {
+    use crate::select_tool::SelectCombine;
+    let mut ids = Vec::new();
+    for p in pieces {
+        let i = find_piece(ed, p.id, p.index, p.name.as_deref())?;
+        ids.push(ed.scene.pieces[i].id);
+    }
+    if let Some(name) = group {
+        let found: Vec<u64> =
+            ed.scene.groups.list.iter().filter(|g| g.name.eq_ignore_ascii_case(name)).map(|g| g.id).collect();
+        match found.as_slice() {
+            [g] => ids.extend(ed.scene.pieces_in_group(*g)),
+            [] => return Err(format!("no group named {name}")),
+            _ => return Err(format!("more than one group named {name}")),
+        }
+    }
+    if let Some(&id) = ids.iter().find(|id| ed.scene.get(**id).is_some_and(|p| !p.visible)) {
+        let name = ed.scene.get(id).map(|p| p.name.clone()).unwrap_or_default();
+        return Err(format!("{name} is hidden: show it first (piece_edit)"));
+    }
+    ed.pointer_up();
+    ed.pick_objects(
+        &ids,
+        match mode {
+            "add" => SelectCombine::Add,
+            "remove" => SelectCombine::Remove,
+            _ => SelectCombine::New,
+        },
+    );
+    if let Some(name) = make_group
+        && let Some(g) = ed.add_group()
+    {
+        ed.rename_group(g, name);
+    }
+    let picked: Vec<Value> = ed
+        .selected_piece_ids()
+        .iter()
+        .filter_map(|id| ed.scene.get(*id).map(|p| json!({"id": p.id, "name": p.name})))
+        .collect();
+    Ok(json!({"selected": picked, "status": ed.status}).to_string())
+}
+
+fn cloth_pins(
+    ed: &mut Editor,
+    piece: &PieceRef,
+    cloth: Option<&PieceRef>,
+    area: PinArea,
+    fade: f32,
+    strength: f32,
+) -> Result<String, String> {
+    let i = find_piece(ed, piece.id, piece.index, piece.name.as_deref())?;
+    let (id, name) = (ed.scene.pieces[i].id, ed.scene.pieces[i].name.clone());
+    if !ed.pin_target_ok(id) {
+        return Err(format!("{name} can't hold pins: it has to be a visible object that isn't cloth itself"));
+    }
+    let cloth = match cloth {
+        Some(c) => {
+            let c = find_piece(ed, c.id, c.index, c.name.as_deref())?;
+            let (cid, cname) = (ed.scene.pieces[c].id, ed.scene.pieces[c].name.clone());
+            if !matches!(ed.physics().role_of(cid), Role::Cloth(_)) {
+                return Err(format!("{cname} isn't cloth: give it that role first (physics_set)"));
+            }
+            Some((cid, cname))
+        }
+        None => None,
+    };
+    if strength > 0.0 {
+        ed.pin_refine(id);
+    }
+    let mut weights = ed.pin_weights_of(id);
+    let positions = &ed.scene.get(id).ok_or("the object is gone")?.mesh.positions;
+    let mut touched = 0usize;
+    for (w, p) in weights.iter_mut().zip(positions) {
+        // How far outside the area it is.
+        let out = match area {
+            PinArea::Ball { center, radius } => (p.distance(glam::Vec3::from(center)) - radius).max(0.0),
+            PinArea::Band { low, high } => (low - p.y).max(p.y - high).max(0.0),
+            PinArea::Everywhere => 0.0,
+        };
+        let k = if out <= 0.0 {
+            1.0
+        } else if out < fade {
+            1.0 - out / fade
+        } else {
+            continue;
+        };
+        *w = if strength > 0.0 { w.max(strength * k) } else { *w * (1.0 - k) };
+        touched += 1;
+    }
+    if touched == 0 {
+        let b = ed.scene.get(id).map(|p| p.mesh.bounds()).ok_or("the object is gone")?;
+        return Err(format!("no part of {name} is there; it spans {:?} to {:?}", b.min.to_array(), b.max.to_array()));
+    }
+    ed.pin_set(id, if strength > 0.0 { "Paint pins" } else { "Erase pins" }, &weights);
+    if let Some((cid, _)) = &cloth {
+        ed.pin_link(*cid, Some(id));
+    }
+    let share = |least: f32| weights.iter().filter(|w| **w >= least).count() as f32 / weights.len().max(1) as f32;
+    Ok(json!({
+        "object": name,
+        "pins_cloth": cloth.map(|(_, name)| name),
+        "fully_pinned_share": share(0.95),
+        "pinned_share": share(0.02),
+        "note": stale_note(ed).trim(),
+    })
+    .to_string())
+}
+
+// ---------------------------------------------------------------------------
 // Physics
 
 fn v3(v: glam::Vec3) -> Value {
@@ -381,6 +510,14 @@ fn physics_json(ed: &Editor) -> Value {
         .map(|piece| {
             let role = p.role_of(piece.id);
             let mut v = json!({"piece": piece.id, "name": piece.name, "role": role.label()});
+            if let Some(body) = p.pin_target(piece.id).and_then(|b| ed.scene.get(b)) {
+                v["pinned_to"] = json!(body.name);
+            }
+            if p.paint_of(piece.id).is_some() {
+                let w = ed.pin_weights_of(piece.id);
+                v["painted_pins_share"] =
+                    json!(w.iter().filter(|w| **w > 0.0).count() as f32 / w.len().max(1) as f32);
+            }
             match role {
                 Role::Cloth(c) => {
                     v["cloth"] = json!({
@@ -789,5 +926,39 @@ mod tests {
         let r = run(&mut ed, "physics_playback", json!({"op": "frame", "frame": 3}));
         assert!(!r.is_error, "{}", r.text);
         assert!(run(&mut ed, "physics_playback", json!({"op": "stop_bake"})).is_error, "no bake is running");
+    }
+
+    #[test]
+    fn objects_are_selected_grouped_and_painted_with_pins() {
+        let mut ed = Editor::default();
+        assert!(!run(&mut ed, "piece_edit", json!({"op": "rename", "new_name": "Ball"})).is_error);
+        assert!(!run(&mut ed, "piece_edit", json!({"op": "duplicate"})).is_error);
+        assert!(!run(&mut ed, "piece_edit", json!({"op": "rename", "new_name": "Sheet", "index": 1})).is_error);
+        let r = run(&mut ed, "select_pieces", json!({"pieces": ["Ball", "Sheet"], "make_group": "Set"}));
+        assert!(!r.is_error, "{}", r.text);
+        assert_eq!(ed.selected_piece_ids().len(), 2);
+        assert!(ed.history.undo_labels().last().unwrap().starts_with("Claude: "));
+        assert!(!run(&mut ed, "select_pieces", json!({"pieces": ["Ball"]})).is_error);
+        assert!(!run(&mut ed, "select_pieces", json!({"group": "set"})).is_error);
+        assert_eq!(ed.selected_piece_ids().len(), 2, "a whole group");
+        assert!(run(&mut ed, "select_pieces", json!({"pieces": ["Nobody"]})).is_error);
+        let (ball, sheet) = (ed.scene.pieces[0].id, ed.scene.pieces[1].id);
+        let pins = json!({"name": "Ball", "cloth": "Sheet", "low": 0.0, "high": 0.1, "fade": 0.2});
+        assert!(run(&mut ed, "cloth_pins", pins.clone()).is_error, "the sheet isn't cloth yet");
+        assert!(!run(&mut ed, "physics_set", json!({"name": "Sheet", "role": "cloth"})).is_error);
+        let r = run(&mut ed, "cloth_pins", pins);
+        assert!(!r.is_error, "{}", r.text);
+        assert_eq!(ed.physics().pin_target(sheet), Some(ball));
+        let w = ed.pin_weights_of(ball);
+        let y = |i: usize| ed.scene.pieces[0].mesh.positions[i].y;
+        assert!((0..w.len()).all(|i| (0.0..=0.1).contains(&y(i)) == (w[i] > 0.999)));
+        assert!(w.iter().any(|w| *w > 0.1 && *w < 0.9), "it fades out");
+        let got: Value = serde_json::from_str(&run(&mut ed, "physics_get", json!({})).text).unwrap();
+        assert_eq!(got["roles"][1]["pinned_to"], "Ball");
+        let r = run(&mut ed, "cloth_pins", json!({"name": "Ball", "everywhere": true, "strength": 0}));
+        assert!(!r.is_error, "{}", r.text);
+        assert!(ed.physics().paint_of(ball).is_none());
+        ed.undo();
+        assert_eq!(ed.pin_weights_of(ball), w);
     }
 }

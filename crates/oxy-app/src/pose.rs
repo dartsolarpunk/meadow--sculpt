@@ -722,6 +722,11 @@ mod tests {
         assert!((angle - 30f32.to_radians()).abs() < 1e-4, "{}", angle.to_degrees());
         let mut i = input(GizmoMode::Scale, Handle::Center, Vec2::new(27.0, 0.0));
         i.snap = Some(Snap::DEFAULT);
+        // On the brown ring, 100 px from the centre: 127 px is 1.27 times, or 1.3.
+        i.screen_axis = Some(Vec2::new(100.0, 0.0));
+        assert!(((drag_transform(&i).linear * Vec3::X).x - 1.3).abs() < 1e-5);
+        // On the centre dot 200 px doubles it.
+        i.screen_axis = None;
         assert!(((drag_transform(&i).linear * Vec3::X).x - 1.1).abs() < 1e-5);
     }
 

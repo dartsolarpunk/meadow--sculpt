@@ -36,7 +36,7 @@ reviewers run every tool.
 |---|---|
 | Remote server over HTTPS | **Meets** once deployed (Cloudflare Workers) |
 | OAuth 2.0 for authenticated services; Claude's client details (401 + `resource_metadata`, RFC 9728/8414 metadata, DCR, PKCE S256, `claude.ai` callback and port-agnostic loopback for Claude Code, form-encoded `/token`, rotating refresh, `invalid_grant`) | **Meets** (tested locally, RFC 0092) |
-| Every tool has a `title` and `readOnlyHint` or `destructiveHint` | **Meets**: all 38 connector tools (and the 9 local-only ones) carry `title` and `annotations`; a test enforces it |
+| Every tool has a `title` and `readOnlyHint` or `destructiveHint` | **Meets**: all 40 connector tools (and the 9 local-only ones) carry `title` and `annotations`; a test enforces it |
 | Tool names ≤ 64 characters | **Meets** (longest exposed: `physics_apply_frame`, 19); a test enforces ≤ 64 |
 | Separate read and write tools | **Meets**: `physics` split into a read tool and write tools; deleting split out of `piece_edit` and `edit_strokes` |
 | No catch-all request tool | **Likely fails, by the owner's choice**: `run_command` and `run_menu` stay on the connector (marked destructive) so Claude can control everything; see [below](#run_command-and-run_menu-are-generic-command-runners) |
@@ -113,6 +113,8 @@ user's sculpt data or files, even if undoable).
 | `transform_piece` | Move, rotate or scale piece | D | no |  |
 | `piece_edit` | Edit piece | W | no | rename, show, hide, duplicate, solo |
 | `delete_piece` | Delete piece | D | no | split out of `piece_edit` |
+| `select_pieces` | Select whole objects | W | yes | picks objects; can put them in a new group |
+| `cloth_pins` | Paint cloth pins | D | no | strength 0 erases pins; undoable |
 | `physics_get` | Get physics settings | R | yes | split out of `physics` |
 | `physics_set` | Set physics settings or role | W | yes | settings or a piece's role; undoable |
 | `physics_playback` | Play physics or stop bake | W | yes | play, pause, frame, stop_bake; changes no piece |
