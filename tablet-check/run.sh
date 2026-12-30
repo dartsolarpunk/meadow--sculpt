@@ -10,7 +10,7 @@ adb shell "S=$C/settings.txt; sed -i '/^show_splash/d;/^welcome_at_startup/d' \$
 # A made-up key: the chat opens, and sending shows how an error looks.
 adb shell "printf 'sk-ant-api03-not-a-real-key-000000' > $C/claude_api_key; printf 'enabled = true\nmodel = claude-opus-5-6\neffort = medium\nremote = false\nrelay_url = \n' > $C/claude.txt; chown \$(stat -c %u:%g $C/settings.txt) $C/claude_api_key $C/claude.txt; restorecon -R $C; ls -laZ $C" | tee -a "$OUT/log.txt"
 ime() { adb shell dumpsys input_method | grep -E "mInputShown|inputType=|initialSel|mCurMethodId|mServedView|fieldId" | head -12 | sed "s/^/$1: /" | tee -a "$OUT/log.txt"; }
-start 9
+start 14; sys 750 400 4; shot 01-start
 tap 1772 38 7; shot 02-claude
 tap 480 1016 9; shot 03-keyboard; ime box
 sys 973 572 2; sys 1031 519 3; sys 473 677 2; shot 04-screen-keys
