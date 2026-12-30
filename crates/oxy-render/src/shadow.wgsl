@@ -15,6 +15,12 @@ fn vs_shadow_instanced(
     @location(7) m2: vec4<f32>,
     @location(8) m3: vec4<f32>,
 ) -> @builtin(position) vec4<f32> {
-    let model = mat4x4<f32>(m0, m1, m2, m3);
+    // The first three w can hold a strand's color, not the matrix's bottom row.
+    let model = mat4x4<f32>(
+        vec4<f32>(m0.xyz, 0.0),
+        vec4<f32>(m1.xyz, 0.0),
+        vec4<f32>(m2.xyz, 0.0),
+        vec4<f32>(m3.xyz, 1.0),
+    );
     return light_view_proj * (model * vec4<f32>(position, 1.0));
 }

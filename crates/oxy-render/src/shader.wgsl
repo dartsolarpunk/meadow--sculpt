@@ -83,7 +83,11 @@ struct VsIn {
 };
 
 // An instance's model matrix (surface instances), for the *_instanced
-// entry points only: ordinary pieces don't read it.
+// entry points only: ordinary pieces don't read it. The matrix's own bottom
+// row is always 0 0 0 1, so the first three w hold what a fur strand takes
+// from the skin instead: its color as one 24-bit number, and the skin's
+// normal (octahedral, moved to 1..2 so 0 means none). `instance_model` puts
+// the row back.
 struct InstIn {
     @location(5) m0: vec4<f32>,
     @location(6) m1: vec4<f32>,
@@ -98,7 +102,8 @@ struct VsOut {
     @location(2) @interpolate(flat) group_color: u32,
     @location(3) view_depth: f32,
     @location(4) view_pos: vec3<f32>,
-    @location(5) paint: vec3<f32>,
+    // rgb: vertex color, or the color of a fur strand; w: height on the strand
+    @location(5) paint: vec4<f32>,
     @location(6) world_pos: vec3<f32>,
     @location(7) world_normal: vec3<f32>,
 };
@@ -109,6 +114,28 @@ struct FsOut {
     @location(0) color: vec4<f32>,
     @location(1) normal_depth: vec4<f32>,
 };
+
+fn instance_model(inst: InstIn) -> mat4x4<f32> {
+    return mat4x4<f32>(
+        vec4<f32>(inst.m0.xyz, 0.0),
+        vec4<f32>(inst.m1.xyz, 0.0),
+        vec4<f32>(inst.m2.xyz, 0.0),
+        vec4<f32>(inst.m3.xyz, 1.0),
+    );
+}
+
+// The skin's normal under a fur strand, or zero for an instance without one.
+fn skin_normal(inst: InstIn) -> vec3<f32> {
+    if (inst.m1.w < 0.5) {
+        return vec3<f32>(0.0);
+    }
+    let p = vec2<f32>(inst.m1.w, inst.m2.w) * 2.0 - 3.0;
+    var n = vec3<f32>(p, 1.0 - abs(p.x) - abs(p.y));
+    let fold = max(-n.z, 0.0);
+    n.x += select(fold, -fold, n.x >= 0.0);
+    n.y += select(fold, -fold, n.y >= 0.0);
+    return normalize(n);
+}
 
 fn linear_vertex_paint(c: u32) -> vec3<f32> {
     // Unpainted vertices store white, which is already linear white.
@@ -129,7 +156,7 @@ fn vs_main(v: VsIn) -> VsOut {
     o.view_depth = -vp.z;
     o.view_pos = vp;
     // Paint is stored as the sRGB color the user picked; shade in linear.
-    o.paint = linear_vertex_paint(v.paint);
+    o.paint = vec4<f32>(linear_vertex_paint(v.paint), 0.0);
     o.world_pos = v.position;
     o.world_normal = v.normal;
     return o;
@@ -140,7 +167,7 @@ fn vs_main(v: VsIn) -> VsOut {
 fn vs_main_instanced(v: VsIn, inst: InstIn) -> VsOut {
     var o: VsOut;
     // Copies scale evenly, so the matrix turns normals too.
-    let model = mat4x4<f32>(inst.m0, inst.m1, inst.m2, inst.m3);
+    let model = instance_model(inst);
     let wp = (model * vec4<f32>(v.position, 1.0)).xyz;
     let wn = normalize((model * vec4<f32>(v.normal, 0.0)).xyz);
     o.clip = u.view_proj * vec4<f32>(wp, 1.0);
@@ -153,9 +180,17 @@ fn vs_main_instanced(v: VsIn, inst: InstIn) -> VsOut {
     // Paint is stored as the sRGB color the user picked; shade in linear.
     if (piece.fur_root.w > 0.5) {
         // Pass height to the fragment shader so narrow transitions can fall between vertices.
-        o.paint = vec3<f32>(v.position.y, 0.0, 0.0);
+        o.paint = vec4<f32>(linear_vertex_paint(u32(inst.m0.w)), v.position.y);
+        // Hair is lit like the skin it grows from, so the body's form reads through the coat
+        // instead of every ribbon catching the light its own way.
+        let skin = skin_normal(inst);
+        if (dot(skin, skin) > 0.5) {
+            o.world_normal = skin;
+            o.view_normal = (u.view * vec4<f32>(skin, 0.0)).xyz;
+            o.mask = -1.0;
+        }
     } else {
-        o.paint = linear_vertex_paint(v.paint);
+        o.paint = vec4<f32>(linear_vertex_paint(v.paint), 0.0);
     }
     o.world_pos = wp;
     o.world_normal = wn;
@@ -497,14 +532,20 @@ fn unpack(c: u32) -> vec3<f32> {
 @fragment
 fn fs_main(
     i: VsOut,
-    @builtin(front_facing) front: bool,
+    @builtin(front_facing) front_face: bool,
     //PRIM @builtin(primitive_index) prim: u32,
 ) -> FsOut {
+    // A strand lit like the skin under it (see vs_main_instanced) has no back.
+    let hair = i.mask < -0.5;
+    let front = front_face || hair;
     var n = normalize(i.view_normal);
+    if (hair) {
+        n = normalize(vec3<f32>(n.xy, max(n.z, 0.05)));
+    }
     if (!front) {
         n = -n;
     }
-    if (u.params.x > 0.5) {
+    if (u.params.x > 0.5 && !hair) {
         // Flat shading: the triangle's own normal from screen-space
         // derivatives of the view position. It always faces the viewer, so
         // back faces need no flip.
@@ -531,11 +572,14 @@ fn fs_main(
     // painted area. Now the edge eases from the material into the color.
     let color_map = piece.material.w > 0.5;
     let has_fur_colors = piece.fur_root.w > 0.5;
-    var paint = i.paint;
+    var paint = i.paint.rgb;
     if (has_fur_colors) {
         let center = piece.fur_root.w - 1.0;
-        let t = clamp((i.paint.x - center) / piece.fur_tip.w + 0.5, 0.0, 1.0);
-        paint = mix(piece.fur_root.rgb, piece.fur_tip.rgb, t);
+        // The spread is 0.01 to 1; 2 more says the strands bring their own color.
+        let own_color = piece.fur_tip.w > 1.5;
+        let spread = piece.fur_tip.w - select(0.0, 2.0, own_color);
+        let t = clamp((i.paint.w - center) / spread + 0.5, 0.0, 1.0);
+        paint = mix(piece.fur_root.rgb, piece.fur_tip.rgb, t) * select(vec3<f32>(1.0), i.paint.rgb, own_color);
     }
     let paint_w = smoothstep(0.0, 0.9, distance(paint, vec3<f32>(1.0))) * u.floor_center.z;
     if (paint_w > 0.0 && !has_fur_colors) {

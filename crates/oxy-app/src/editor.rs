@@ -2404,7 +2404,7 @@ impl Editor {
             .path
             .as_ref()
             .and_then(|p| p.file_name())
-            .map_or("Untitled".into(), |n| n.to_string_lossy().into_owned());
+            .map_or(if self.demo { "Coral demo" } else { "Untitled" }.into(), |n| n.to_string_lossy().into_owned());
         format!("{}{name} — Meadow Sculpt", if self.is_modified() { "• " } else { "" })
     }
 
@@ -6561,6 +6561,7 @@ impl Editor {
         self.vdm_base = None;
         self.measure = None;
         self.scene = scene;
+        self.demo = false;
         self.performance_operation = None;
         crate::live_boolean_ui::restore(self);
         if comparison {
@@ -7255,44 +7256,78 @@ impl Editor {
         self.status = "The Curve Move curve that was open is back: drag its points, or Enter to apply it".into();
     }
 
+    /// Put a project that was read into the active tab, with everything saved
+    /// beside its pieces. RETURNS: how many pieces it has and what to add to
+    /// the status line, or None when it has no pieces.
+    fn show_project(&mut self, mut d: oxy_doc::SceneData, path: Option<&Path>) -> Option<(usize, String)> {
+        let alphas = std::mem::take(&mut d.alphas);
+        let morph = d.oxymorph.take();
+        let vdm_base = d.vdm_base.take();
+        let viewport = d.viewport.take();
+        let appearance = d.viewport_appearance.take();
+        let bake = d.physics_bake.take();
+        let scene = Scene::from_data(d)?;
+        let n = scene.pieces.len();
+        // Before the strokes load: a recipe finds its alpha by the
+        // pixels saved with the project, which aren't in the list yet.
+        self.adopt_alphas(alphas);
+        self.replace_document(scene, path.map(Path::to_path_buf));
+        let restored = self.restore_project_view(viewport, appearance, morph);
+        self.vdm_base = vdm_base.and_then(|base| crate::vdm_bake::Base::restore(&self.scene, base));
+        let bake_note = bake.map(|b| crate::physics_anim::restore_bake(self, b));
+        let mut note = String::new();
+        if !restored {
+            note.push_str(". The saved OxyMorph mix did not match its source meshes");
+        }
+        if let Some(bake) = bake_note {
+            note = format!("{note}. {bake}");
+        }
+        Some((n, note))
+    }
+
+    /// Open a copy of the demo project that comes with the app: Coral, with
+    /// her fur and laser headset, made of the same things people can make
+    /// here. It has no file, so saving asks for a name and the original in
+    /// the app can't be changed. A copy that is still untouched is shown
+    /// again instead of opening another.
+    pub fn open_demo(&mut self) -> bool {
+        self.show_welcome = false;
+        if let Some(open) = self.documents.iter().position(|d| d.demo && d.path.is_none() && !d.is_dirty()) {
+            self.switch_tab(open);
+            self.status = "Switched to the Coral demo".into();
+            return true;
+        }
+        let data = match format::decode(DEMO_PROJECT) {
+            Ok(data) => data,
+            Err(e) => {
+                self.status = format!("The demo project could not be read: {e}");
+                return false;
+            }
+        };
+        if self.is_empty_tab(self.active_document) {
+            self.remember_viewport_preferences(self.active_document);
+        } else {
+            self.new_tab("empty");
+        }
+        if self.show_project(data, None).is_none() {
+            return false;
+        }
+        self.demo = true;
+        self.status = "Opened the Coral demo. It's your own copy: change anything, and save it under any name".into();
+        self.show_toast("This Coral is your own copy. The folders in Pieces show how she's made.");
+        true
+    }
+
     /// Open the project at `path`; false (with a status message) if it
     /// couldn't be read, leaving the document as it was.
     fn open_project_now(&mut self, path: &Path) -> bool {
         let started = std::time::Instant::now();
-        let mut alphas = Vec::new();
-        let mut morph = None;
-        let mut vdm_base = None;
-        let mut viewport = None;
-        let mut appearance = None;
-        let mut bake = None;
-        match format::load(path).map(|mut d| {
-            alphas = std::mem::take(&mut d.alphas);
-            morph = d.oxymorph.take();
-            vdm_base = d.vdm_base.take();
-            viewport = d.viewport.take();
-            appearance = d.viewport_appearance.take();
-            bake = d.physics_bake.take();
-            Scene::from_data(d)
-        }) {
-            Ok(Some(scene)) => {
-                let n = scene.pieces.len();
-                // Before the strokes load: a recipe finds its alpha by the
-                // pixels saved with the project, which aren't in the list yet.
-                self.adopt_alphas(alphas);
-                self.replace_document(scene, Some(path.to_path_buf()));
-                let restored = self.restore_project_view(viewport, appearance, morph);
-                self.vdm_base = vdm_base.and_then(|base| crate::vdm_bake::Base::restore(&self.scene, base));
-                let bake_note = bake.map(|b| crate::physics_anim::restore_bake(self, b));
+        match format::load(path).map(|d| self.show_project(d, Some(path))) {
+            Ok(Some((n, note))) => {
                 self.link = Link::detect(path, &self.scene);
                 self.protect_path(path);
                 self.remember_recent(path);
-                self.status = format!("Opened {} ({n} piece{})", path.display(), if n == 1 { "" } else { "s" });
-                if !restored {
-                    self.status.push_str(". The saved OxyMorph mix did not match its source meshes");
-                }
-                if let Some(note) = bake_note {
-                    self.status = format!("{}. {note}", self.status);
-                }
+                self.status = format!("Opened {} ({n} piece{}){note}", path.display(), if n == 1 { "" } else { "s" });
                 self.performance_operation = Some(crate::performance_report::Operation::Open(started.elapsed()));
                 true
             }
@@ -12846,6 +12881,9 @@ struct SplitOff {
     /// Leave both parts unmasked (the mask chose the split).
     clear_mask: bool,
 }
+
+/// The Coral demo (see `packaging/demo/make-demo.py`).
+const DEMO_PROJECT: &[u8] = include_bytes!("../assets/demo/coral.oxb");
 
 /// Human base meshes from Blender's Human Base Meshes bundle v1.4.0
 /// (CC0 1.0, blender.org): the realistic female and male bodies, about
@@ -21714,6 +21752,52 @@ mod tests {
         f.add_primitive("plane");
         f.open(&dir.join("test.oxb"));
         assert!(matches!(f.pending, Some(Pending::OpenProject(_))));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn the_demo_opens_as_a_copy_with_editable_fur_and_saves_under_a_new_name() {
+        let mut e = editor();
+        let tabs = e.documents.len();
+        assert!(e.open_demo());
+        assert!(e.path.is_none() && !e.is_modified(), "a copy without a file");
+        assert!(e.title().starts_with("Coral demo"));
+        assert_eq!(e.active_doc().suggested_file_name(), "my coral.oxb");
+
+        let coral = e.scene.active();
+        let coat = coral.fur.as_ref().expect("Coral opens with her fur");
+        assert!(coat.fits(&coral.mesh) && coral.multires.is_none(), "the fur can be combed and cut");
+        assert!((40_000..=60_000).contains(&coat.roots.len()), "{} strands", coat.roots.len());
+        assert!(coral.fur_colors.is_some_and(|c| c.surface), "her pattern is on the hairs");
+        assert!(coral.mesh.color.iter().any(|c| c.z > c.x * 1.5), "her blue pattern is painted on the sculpt");
+        for part in ["Laser barrel", "Strap", "Display glass", "Eyes", "Claws"] {
+            assert!(e.scene.pieces.iter().any(|p| p.name.starts_with(part)), "no piece named {part}");
+        }
+        let study = e.scene.pieces.iter().find(|p| p.multires.is_some()).expect("a sculpt with subdivision levels");
+        assert!(!study.visible, "the study sculpt waits hidden");
+        assert!(!e.scene.cameras.shots.is_empty());
+
+        // Untouched, it is shown again; once changed, a fresh copy opens beside it.
+        let first = e.active_document;
+        assert!(e.open_demo());
+        assert_eq!(e.active_document, first);
+        let pieces = e.scene.pieces.len();
+        e.add_primitive("cube");
+        assert!(e.open_demo());
+        assert_ne!(e.active_document, first);
+        assert_eq!(e.scene.pieces.len(), pieces, "the original is as it was");
+        assert!(e.documents.len() <= tabs + 2);
+
+        let dir = std::env::temp_dir().join(format!("oxy-demo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(e.save(&dir.join("my coral")));
+        assert!(e.title().starts_with("my coral.oxb"));
+        let strands = e.scene.active().fur.as_ref().unwrap().roots.len();
+        let mut f = editor();
+        f.open(&dir.join("my coral.oxb"));
+        assert_eq!(f.scene.pieces.len(), pieces);
+        assert_eq!(f.scene.active().fur.as_ref().unwrap().roots.len(), strands);
+        assert_eq!(f.scene.active().fur_colors, e.scene.active().fur_colors);
         std::fs::remove_dir_all(dir).ok();
     }
 
