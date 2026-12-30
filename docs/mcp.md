@@ -174,7 +174,7 @@ server-sent-events stream; use `--attach` for clients that require one.
 | `list_strokes` | The active piece's living strokes and stroke groups (ids, brush, strength, group), or `enabled: false` while Living strokes is off. Desktop app only |
 | `scene_summary` | Everything loaded and running as JSON: tabs and files, pieces (bounds, subdivision levels, fur, parent, physics role), brush, symmetry, physics and bake state, the running operation, recent undo steps, the status line, whether the view is shared. Desktop app only |
 | `activity` | The live feed since a cursor: operations started and finished (with timings and results), undo steps by the user or agents, undo, tabs opened/closed/saved, status messages, tool calls. `{since, limit}` → `{cursor, entries, truncated, more}`. Desktop app only |
-| `view_snapshot` | The viewport as PNG **only while the user has switched on Share view with Claude** (a badge shows on the viewport); an error otherwise. Desktop app only |
+| `view_snapshot` | The viewport as PNG **only while the user has switched on "Let Claude see the model"** (a badge shows on the viewport); an error otherwise. Desktop app only |
 | `list_commands` / `run_command` | Every command-palette command (id, name, what it does, menu path, shortcut), optional `query`; run one by id exactly as the palette does. Commands that open a file chooser refuse (use `open`/`import`/`save`/`export`). Desktop app only |
 | `list_menus` / `run_menu` | The menus as paths (`View › Shading › X-ray`) with enabled and checked state; choose one by path (`>` works too). Items that open web pages, the file manager or the clipboard, or run or install outside code, refuse. Desktop app only |
 | `transform_piece` | `translate`, `rotate_deg`, `scale` (number or `[x, y, z]`) about the gizmo pivot, one undo step. Desktop app only |
@@ -256,7 +256,7 @@ error naming the new tool.
 
 ## Claude inside the app
 
-**Tools > Claude…** uses these same tools from a chat panel in the app,
+**Claude** (top bar or main menu) uses these same tools from a chat panel in the app,
 in-process (no socket), with the user's own Anthropic API key. Its edits are
 labelled `Claude:`. It doesn't offer `screenshot` (it has the gated
 `view_snapshot`), the raw geometry-file tools, or `changes`/`scene_state`
@@ -269,6 +269,6 @@ labelled `Claude:`. It doesn't offer `screenshot` (it has the gated
 - See the token from inside a tool. You paste it into the client yourself.
 - Bypass undo. If a stroke was wrong, `undo` (or Ctrl+Z) removes it.
 - See the viewport through `view_snapshot` unless the user has switched on
-  Share view with Claude.
+  Let Claude see the model.
 - Open a file chooser, a web page or the file manager, use the clipboard, or
   run or install Python plugins and add-ons through `run_command`/`run_menu`.

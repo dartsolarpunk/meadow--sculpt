@@ -17,7 +17,7 @@ const INSTRUCTIONS =
   "scene_summary describes the scene and activity lists what has happened since a cursor. " +
   "Typed tools cover sculpting, pieces, physics, camera and files; list_commands/run_command and " +
   "list_menus/run_menu reach every command and menu item. " +
-  "view_snapshot works only while the user has 'Share view with Claude' on. " +
+  "view_snapshot works only while the user has 'Let Claude see the model' on. " +
   "Every change is one undo step labelled 'Claude:' that the user can undo. " +
   "While the app isn't connected, only meadow_status is listed and other tools return an error saying so.";
 

@@ -1,6 +1,6 @@
 //! Tools that drive the whole app, not just the mesh: its commands and
 //! menus, a scene summary and an activity feed to follow along without a
-//! picture, viewport snapshots behind the user's "Share view with Claude"
+//! picture, viewport snapshots behind the user's "Let Claude see the model"
 //! switch, typed transforms, piece edits and physics.
 //!
 //! `list_commands` / `run_command` and `list_menus` / `run_menu` work over
@@ -227,7 +227,7 @@ pub fn tool_defs() -> Vec<Value> {
             "Get viewport picture",
             R,
             true,
-            "A PNG of the viewport as the user sees it, only while the user has switched on Share view with Claude (otherwise an error says so). The reply says how image pixels map to viewport pixels for screen-space strokes.",
+            "A PNG of the viewport as the user sees it, only while the user has switched on 'Let Claude see the model' (otherwise an error says so). The reply says how image pixels map to viewport pixels for screen-space strokes.",
             &json!({}),
             &[],
         ),

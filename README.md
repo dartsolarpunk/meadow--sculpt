@@ -219,7 +219,7 @@ designed but not in this build).
   from the [Anthropic Console](https://platform.claude.com) (API keys). The key stays on this device, in its own file
   beside the settings, readable only by you; usage is billed to your Console account. Claude.ai subscriptions can't
   sign in to other apps. Pick the model (Claude Opus 5.6 by default) and how hard it thinks.
-- **Share view with Claude** is a switch in the panel, off at every launch. While it's on, a red-dot badge sits on the
+- **Let Claude see the model** is a switch in the panel, off at every launch. While it's on, a red-dot badge sits on the
   viewport and each message carries a picture of it; with it off, Claude follows along from the scene summary and the
   activity feed (what's loaded, operations as they run, their results).
 - Nothing goes to Meadow Sculpt's servers. Automated runs never connect.

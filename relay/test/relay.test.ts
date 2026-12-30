@@ -487,9 +487,9 @@ describe("public pages", () => {
     expect(html).toContain(`<code>${BASE}/mcp</code>`);
     expect(html).toContain(`claude mcp add --transport http meadow-sculpt ${BASE}/mcp`);
     expect(html).toContain("Add custom connector");
-    expect(html).toContain("Let my Claude app control Meadow Sculpt");
-    expect(html).toContain("Connect to Claude (remote)");
-    expect(html).toContain("Share view with Claude");
+    expect(html).toContain("Let my Claude work in Meadow Sculpt");
+    expect(html).toContain("Connect my Claude account");
+    expect(html).toContain("Let Claude see the model");
     expect(html).toContain("Meadow Sculpt isn't connected right now");
     expect((await SELF.fetch(`${BASE}/help`, { method: "POST" })).status).toBe(405);
   });
@@ -504,8 +504,8 @@ describe("public pages", () => {
       "no cookies",
       "no analytics",
       "keeps no logs",
-      "Share view with Claude",
-      "Disconnect all",
+      "Let Claude see the model",
+      "Disconnect every Claude",
       "Forget this device",
       "IP address",
       "60 minutes",

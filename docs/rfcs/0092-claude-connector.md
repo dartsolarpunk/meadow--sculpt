@@ -78,7 +78,7 @@ re-read `scene_summary`.
 
 ### 3. Viewport snapshots: opt-in per session, always visible
 
-- **Share view with Claude** is a switch in the Claude panel. It is **off at
+- **Let Claude see the model** is a switch in the Claude panel. It is **off at
   every launch** (never saved).
 - While it is on, a badge **"● Sharing view with Claude"** sits at the top of
   the viewport, whether the panel is open or not.
@@ -372,9 +372,9 @@ What the owner does once (free; the Workers Free plan asked for no payment metho
 4. **Check it**: open `https://<relay>/.well-known/oauth-authorization-server`
    in a browser; it shows JSON. `https://<relay>/` says what to add in
    Claude.
-5. **Point the app at it**: in Meadow Sculpt, Tools › Claude… › **Claude
-   app**, paste the address into **Relay** and tick *Let my Claude app
-   control Meadow Sculpt*. Or bake it into the APK:
+5. **Point the app at it**: in Meadow Sculpt, Claude › **Connect my
+   Claude account**, open **Good to know** at the bottom, paste the
+   address and turn step 1 on. Or bake it into the APK:
    `MEADOW_RELAY_URL=https://meadow-sculpt-relay.dartmeadow.workers.dev cargo ndk … build --release -p meadow-android`.
 6. Optional: a custom domain (e.g. `connect.radicaldeepscale.com`) in the
    Cloudflare dashboard (Workers › the worker › Settings › Domains & Routes);

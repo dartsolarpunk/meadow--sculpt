@@ -39,16 +39,16 @@ pairing code that only your device shows. There is no Meadow Sculpt account.</p>
 
 <h2>1. Turn it on in Meadow Sculpt</h2>
 <ol>
-<li>Open Meadow Sculpt and the Claude panel (<b>Tools &rsaquo; Claude&hellip;</b>), then tap <b>Claude app</b>.</li>
-<li>Under <b>Connect to Claude (remote)</b>, tick <b>Let my Claude app control Meadow Sculpt</b>. If the
-<b>Relay</b> box is empty, enter <code>${escapeHtml(base)}</code>.</li>
-<li>When the status says it is online, a <b>pairing code</b> appears (or tap <b>Get pairing code</b>). It lasts
+<li>In Meadow Sculpt, tap <b>Claude</b> at the top (or in the main menu), then <b>Connect my Claude account</b>.</li>
+<li>Tick <b>Let my Claude work in Meadow Sculpt</b>. If <b>Relay address</b> under <b>Good to know</b> is empty,
+enter <code>${escapeHtml(base)}</code>.</li>
+<li>When the status says it is online, tap <b>Get a code</b>. The code lasts
 ${minutes(PAIRING_TTL_MS)} minutes and works once.</li>
 </ol>
 
 <h2>2. Add the connector in Claude</h2>
 <ul>
-<li><b>claude.ai, Claude desktop or mobile:</b> Settings &rsaquo; Connectors &rsaquo; <b>Add custom connector</b>.
+<li><b>claude.ai, Claude desktop or mobile:</b> Customize &rsaquo; Connectors &rsaquo; <b>Add custom connector</b>.
 Name: Meadow Sculpt. URL: <code>${mcp}</code>. Leave the advanced OAuth fields empty. Choose <b>Connect</b>.
 (On a Team or Enterprise plan, an owner may have to allow custom connectors first.)</li>
 <li><b>Claude Code:</b> <code>claude mcp add --transport http meadow-sculpt ${mcp}</code>, then run
@@ -60,7 +60,8 @@ Name: Meadow Sculpt. URL: <code>${mcp}</code>. Leave the advanced OAuth fields e
 Claude apps, or <code>localhost</code> for Claude Code on your computer. Type the code from Meadow Sculpt
 (case, spaces and the dash don't matter) and choose <b>Connect</b>. Then turn the connector on in a chat and ask,
 for example, &ldquo;What's in my Meadow Sculpt scene?&rdquo;. Each Claude app pairs on its own, with a new code
-(up to ${MAX_GRANTS} per device).</p>
+(up to ${MAX_GRANTS} per device). Keep Meadow Sculpt on screen while Claude works: on one tablet, put the two apps
+side by side (split screen).</p>
 
 <h2>What Claude can do</h2>
 <ul>
@@ -76,16 +77,16 @@ use commands that need a file chooser, open web pages or your file manager, copy
 install plugins.</li>
 </ul>
 
-<h2>Share view</h2>
-<p>Claude sees a picture of the viewport only while <b>Share view with Claude</b> is on in the Claude panel. It
+<h2>Letting Claude see the model</h2>
+<p>Claude sees a picture of the viewport only while <b>Let Claude see the model</b> is on in the Claude panel. It
 is off every time the app starts, and a badge shows in the viewport while it is on. With it off, Claude works
 from the scene description and the activity feed.</p>
 
 <h2>Stop or disconnect</h2>
 <ul>
-<li><b>Disconnect all Claude apps</b> in Meadow Sculpt ends every pairing at once. <b>Forget this device</b>
+<li><b>Disconnect every Claude</b> in Meadow Sculpt ends every pairing at once. <b>Forget this device</b>
 removes the device from the relay entirely. Unticking the switch disconnects until you tick it again.</li>
-<li>In Claude, remove or turn off the connector in Settings &rsaquo; Connectors.</li>
+<li>In Claude, remove or turn off the connector in Customize &rsaquo; Connectors.</li>
 </ul>
 
 <h2>Troubleshooting</h2>
@@ -99,7 +100,7 @@ ${minutes(PAIRING_TTL_MS)} minutes. Get a new one in the app and try again.</li>
 <li><b>&ldquo;Too many tries&rdquo;:</b> wait ${minutes(WINDOW_MS)} minutes.</li>
 <li><b>&ldquo;Meadow Sculpt didn't answer in time&rdquo;:</b> the app took longer than ${Math.round(CALL_TIMEOUT_MS / 1000)} seconds,
 or went to sleep during the call. Long jobs (remesh, bakes) keep running; ask Claude to check the activity feed.</li>
-<li><b>Claude can't see the viewport:</b> turn on <b>Share view with Claude</b>.</li>
+<li><b>Claude can't see the viewport:</b> turn on <b>Let Claude see the model</b>.</li>
 <li><b>Claude asks you to connect again:</b> the pairing was ended in the app, or it went unused for
 ${days(REFRESH_TTL_MS)} days. Connect again with a new code.</li>
 <li><b>The app keeps saying it is retrying:</b> check the device is online and the Relay address is
@@ -138,7 +139,7 @@ Claude panel deletes it.</li>
 <p>If you tick <b>Let Claude use the internet</b> and save your own Anthropic API key, the app sends your messages to
 Anthropic over an encrypted connection, with what Claude needs to help: a description of the scene (such as piece
 names, settings and recent steps), the results of what it does in the app, and a picture of the viewport only while
-<b>Share view with Claude</b> is on. This goes straight from your device to Anthropic under your own Anthropic account
+<b>Let Claude see the model</b> is on. This goes straight from your device to Anthropic under your own Anthropic account
 and Anthropic's privacy policy. It doesn't pass through us. Untick the box to stop.</p>
 
 <h2>Reporting a bug or buying the app</h2>
@@ -148,14 +149,14 @@ Play, Google handles the payment under its own privacy policy; we see order reco
 country, not your card.</p>
 
 <h2>The Claude connector (optional)</h2>
-<p>If you turn on <b>Let my Claude app control Meadow Sculpt</b>, the app connects to our relay, which passes messages
+<p>If you turn on <b>Let my Claude work in Meadow Sculpt</b>, the app connects to our relay, which passes messages
 between Meadow Sculpt on your device and the Claude app you pair. The relay has no user accounts, sets no cookies, runs
 no analytics or trackers, and keeps no logs. Its source code is <a href="${SOURCE_URL}">public</a>, so you can check
 what follows. The rest of this page is about the relay.</p>
 
 <h2>What passes through but is never kept</h2>
 <p>Claude's tool calls and Meadow Sculpt's answers: the instructions Claude sends, scene descriptions, file paths,
-and viewport pictures (sent only while you have <b>Share view with Claude</b> on). The relay holds each call in
+and viewport pictures (sent only while you have <b>Let Claude see the model</b> on). The relay holds each call in
 memory only until the app answers (at most ${Math.round(CALL_TIMEOUT_MS / 1000)} seconds), then passes it on and
 forgets it. It never writes them to storage or to a log, and never reads your Claude conversations. The relay
 decrypts this traffic to pass it between the two connections (Claude needs the answers in plain form), so it
@@ -169,8 +170,8 @@ ${days(IDLE_FORGET_MS)} days is removed automatically.</li>
 <li><b>Each Claude app you pair</b> (up to ${MAX_GRANTS} per device): SHA-256 hashes of its access and refresh tokens,
 their expiry times, when it was paired, and the client record Claude registered (its name, such as
 &ldquo;Claude&rdquo;, and its return address, such as claude.ai). Access tokens last ${minutes(ACCESS_TTL_MS)} minutes
-and refresh tokens ${days(REFRESH_TTL_MS)} days, renewed while in use. Kept until you choose <b>Disconnect all
-Claude apps</b> or <b>Forget this device</b>, until a newer pairing replaces the oldest, or until the relay sees an
+and refresh tokens ${days(REFRESH_TTL_MS)} days, renewed while in use. Kept until you choose <b>Disconnect
+every Claude</b> or <b>Forget this device</b>, until a newer pairing replaces the oldest, or until the relay sees an
 expired or reused token. Only hashes are stored, so the stored data can't be used to call your device.</li>
 <li><b>Sign-in steps in progress:</b> the pairing code your device shows, linked to the device id. It works for
 ${minutes(PAIRING_TTL_MS)} minutes and is deleted when used or replaced, or at the next clean-up after it expires; and a one-time authorization code hash with the sign-in details
@@ -197,12 +198,12 @@ policy and your Claude settings. The relay is not run by Anthropic.</li>
 <h2>Your choices and deleting your data</h2>
 <ul>
 <li>Both Claude features are off until you turn them on in Meadow Sculpt, and you can untick them at any time.</li>
-<li><b>Disconnect all Claude apps</b> (Meadow Sculpt &rsaquo; Claude &rsaquo; Claude app) deletes every pairing
+<li><b>Disconnect every Claude</b> (Meadow Sculpt &rsaquo; Claude &rsaquo; Connect my Claude account) deletes every pairing
 record for your device at once.</li>
 <li><b>Forget this device</b> deletes everything the relay holds for your device: its record, pairings, codes.
 Do this before uninstalling if you want nothing left behind; without it, the device's token hash and pairing
 records stay, but stop working after ${days(REFRESH_TTL_MS)} days without use.</li>
-<li>Removing the connector in Claude (Settings &rsaquo; Connectors) stops Claude using it. The pairing record
+<li>Removing the connector in Claude (Customize &rsaquo; Connectors) stops Claude using it. The pairing record
 then stays at the relay until you use one of the options above.</li>
 <li>For anything else, or to ask what is held, contact us below. Because there are no accounts, we can only find
 records your device can identify, so the options in the app are the quickest way.</li>

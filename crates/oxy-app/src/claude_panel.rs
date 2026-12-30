@@ -3,7 +3,7 @@
 //! the on-screen one (focusing the text box raises it on a tablet).
 //!
 //! Claude is off by default. Setup (in the panel) turns it on and saves the
-//! user's own Anthropic API key on this device. "Share view with Claude"
+//! user's own Anthropic API key on this device. "Let Claude see the model"
 //! sends a picture of the viewport with each message and lets Claude ask for
 //! one; it is off at every launch and shows a badge on the viewport while on.
 

@@ -27,7 +27,7 @@ pub(crate) fn apply(ed: &mut Editor, action: ControlAction, ctx: Option<&egui::C
                 Apply::Screenshot
             } else {
                 done(Err(
-                    "The user has not switched on Share view with Claude, so the viewport can't be seen. Use scene_summary and activity, or ask the user to turn sharing on in the Claude panel."
+                    "The user has not switched on 'Let Claude see the model', so the viewport can't be seen. Use scene_summary and activity, or ask the user to turn sharing on in the Claude panel."
                         .into(),
                 ))
             }

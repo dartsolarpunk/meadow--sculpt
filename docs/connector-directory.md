@@ -308,7 +308,7 @@ connect. What would work (nothing set up, no account opened):
 
 - **A demo device:** the desktop build (Linux, under `xvfb-run` on an
   always-on machine, or a spare tablet left on charge) running Meadow Sculpt
-  with *Let my Claude app control Meadow Sculpt* on, a sample scene with a
+  with *Let my Claude work in Meadow Sculpt* on, a sample scene with a
   few pieces (a bust, a sphere with cloth, a hair piece), and *Share view
   with Claude* on so `view_snapshot` works. Its files confined to a demo
   folder, and its scene reset regularly (for example on restart).

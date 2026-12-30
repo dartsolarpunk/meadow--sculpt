@@ -82,7 +82,7 @@ ${
       ? `<p><small>That is Claude's own address.</small></p>`
       : `<p class="warn">This is not Claude's own address. Only continue if you trust it.</p>`
 }
-<p>In Meadow Sculpt, open <b>Claude</b> &rsaquo; <b>Connect to Claude (remote)</b>, tap <b>Get pairing code</b>, and type the code here.</p>
+<p>In Meadow Sculpt, tap <b>Claude</b> &rsaquo; <b>Connect my Claude account</b> &rsaquo; <b>Get a code</b>, and type the code here.</p>
 ${input.error ? `<p class="err">${escapeHtml(input.error)}</p>` : ""}
 <form method="post" action="${escapeHtml(input.base)}/authorize">
 ${hidden}
