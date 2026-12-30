@@ -10,7 +10,7 @@
 //! alone so every tool works on it as usual; leaving puts the scene back.
 
 use crate::editor::Editor;
-use glam::Mat4;
+use glam::{Mat4, Vec3};
 use oxy_doc::{Instancer, Piece};
 use oxy_history::Step;
 use oxy_mesh::instances::{self, Anchor, Settings};
@@ -61,6 +61,8 @@ pub struct InstanceDraw {
     pub host: u64,
     pub source: u64,
     pub transforms: Arc<Vec<Mat4>>,
+    /// Color and normal of the surface under each copy, for colored fur.
+    pub skin: Option<Arc<Vec<(Vec3, Vec3)>>>,
     pub generation: u64,
 }
 
@@ -351,7 +353,7 @@ impl Editor {
             let Some(transforms) = self.instance_transforms(host, index) else { continue };
             let key = draw_key(host, index);
             let generation = self.instance_cache.get(&key).map_or(0, |c| c.generation);
-            out.push(InstanceDraw { key, host, source, transforms, generation });
+            out.push(InstanceDraw { key, host, source, transforms, skin: None, generation });
         }
         // Forget copies of pieces that are gone.
         let doc = &mut self.documents[self.active_document];

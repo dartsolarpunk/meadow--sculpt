@@ -225,3 +225,19 @@ the slicer for the printer and material you use.
   same coat, and split panes choose density independently.
 - Baking a groomed coat adds one closed piece with solid tufts. It exports
   as a closed STL, and Undo restores the editable groom and its visibility.
+
+## Color from the painted surface
+
+Added for Meadow Sculpt. With **Color from the painted surface** on, a strand's color is the
+vertex color interpolated at its root, varied by up to a tenth from strand to strand, times the
+root and tip colors (now called shades). The viewport also lights the strand with the surface
+normal at its root, on both sides of the ribbon, so a dense short coat reads as one soft surface
+instead of flickering flat cards.
+
+The color and normal travel to the GPU in the bottom row of each instance matrix, which is
+otherwise always `0 0 0 1`: no larger instance buffer, no extra binding. The strand cache already
+watches the mesh's edit version, so new paint recolors the coat.
+
+`FCS1` (optional, after `FCL1`) holds one version byte, 1. Readers that don't know it show the
+`FCL1` colors alone, and files without it are written byte for byte as before. Print bake has no
+color, and Presentation renders still leave fur out.
