@@ -31,7 +31,7 @@ pub fn show_parts_bin_drawer(ctx: &egui::Context, ed: &mut Editor, _canvas: Rect
         return;
     }
 
-    let slot_size = if ed.layout == UiLayout::Touch { 64.0 } else { 54.0 };
+    let slot_size = if ed.layout == UiLayout::Touch { 52.0 } else { 54.0 };
     let mut open = true;
     let screen = ctx.content_rect();
     let response = egui::Window::new("Recipe Box")

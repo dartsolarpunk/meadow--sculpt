@@ -1,4 +1,5 @@
 use crate::editor::Editor;
+use crate::widgets::SwitchExt as _;
 use glam::{Vec2, Vec3};
 use oxy_doc::{
     MAX_REFERENCE_BYTES, MAX_REFERENCE_IMAGES, MAX_REFERENCE_SIDE, ReferenceAxis, ReferenceImage, ReferencePlacement,
@@ -380,12 +381,12 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) -> bool {
                             });
                     });
                     ui.horizontal_wrapped(|ui| {
-                        ui.checkbox(&mut draft.flip_horizontal, "Flip horizontal");
-                        ui.checkbox(&mut draft.flip_vertical, "Flip vertical");
+                        ui.switch(&mut draft.flip_horizontal, "Flip horizontal");
+                        ui.switch(&mut draft.flip_vertical, "Flip vertical");
                     });
-                    ui.checkbox(&mut draft.visible, "Visible");
-                    ui.checkbox(&mut draft.all_views, "Show beyond the matching orthographic view");
-                    ui.checkbox(&mut draft.overlay, "Draw over mesh");
+                    ui.switch(&mut draft.visible, "Visible");
+                    ui.switch(&mut draft.all_views, "Show beyond the matching orthographic view");
+                    ui.switch(&mut draft.overlay, "Draw over mesh");
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("View plane").clicked() {
                             snap = Some(draft.axis);

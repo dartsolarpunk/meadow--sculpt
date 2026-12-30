@@ -788,7 +788,7 @@ pub(crate) fn material_controls(ui: &mut egui::Ui, ed: &mut Editor) {
     ui.strong(&piece.name);
     ui.add_enabled(
         glass.is_some() || value.use_viewport_glass,
-        egui::Checkbox::new(&mut value.use_viewport_glass, "Use viewport glass"),
+        crate::widgets::Switch::new(&mut value.use_viewport_glass, "Use viewport glass"),
     )
     .on_disabled_hover_text("Choose Clear Glass or Frosted Glass for this piece to render transmission.");
     if let Some(glass) = glass.filter(|_| value.use_viewport_glass) {

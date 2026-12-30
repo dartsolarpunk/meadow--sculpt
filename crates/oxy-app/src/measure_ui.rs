@@ -2,6 +2,7 @@
 use crate::editor::{Drag, Editor, PointerButton};
 use crate::keymap::{NavAction, NavButton};
 use crate::settings::Units;
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, FontId, Pos2, Rect, Stroke, Ui, pos2, vec2};
 use glam::{Vec2, Vec3};
 
@@ -142,7 +143,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                     state.points.clear();
                 }
             });
-            ui.checkbox(&mut state.snap_vertex, "Snap to vertex")
+            ui.switch(&mut state.snap_vertex, "Snap to vertex")
                 .on_hover_text("Pick the nearest vertex of the clicked triangle.");
             ui.separator();
             let reading = state.reading(units, scale);

@@ -2,6 +2,7 @@
 //! until Apply, including when a project is saved while a preview is open.
 
 use super::{Coat, Editor, GroomTarget, Piece, Step, versions};
+use crate::widgets::SwitchExt as _;
 use oxy_mesh::fur::{BRAID_SPACING, LockStyle, TWIST_TURNS};
 use std::sync::Arc;
 
@@ -213,7 +214,7 @@ pub(super) fn controls(ui: &mut egui::Ui, ed: &mut Editor, index: usize, coat: &
         Controls::Twist { turns, reverse } => {
             ui.strong("Twist");
             ui.add(egui::Slider::new(turns, TWIST_TURNS).text("Turns")).changed()
-                | ui.checkbox(reverse, "Reverse direction").changed()
+                | ui.switch(reverse, "Reverse direction").changed()
         }
         Controls::Braid { lead, partners, spacing, tightness } => {
             ui.strong("Braid");

@@ -19,6 +19,8 @@ from svgkit import Image, shrink, to_image  # noqa: E402
 
 OUT = os.path.join(HERE, "..", "..", "crates", "oxy-app", "assets", "icons")
 SIZE = 192
+# On the design sheet, but nothing in the app does these: drawn for the sheet only.
+SHEET_ONLY = {"flora", "layers", "erase"}
 
 
 def make(job):
@@ -58,10 +60,10 @@ def write(job):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    jobs = [("icon", n) for n in icons.ICONS] + [("brush", n) for n in icons.BRUSHES]
+    jobs = [("icon", n) for n in icons.ICONS if n not in SHEET_ONLY] + [("brush", n) for n in icons.BRUSHES]
     with multiprocessing.Pool() as pool:
         total = sum(pool.imap_unordered(write, jobs, chunksize=1))
-    print(f"{len(icons.ICONS) + len(icons.BRUSHES)} icons, {total // 1024} KB")
+    print(f"{len(jobs)} icons, {total // 1024} KB")
 
 
 if __name__ == "__main__":

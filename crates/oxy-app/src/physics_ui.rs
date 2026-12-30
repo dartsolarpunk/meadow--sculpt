@@ -1,6 +1,7 @@
 //! The play bar over the viewport and the Physics & animation window (see `physics_anim`).
 
 use crate::editor::Editor;
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use glam::Vec3;
 use meadow_sim::Preset;
@@ -83,7 +84,7 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         ui.label("Thickness");
         let mut auto = c.thickness <= 0.0;
         ui.horizontal(|ui| {
-            if ui.checkbox(&mut auto, "Auto").on_hover_text("About 1% of the piece's size.").changed() {
+            if ui.switch(&mut auto, "Auto").on_hover_text("About 1% of the piece's size.").changed() {
                 c.thickness = if auto { 0.0 } else { 0.01 };
                 changed = true;
             }
@@ -106,11 +107,11 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
             }
         });
     }
-    changed |= ui.checkbox(&mut c.pin_mask, "Pin masked vertices").changed();
+    changed |= ui.switch(&mut c.pin_mask, "Pin masked vertices").changed();
     let mut above = c.pin_above.is_some();
     let mut height = c.pin_above.unwrap_or(0.95);
     ui.horizontal(|ui| {
-        changed |= ui.checkbox(&mut above, "Pin above").changed();
+        changed |= ui.switch(&mut above, "Pin above").changed();
         changed |= ui
             .add_enabled(
                 above,
@@ -134,7 +135,7 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         });
     }
     changed |= ui
-        .checkbox(&mut c.self_collision, "Self-collision")
+        .switch(&mut c.self_collision, "Self-collision")
         .on_hover_text("Keep folds from passing through each other (slower).")
         .changed();
     changed
@@ -191,7 +192,7 @@ fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui:
     let painter = ui.painter();
     painter.rect(rect, CornerRadius::same(6), fill, Stroke::NONE, StrokeKind::Inside);
     let color = if on { accent } else { v.text_color() };
-    // The shared icon set: chrome and gold (gold when on), or flat in the painted style.
+    // The shared icon set: silver and gold (gold when on), or flat in the painted style.
     use crate::widgets::Icon as W;
     let icon = match icon {
         Icon::First => W::TransportFirst,
@@ -206,7 +207,7 @@ fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui:
         Icon::Collapse => W::ChevronDown,
         Icon::Expand => W::ChevronUp,
     };
-    crate::widgets::paint_icon(painter, rect.shrink(size * 0.18), icon, color);
+    crate::widgets::paint_icon(painter, rect.shrink(size * 0.14), icon, color);
     response.on_hover_text(tip)
 }
 
@@ -225,7 +226,7 @@ fn play_bar(ctx: &egui::Context, ed: &mut Editor) {
         return;
     }
     let touch = crate::ui::slim_touch(ed) || ed.layout == crate::settings::UiLayout::Touch;
-    let button = if touch { 34.0 } else { 26.0 };
+    let button = if touch { 28.0 } else { 26.0 };
     // Along the bottom edge, level with the Hide UI button in the bottom-left corner and
     // clear of it; the right edge of the viewport has the view tools column.
     use crate::ui::{HIDE_BUTTON, OVERLAY_GAP, OVERLAY_MARGIN};
@@ -663,7 +664,7 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                 });
                 egui::CollapsingHeader::new("Environment").default_open(true).show(ui, |ui| {
                     egui::Grid::new("phys_env").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                        ui.checkbox(&mut p.gravity, "Gravity");
+                        ui.switch(&mut p.gravity, "Gravity");
                         ui.horizontal(|ui| {
                             ui.add_enabled_ui(p.gravity, |ui| {
                                 axis_combo(ui, "phys_gravity_dir", &mut p.gravity_dir);
@@ -680,7 +681,7 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                         ui.add(egui::Slider::new(&mut p.air_drag, 0.0..=5.0))
                             .on_hover_text("Velocity lost to the air each second.");
                         ui.end_row();
-                        ui.checkbox(&mut p.floor, "Floor");
+                        ui.switch(&mut p.floor, "Floor");
                         ui.add_enabled(
                             p.floor,
                             egui::DragValue::new(&mut p.floor_height).speed(0.01).prefix("height "),
@@ -689,7 +690,7 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                     });
                 });
                 egui::CollapsingHeader::new("Wind").default_open(true).show(ui, |ui| {
-                    ui.checkbox(&mut p.wind, "Wind");
+                    ui.switch(&mut p.wind, "Wind");
                     ui.add_enabled_ui(p.wind, |ui| {
                         egui::Grid::new("phys_wind").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                             // Heading about the up axis and rise above the horizon, in degrees.
@@ -733,7 +734,7 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                             });
                             ui.end_row();
                             let mut zone = p.wind_zone.is_some();
-                            ui.checkbox(&mut zone, "Wind zone");
+                            ui.switch(&mut zone, "Wind zone");
                             let mut z = p.wind_zone.unwrap_or(WindZone { center: Vec3::ZERO, radius: 2.0, inner: 0.5 });
                             ui.add_enabled_ui(zone, |ui| {
                                 ui.vertical(|ui| {
@@ -818,9 +819,8 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                                                     .text("Wind response"),
                                             )
                                             .changed();
-                                        changed |= ui
-                                            .checkbox(&mut h.collide, "Collide with the body and colliders")
-                                            .changed();
+                                        changed |=
+                                            ui.switch(&mut h.collide, "Collide with the body and colliders").changed();
                                     });
                                     if changed {
                                         p.set_role(*id, Role::Hair(h));

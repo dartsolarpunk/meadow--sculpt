@@ -5,6 +5,7 @@
 use crate::editor::Editor;
 use crate::panel_kit::FitScreen;
 use crate::tips;
+use crate::widgets::SwitchExt as _;
 use egui::RichText;
 use glam::{Mat2, Vec2, Vec3};
 use oxy_mesh::surface_noise::{NoisePattern, SurfaceNoiseOptions, apply_surface_noise, displace_along_normals};
@@ -320,7 +321,7 @@ pub fn surface_noise_window(ctx: &egui::Context, ed: &mut Editor) -> bool {
                 ui.add(egui::Slider::new(&mut ed.surface_noise.strength, 0.0..=1.0).text("Strength")),
                 "How far points move along the normal, relative to the piece size.",
             );
-            ui.checkbox(&mut ed.surface_noise.invert, "Invert")
+            ui.switch(&mut ed.surface_noise.invert, "Invert")
                 .on_hover_text("Reverse the displacement along the surface normals.");
             if has_alpha {
                 ui.horizontal(|ui| {
@@ -359,7 +360,7 @@ pub fn surface_noise_window(ctx: &egui::Context, ed: &mut Editor) -> bool {
                 });
             }
             tips::hover(
-                ui.checkbox(&mut ed.surface_noise.use_mask, "Use mask"),
+                ui.switch(&mut ed.surface_noise.use_mask, "Use mask"),
                 "When on, masked vertices stay put. Turn off to displace the whole piece.",
             );
 

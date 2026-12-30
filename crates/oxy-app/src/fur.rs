@@ -2,6 +2,7 @@
 
 use crate::editor::{Drag, Editor, JobResult};
 use crate::instances::InstanceDraw;
+use crate::widgets::SwitchExt as _;
 use glam::{Mat4, Vec2, Vec3};
 use oxy_doc::Piece;
 use oxy_history::Step;
@@ -982,14 +983,14 @@ fn color_controls(ui: &mut egui::Ui, ed: &mut Editor, before: Option<Colors>, ke
     let mut custom = before.is_some();
     let mut colors = before.unwrap_or(Colors::new([111, 70, 48], None));
     ui.strong("Coat color");
-    ui.checkbox(&mut custom, "Custom color").on_hover_text("Give the fur a color independent of the piece material.");
+    ui.switch(&mut custom, "Custom color").on_hover_text("Give the fur a color independent of the piece material.");
     if custom {
         ui.horizontal(|ui| {
             ui.label(if colors.tip.is_some() { "Root color" } else { "Color" });
             ui.color_edit_button_srgb(&mut colors.root);
         });
         let mut gradient = colors.tip.is_some();
-        if ui.checkbox(&mut gradient, "Separate tip color").changed() {
+        if ui.switch(&mut gradient, "Separate tip color").changed() {
             colors.tip = gradient.then_some(colors.root);
         }
         if let Some(tip) = &mut colors.tip {

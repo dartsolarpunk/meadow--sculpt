@@ -14,6 +14,7 @@
 
 use crate::pose::{GizmoMode, Handle};
 use crate::settings::{PanelSide, QuickBar, ShelfPosition, UpdateMode};
+use crate::widgets::SwitchExt as _;
 use egui::{Pos2, Response, Ui};
 use oxy_render::MatcapPreset;
 use oxy_sculpt::{BrushKind, Falloff};
@@ -429,7 +430,7 @@ pub fn button_on_km(ui: &mut Ui, km: &crate::keymap::Keymap, enabled: bool, name
 }
 
 pub fn check_km(ui: &mut Ui, km: &crate::keymap::Keymap, on: &mut bool, name: &str, cmd: Cmd) -> Response {
-    hover(ui.checkbox(on, menu_text_km(km, name, cmd)), cmd.tip_in(km))
+    hover(ui.switch(on, menu_text_km(km, name, cmd)), cmd.tip_in(km))
 }
 
 pub fn menu_text_km(km: &crate::keymap::Keymap, name: &str, cmd: Cmd) -> String {
@@ -441,16 +442,25 @@ pub fn button(ui: &mut Ui, name: &str, cmd: Cmd) -> Response {
     hover(ui.button(menu_text(name, cmd)), cmd.tip())
 }
 
+/// A menu row with a picture in front of its name.
+pub fn icon_item(ui: &mut Ui, icon: crate::widgets::Icon, name: &str, cmd: Cmd) -> Response {
+    let side = egui::Vec2::splat(18.0);
+    let picture = egui::Atom::paint(side, move |ui, args| {
+        crate::widgets::paint_icon(ui.painter(), args.rect, icon, ui.visuals().text_color());
+    });
+    hover(ui.add(egui::Button::new((picture, menu_text(name, cmd)))), cmd.tip())
+}
+
 pub fn button_on(ui: &mut Ui, enabled: bool, name: &str, cmd: Cmd) -> Response {
     hover(ui.add_enabled(enabled, egui::Button::new(menu_text(name, cmd))), cmd.tip())
 }
 
 pub fn check(ui: &mut Ui, on: &mut bool, name: &str, cmd: Cmd) -> Response {
-    hover(ui.checkbox(on, menu_text(name, cmd)), cmd.tip())
+    hover(ui.switch(on, menu_text(name, cmd)), cmd.tip())
 }
 
 pub fn check_plain(ui: &mut Ui, on: &mut bool, label: &str, tip: &str) -> Response {
-    hover(ui.checkbox(on, label), tip)
+    hover(ui.switch(on, label), tip)
 }
 
 /// Top-level or nested menu whose button itself explains the menu.

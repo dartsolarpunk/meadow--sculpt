@@ -16,6 +16,7 @@
 use crate::editor::{Drag, Editor};
 use crate::physics_anim::{PROXY_ABOVE, can_be};
 use crate::physics_ui::{axis_combo, bake_button, cloth_role_ui};
+use crate::widgets::SwitchExt as _;
 use glam::Vec3;
 use oxy_doc::Piece;
 use oxy_doc::physics::{ClothRole, FRAME_RATES, Physics, Role};
@@ -300,7 +301,9 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                                             Role::Hair(_) => format!("{name} (hair)"),
                                             _ => name.clone(),
                                         };
-                                        ui.push_id(id, |ui| ui.add_enabled(!fixed, egui::Checkbox::new(on, label)));
+                                        ui.push_id(id, |ui| {
+                                            ui.add_enabled(!fixed, crate::widgets::Switch::new(on, label))
+                                        });
                                     }
                                 });
                         });
@@ -337,10 +340,10 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                                 }
                             });
                             ui.end_row();
-                            ui.checkbox(&mut p.gravity, "Gravity");
+                            ui.switch(&mut p.gravity, "Gravity");
                             ui.add_enabled_ui(p.gravity, |ui| axis_combo(ui, "drape_gravity", &mut p.gravity_dir));
                             ui.end_row();
-                            ui.checkbox(&mut p.wind, "Wind");
+                            ui.switch(&mut p.wind, "Wind");
                             ui.horizontal(|ui| {
                                 ui.add_enabled_ui(p.wind, |ui| {
                                     axis_combo(ui, "drape_wind", &mut p.wind_dir);
@@ -354,7 +357,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                             });
                             ui.end_row();
                             let was = p.floor;
-                            ui.checkbox(&mut p.floor, "Floor");
+                            ui.switch(&mut p.floor, "Floor");
                             ui.horizontal(|ui| {
                                 ui.add_enabled(
                                     p.floor,

@@ -3,6 +3,7 @@
 use crate::editor::Editor;
 use crate::editor::LightHandle;
 use crate::tips::{self, Cmd};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, RichText, Stroke, Ui};
 use glam::Vec2;
 use oxy_render::lighting::{self, LightKind, Lighting};
@@ -86,7 +87,7 @@ fn controls(ui: &mut Ui, ed: &mut Editor) {
         ui.end_row();
         ui.label("Shadows");
         ui.horizontal(|ui| {
-            tips::hover(ui.checkbox(&mut l.shadows, "On"), tip::SHADOWS_ALL);
+            tips::hover(ui.switch(&mut l.shadows, "On"), tip::SHADOWS_ALL);
             egui::ComboBox::from_id_salt("shadow_size").selected_text(format!("{} px", l.shadow_size)).show_ui(
                 ui,
                 |ui| {
@@ -106,14 +107,14 @@ fn controls(ui: &mut Ui, ed: &mut Editor) {
             egui::Grid::new(("light_grid", i)).num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                 ui.label("On");
                 ui.horizontal(|ui| {
-                    tips::hover(ui.checkbox(&mut light.on, ""), tip::LIGHT_ON);
+                    tips::hover(ui.switch(&mut light.on, ""), tip::LIGHT_ON);
                     for k in LightKind::ALL {
                         tips::hover(ui.selectable_value(&mut light.kind, k, k.label()), tip::KIND);
                     }
                 });
                 ui.end_row();
                 ui.label("Follow the view");
-                tips::hover(ui.checkbox(&mut light.follow_camera, ""), tip::FOLLOW);
+                tips::hover(ui.switch(&mut light.follow_camera, ""), tip::FOLLOW);
                 ui.end_row();
                 ui.label("Intensity");
                 tips::hover(
@@ -208,7 +209,7 @@ fn controls(ui: &mut Ui, ed: &mut Editor) {
                 }
                 if light.kind != LightKind::Point {
                     ui.label("Shadows");
-                    tips::hover(ui.checkbox(&mut light.shadows, ""), tip::SHADOWS);
+                    tips::hover(ui.switch(&mut light.shadows, ""), tip::SHADOWS);
                     ui.end_row();
                 }
                 ui.label("Softness");

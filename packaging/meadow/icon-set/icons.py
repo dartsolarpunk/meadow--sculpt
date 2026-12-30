@@ -911,6 +911,28 @@ def _():
     return vec(d)
 
 
+@icon("disc")
+def _():
+    f = lambda x, y, z: smax(length(x, z) - 0.8, np.abs(y) - 0.11, 0.06)    # noqa: E731
+    return sculpt(f, 2.0, elev=40, azim=0, light=(-0.7, 0.62, 0.5))
+
+
+@icon("spheres")
+def _():
+    def f(x, y, z):
+        a = length(x + 0.34, y + 0.3, z) - 0.46
+        b = length(x - 0.3, y - 0.16, z) - 0.33
+        c = length(x - 0.58, y - 0.62, z) - 0.2
+        return smin(smin(a, b, 0.12), c, 0.1)
+    return sculpt(f, 2.0, elev=0, azim=0)
+
+
+@icon("text")
+def _():
+    f = lambda x, y, z: smin(box(x, y - 0.56, z, 0.62, 0.17, 0.16, 0.07), box(x, y + 0.1, z, 0.17, 0.74, 0.16, 0.07), 0.04)    # noqa: E731
+    return sculpt(f, 2.0, elev=8, azim=-24)
+
+
 @icon("plus")
 def _():
     return vec(lambda v: v.line("M50,17 V83 M17,50 H83", 10.5, "silver"))

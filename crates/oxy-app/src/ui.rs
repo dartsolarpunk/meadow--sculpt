@@ -9,6 +9,7 @@ use crate::settings::{
     AccentPreset, Choice, CornerStyle, PanelSide, QuickBar, ShelfPosition, SliderSize, ThemePreset, UiLayout,
 };
 use crate::tips::{self, Cmd, plain};
+use crate::widgets::SwitchExt as _;
 use crate::widgets::{self, Icon};
 use egui::{Color32, RichText, Stroke as EStroke, Ui};
 use glam::{Vec2, Vec3};
@@ -101,16 +102,18 @@ pub fn metrics(layout: UiLayout) -> Metrics {
             strip_width: 38.0,
         },
         UiLayout::Touch => Metrics {
-            item_spacing: egui::vec2(10.0, 10.0),
-            button_padding: egui::vec2(14.0, 9.0),
-            interact_height: 40.0,
-            slider_width: 150.0,
-            body: 16.0,
-            small: 13.0,
-            heading: 18.0,
-            shelf_width: 240.0,
-            inspector_width: 330.0,
-            strip_width: 64.0,
+            // Slim, like a drawing app's bars: rows 28 points high are about 5 mm
+            // on a tablet, and egui takes a tap a few points off a control too.
+            item_spacing: egui::vec2(6.0, 5.0),
+            button_padding: egui::vec2(8.0, 4.0),
+            interact_height: 28.0,
+            slider_width: 120.0,
+            body: 13.5,
+            small: 11.0,
+            heading: 15.0,
+            shelf_width: 176.0,
+            inspector_width: 256.0,
+            strip_width: 46.0,
         },
         UiLayout::Workstation => Metrics {
             item_spacing: egui::vec2(4.0, 3.0),
@@ -419,21 +422,21 @@ pub fn theme_palette(theme: ThemePreset, is_high_contrast: bool) -> Palette {
                 stroke: Color32::from_rgb(40, 43, 50),
                 window_stroke: Color32::from_rgb(56, 60, 69),
             },
-            // Midnight Meadow: deep blue-purple-black panels in small steps (painted
-            // with a soft top-lit gradient), violet under the pointer, gold kept for
-            // what is active or selected.
+            // Midnight Meadow: deep navy panels in small steps (painted with a soft
+            // top-lit gradient), silver-blue under the pointer, gold kept for what is
+            // active or selected.
             ThemePreset::MidnightMeadow => Palette {
-                bg: Color32::from_rgb(9, 7, 20),
-                panel: Color32::from_rgb(17, 14, 34),
-                window: Color32::from_rgb(23, 19, 44),
-                faint: Color32::from_rgb(28, 23, 52),
-                text: Color32::from_rgb(224, 220, 238),
-                inactive_weak: Color32::from_rgb(33, 27, 60),
-                inactive_fill: Color32::from_rgb(42, 35, 74),
-                hovered_weak: Color32::from_rgb(56, 43, 100),
-                hovered_fill: Color32::from_rgb(74, 57, 128),
-                stroke: Color32::from_rgb(46, 38, 80),
-                window_stroke: Color32::from_rgb(70, 58, 116),
+                bg: Color32::from_rgb(9, 14, 24),
+                panel: Color32::from_rgb(19, 27, 42),
+                window: Color32::from_rgb(25, 35, 53),
+                faint: Color32::from_rgb(30, 41, 60),
+                text: Color32::from_rgb(222, 229, 238),
+                inactive_weak: Color32::from_rgb(34, 46, 66),
+                inactive_fill: Color32::from_rgb(42, 56, 78),
+                hovered_weak: Color32::from_rgb(48, 64, 90),
+                hovered_fill: Color32::from_rgb(60, 79, 110),
+                stroke: Color32::from_rgb(41, 54, 76),
+                window_stroke: Color32::from_rgb(60, 77, 104),
             },
             // Meadow Steel: the same dark metal, cooler, in blue-grey brushed steel.
             ThemePreset::DarkMeadowSteel => Palette {
@@ -626,17 +629,17 @@ pub fn apply_theme(
             v.weak_text_color = Some(Color32::from_gray(140));
         }
         if theme == ThemePreset::MidnightMeadow {
-            // Soft violet on hover (fills, rims and a hovered slider handle); gold, the
-            // accent, stays for what is active or selected; indigo instead of grey.
-            let violet = Color32::from_rgb(160, 128, 240);
-            v.widgets.hovered.bg_stroke = EStroke::new(1.0, violet);
-            v.widgets.hovered.bg_fill = violet.linear_multiply(0.75);
-            v.widgets.inactive.bg_fill = Color32::from_rgb(36, 30, 64);
-            v.widgets.inactive.bg_stroke = EStroke::new(1.0, Color32::from_rgb(52, 43, 88));
-            v.widgets.open.bg_stroke = EStroke::new(1.0, Color32::from_rgb(84, 68, 140));
-            // Selected and active: a deep gold (the accent over the indigo).
+            // Silver-blue on hover (fills, rims and a hovered slider handle); gold, the
+            // accent, stays for what is active or selected; navy instead of grey.
+            let silver = Color32::from_rgb(143, 165, 196);
+            v.widgets.hovered.bg_stroke = EStroke::new(1.0, silver);
+            v.widgets.hovered.bg_fill = silver.linear_multiply(0.75);
+            v.widgets.inactive.bg_fill = Color32::from_rgb(32, 43, 62);
+            v.widgets.inactive.bg_stroke = EStroke::new(1.0, Color32::from_rgb(47, 62, 86));
+            v.widgets.open.bg_stroke = EStroke::new(1.0, Color32::from_rgb(78, 99, 132));
+            // Selected and active: a deep gold (the accent over the navy).
             v.selection.bg_fill = accent_color.linear_multiply(0.42);
-            v.weak_text_color = Some(Color32::from_rgb(152, 142, 184));
+            v.weak_text_color = Some(Color32::from_rgb(146, 160, 180));
         }
         if theme == ThemePreset::Midnight {
             // Glass look: every control has a thin light-blue rim.
@@ -688,6 +691,7 @@ pub fn apply_theme(
     ctx.set_visuals(v);
     crate::widgets::set_studio_style(controls == ControlStyle::StudioBars && !is_high_contrast);
     crate::widgets::set_metal_style(theme.is_metal() && !is_high_contrast);
+    crate::widgets::set_meadow_style(theme == ThemePreset::MidnightMeadow && studio);
     crate::widgets::set_sculptor_style(controls == ControlStyle::SculptorClay && !is_high_contrast);
     ctx.all_styles_mut(|s| {
         s.interaction.show_tooltips_only_when_still = false;
@@ -700,15 +704,17 @@ pub fn apply_theme(
         let normal_rail = normal_rail_height(layout, controls != ControlStyle::Standard && !is_high_contrast);
         if layout == UiLayout::Touch {
             // Fatter scroll bars are easier to hit with a finger.
-            s.spacing.scroll.bar_width = 14.0;
-            s.spacing.icon_width = 22.0;
-            s.spacing.icon_width_inner = 14.0;
+            s.spacing.scroll.bar_width = 9.0;
+            s.spacing.icon_width = 18.0;
+            s.spacing.icon_width_inner = 11.0;
+            // A finger near a slim control still gets it.
+            s.interaction.interact_radius = 9.0;
         }
         s.spacing.slider_rail_height = slider_size.rail_height(normal_rail, m.interact_height);
         // egui pads a window's title bar with this same margin above and
         // below the title, so it is kept modest; a finger-sized title bar
         // still comes from the larger Touch heading.
-        s.spacing.window_margin = egui::Margin::same(if layout == UiLayout::Touch { 11 } else { 9 });
+        s.spacing.window_margin = egui::Margin::same(9);
         s.spacing.menu_margin = egui::Margin::same(8);
         s.spacing.indent = 14.0;
         use egui::{FontFamily, FontFamily::Proportional, FontId, TextStyle};
@@ -838,7 +844,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
             } else {
                 match ed.shelf {
                     ShelfPosition::Bottom => {
-                        let height = if ed.layout == UiLayout::Touch { 160.0 } else { 104.0 };
+                        let height = if ed.layout == UiLayout::Touch { 118.0 } else { 104.0 };
                         egui::Panel::bottom(format!("shelf_{key}")).resizable(false).exact_size(height).show(
                             ui,
                             |ui| {
@@ -855,7 +861,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                                         selection_picker(ui, ed, PickerLook::Tile);
                                     }
                                     if ed.layout == UiLayout::Touch {
-                                        ui.vertical(|ui| touch_modifier_buttons(ui, ed, 92.0, false));
+                                        ui.vertical(|ui| touch_modifier_buttons(ui, ed, 74.0, false));
                                     }
                                     ui.separator();
                                     egui::ScrollArea::horizontal()
@@ -892,7 +898,8 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                                 if shelf_pickers && one_row {
                                     ui.horizontal_top(|ui| {
                                         ui.spacing_mut().item_spacing.x = 6.0;
-                                        let size = ((ui.available_width() - 18.0) / 4.0).floor().clamp(40.0, 66.0);
+                                        let size =
+                                            ((ui.available_width() - 18.0) / 4.0).floor().clamp(32.0, TOUCH_TILE);
                                         current_pickers(ui, ed, PickerLook::Small(size));
                                         selection_control(ui, ed, PickerLook::Small(size));
                                     });
@@ -943,7 +950,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
             };
             let default_w = preferred.min(max_w);
             // Fingers need wider controls: two buttons side by side at least.
-            let min_w = if ed.layout == UiLayout::Touch { 270.0f32.min(max_w) } else { 200.0f32.min(max_w) };
+            let min_w = if ed.layout == UiLayout::Touch { 220.0f32.min(max_w) } else { 200.0f32.min(max_w) };
             let inspector_panel = if std::mem::take(&mut ed.apply_imported_inspector_width) {
                 // Replace the previously remembered egui size for this arrangement.
                 inspector_panel.exact_size(default_w)
@@ -1234,7 +1241,7 @@ fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy:
         })
         .response
         .on_hover_text("How .glb and .gltf exports are compressed. Also in Preferences > General.");
-        ui.checkbox(&mut ed.export_physics, "Include physics & animation").on_hover_text(
+        ui.switch(&mut ed.export_physics, "Include physics & animation").on_hover_text(
             "glTF/GLB exports carry the physics settings, piece roles and baked frames: cloth plays as shape keys in Blender, and the Tessera Projection add-on sets the simulation up again.",
         );
         if ui.button("Export screenshot…").clicked() {
@@ -1346,13 +1353,13 @@ pub(crate) fn slim_touch(ed: &Editor) -> bool {
 
 /// Distance of floating viewport controls (the Hide UI button, the quick bar,
 /// the axis gizmo, toasts) from the viewport's edges, in points.
-pub(crate) const OVERLAY_MARGIN: f32 = 12.0;
+pub(crate) const OVERLAY_MARGIN: f32 = 8.0;
 /// Gap kept between two floating viewport controls, in points.
-pub(crate) const OVERLAY_GAP: f32 = 10.0;
+pub(crate) const OVERLAY_GAP: f32 = 8.0;
 /// Side of the Hide UI button.
-pub(crate) const HIDE_BUTTON: f32 = 44.0;
+pub(crate) const HIDE_BUTTON: f32 = 34.0;
 /// Side of the axis gizmo in the viewport's top-right corner.
-const AXIS_GIZMO: f32 = 84.0;
+const AXIS_GIZMO: f32 = 72.0;
 
 /// The master Hide UI button in the viewport's bottom-left corner, in every
 /// layout: hides every bar, panel and floating control for a full-screen
@@ -1363,7 +1370,7 @@ fn hide_ui_button(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
     egui::Area::new(egui::Id::unique("hide_ui")).fixed_pos(pos).show(ctx, |ui| {
         let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(HIDE_BUTTON), egui::Sense::click());
         let shown = ed.show_panels;
-        widgets::floating_surface(ui, rect, 12.0, response.hovered());
+        widgets::floating_surface(ui, rect, 9.0, response.hovered());
         paint_hide_ui_icon(ui.painter(), rect, shown, ui.visuals());
         let key = ed.keymap.primary(crate::keymap::CommandId::TogglePanels);
         let tip = if shown {
@@ -1389,12 +1396,12 @@ fn paint_hide_ui_icon(painter: &egui::Painter, rect: egui::Rect, shown: bool, vi
     if widgets::chrome_icons() {
         // The chrome set's own Hide UI / Show UI icons (gold while the UI is hidden).
         let icon = if shown { Icon::HideUi } else { Icon::ShowUi };
-        widgets::paint_icon(painter, egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(28.0)), icon, ink);
+        widgets::paint_icon(painter, egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(22.0)), icon, ink);
         return;
     }
     let stroke = egui::Stroke::new(2.0, ink);
     let c = rect.center();
-    let (r, l) = (13.0, 5.5);
+    let (r, l) = (10.5, 4.5);
     for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
         let (corner, leg) = if shown { (r, -l) } else { (r - l, l) };
         let corner = c + egui::vec2(sx * corner, sy * corner);
@@ -1402,7 +1409,7 @@ fn paint_hide_ui_icon(painter: &egui::Painter, rect: egui::Rect, shown: bool, vi
         painter.line_segment([corner, corner + egui::vec2(0.0, sy * leg)], stroke);
     }
     // A small almond eye in the middle.
-    let (w, h) = (6.5, 3.6);
+    let (w, h) = (5.4, 3.0);
     let lid = |sign: f32| -> Vec<egui::Pos2> {
         (0..=10)
             .map(|i| {
@@ -1466,7 +1473,7 @@ fn shelf_frame(style: &egui::Style) -> egui::Frame {
 }
 
 /// Inner side margin of the shelf and its rail.
-const SHELF_MARGIN: f32 = 8.0;
+const SHELF_MARGIN: f32 = 6.0;
 
 /// The panel icon for the brush shelf's side (like the view strip's button for
 /// the settings panel, mirrored for a shelf on the left).
@@ -2617,7 +2624,7 @@ struct Look {
 const LOOKS: [Look; 9] = [
     Look {
         name: "Midnight Meadow",
-        note: "Deep blue-purple-black panels with soft gradients, gold for what is active, soft violet on hover, chrome-and-gold icons and an indigo-black viewport. Meadow Sculpt's default look.",
+        note: "Deep navy panels with soft gradients, gold for what is active, silver-blue on hover, sculpted silver-and-gold icons and a navy viewport. Meadow Sculpt's default look.",
         theme: ThemePreset::MidnightMeadow,
         accent: AccentPreset::Amber,
         corners: CornerStyle::Rounded,
@@ -2987,7 +2994,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     ui.label(RichText::new("Buttons").strong());
     ui.horizontal_wrapped(|ui| {
         let mut custom = ed.button_color.is_some();
-        if tips::hover(ui.checkbox(&mut custom, "Custom button color"), plain::BUTTON_COLOR).changed() {
+        if tips::hover(ui.switch(&mut custom, "Custom button color"), plain::BUTTON_COLOR).changed() {
             // Start from the theme's own button fill.
             ed.button_color = custom.then(|| {
                 let c = ui.visuals().widgets.inactive.weak_bg_fill;
@@ -3708,25 +3715,29 @@ mod brush_docks;
 fn toolbar(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bool) {
     egui::Panel::top("toolbar").show(ui, |ui| {
         widgets::metal_panel(ui);
-        ui.add_space(3.0);
+        ui.add_space(1.0);
         ui.horizontal(|ui| {
             if slim_touch(ed) {
                 // The app's icon heads the bar, as the title bar has it on the desktop.
-                let (logo, _) = ui.allocate_exact_size(egui::vec2(24.0, 34.0), egui::Sense::hover());
-                crate::title_bar::paint_logo(ui, egui::Rect::from_center_size(logo.center(), egui::Vec2::splat(24.0)));
+                let (logo, _) = ui.allocate_exact_size(egui::vec2(20.0, 28.0), egui::Sense::hover());
+                crate::title_bar::paint_logo(ui, egui::Rect::from_center_size(logo.center(), egui::Vec2::splat(20.0)));
                 // Three painted bars (the interface font has no ☰).
-                let (rect, response) = ui.allocate_exact_size(egui::vec2(40.0, 34.0), egui::Sense::click());
+                let (rect, response) = ui.allocate_exact_size(egui::vec2(32.0, 28.0), egui::Sense::click());
                 let w = ui.style().interact(&response);
-                if widgets::metal_style() {
+                if widgets::meadow_style() {
+                    if response.hovered() {
+                        ui.painter().rect_filled(rect, 7.0, w.weak_bg_fill);
+                    }
+                } else if widgets::metal_style() {
                     widgets::metal_surface(ui.painter(), rect, 8.0, w.weak_bg_fill);
                 } else {
                     ui.painter().rect_filled(rect, egui::CornerRadius::same(8), w.weak_bg_fill);
                 }
-                let stroke = egui::Stroke::new(2.2, w.fg_stroke.color);
-                for dy in [-7.0, 0.0, 7.0] {
+                let stroke = egui::Stroke::new(1.8, w.fg_stroke.color);
+                for dy in [-5.0, 0.0, 5.0] {
                     let y = rect.center().y + dy;
                     ui.painter()
-                        .line_segment([egui::pos2(rect.min.x + 11.0, y), egui::pos2(rect.max.x - 11.0, y)], stroke);
+                        .line_segment([egui::pos2(rect.min.x + 9.0, y), egui::pos2(rect.max.x - 9.0, y)], stroke);
                 }
                 let response = response.on_hover_text(
                     "Menus: File, Edit, Pieces, Mesh, Tools, Groups, Mask, View, Plugins, Claude and Help",
@@ -3821,7 +3832,7 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, form: ShelfForm) {
         let r = match (ed.layout, horizontal) {
             // The narrow shelf: one tile per row, the name underneath.
             (layout, false) if ed.narrow_shelf => {
-                let size = if layout == UiLayout::Touch { 66.0 } else { CURRENT_TILE };
+                let size = if layout == UiLayout::Touch { TOUCH_TILE } else { CURRENT_TILE };
                 if ed.show_brush_names {
                     let t = widgets::brush_texture(&ctx, k);
                     let tip = tips::brush_tip(k, key);
@@ -3832,7 +3843,7 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, form: ShelfForm) {
             }
             // Names off: icons only, the name on hover.
             (UiLayout::Standard | UiLayout::Touch, _) if !ed.show_brush_names => {
-                let size = if ed.layout == UiLayout::Touch { 66.0 } else { NAMELESS_BRUSH };
+                let size = if ed.layout == UiLayout::Touch { TOUCH_TILE } else { NAMELESS_BRUSH };
                 widgets::brush_icon_button_sensed(ui, k, selected, size, key, sense)
             }
             (UiLayout::Standard, false) => widgets::brush_row(ui, k, selected, key),
@@ -3840,7 +3851,7 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, form: ShelfForm) {
             (UiLayout::Workstation, _) => widgets::brush_icon_button(ui, k, selected, 36.0, key),
             (layout, _) => {
                 // The same size as the current-brush tile beside the shelf.
-                let size = if layout == UiLayout::Touch { 66.0 } else { CURRENT_TILE };
+                let size = if layout == UiLayout::Touch { TOUCH_TILE } else { CURRENT_TILE };
                 let t = widgets::brush_texture(&ctx, k);
                 let tip = tips::brush_tip(k, key);
                 widgets::thumb_sized_sensed(ui, Some(&t), k.label(), selected, size, &tip, sense)
@@ -3946,7 +3957,7 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, form: ShelfForm) {
                 };
                 // Spread across the shelf, so the same room is left on both sides.
                 let across = if layout == UiLayout::Touch {
-                    ((ui.available_width() - cols as f32 * 66.0) / (cols - 1) as f32).clamp(gap, 28.0)
+                    ((ui.available_width() - cols as f32 * TOUCH_TILE) / (cols - 1) as f32).clamp(gap, 28.0)
                 } else {
                     gap
                 };
@@ -4224,13 +4235,13 @@ fn quick_controls(ui: &mut Ui, ed: &mut Editor) {
 
 fn raise_carve(ui: &mut Ui, ed: &mut Editor) {
     let (raise_text, carve_text) = ("Raise", "Carve");
-    let raise =
-        egui::Button::selectable(!ed.carve, RichText::new(raise_text).strong()).min_size(egui::vec2(58.0, 26.0));
-    if tips::hover(ui.add(raise), Cmd::Raise.tip()).clicked() {
+    let size = egui::vec2(52.0, 24.0);
+    let raise = widgets::choice_button(ui, !ed.carve, RichText::new(raise_text).strong(), |b| b.min_size(size));
+    if tips::hover(raise, Cmd::Raise.tip()).clicked() {
         ed.carve = false;
     }
-    let carve = egui::Button::selectable(ed.carve, RichText::new(carve_text).strong()).min_size(egui::vec2(58.0, 26.0));
-    if tips::hover(ui.add(carve), Cmd::Carve.tip()).clicked() {
+    let carve = widgets::choice_button(ui, ed.carve, RichText::new(carve_text).strong(), |b| b.min_size(size));
+    if tips::hover(carve, Cmd::Carve.tip()).clicked() {
         ed.carve = true;
     }
 }
@@ -4263,14 +4274,16 @@ fn quick_menu(ctx: &egui::Context, ed: &mut Editor) {
                         ui.add_space(4.0);
 
                         ui.columns(2, |cols| {
-                            let raise = egui::Button::selectable(!ed.carve, RichText::new("Raise").strong())
-                                .min_size(egui::vec2(cols[0].available_width(), 24.0));
-                            if tips::hover(cols[0].add(raise), Cmd::Raise.tip()).clicked() {
+                            let size = egui::vec2(cols[0].available_width(), 24.0);
+                            let half = |ui: &mut Ui, on: bool, text: &str| {
+                                widgets::choice_button(ui, on, RichText::new(text).strong(), |b| b.min_size(size))
+                            };
+                            let raise = half(&mut cols[0], !ed.carve, "Raise");
+                            if tips::hover(raise, Cmd::Raise.tip()).clicked() {
                                 ed.carve = false;
                             }
-                            let carve = egui::Button::selectable(ed.carve, RichText::new("Carve").strong())
-                                .min_size(egui::vec2(cols[1].available_width(), 24.0));
-                            if tips::hover(cols[1].add(carve), Cmd::Carve.tip()).clicked() {
+                            let carve = half(&mut cols[1], ed.carve, "Carve");
+                            if tips::hover(carve, Cmd::Carve.tip()).clicked() {
                                 ed.carve = true;
                             }
                         });
@@ -4432,7 +4445,7 @@ fn floating_quick_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) 
     };
     // Too narrow for the bar (a phone, or wide side panels): the pill instead,
     // whose tap opens the controls in a popup.
-    let cramped = room.width() < if ed.layout == UiLayout::Touch { 300.0 } else { 240.0 };
+    let cramped = room.width() < if ed.layout == UiLayout::Touch { 260.0 } else { 240.0 };
     if cramped {
         let pill_room = canvas.shrink(OVERLAY_MARGIN);
         let pos = if room.width() >= 170.0 {
@@ -4467,7 +4480,7 @@ fn floating_quick_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) 
         return;
     }
     let max_width = room.width() - 20.0;
-    let slider_width = if ed.layout == UiLayout::Touch { 180.0f32 } else { 140.0 };
+    let slider_width = 140.0f32;
     // The numeric fields sit alongside each slider. Leave room for them
     // when the dock trays make the viewport narrow.
     let slider_width = slider_width.min((max_width * 0.24).max(38.0));
@@ -4478,7 +4491,7 @@ fn floating_quick_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) 
             return;
         }
         let corner = widgets::rounding(10.0);
-        let frame = egui::Frame::popup(ui.style()).corner_radius(corner).inner_margin(egui::Margin::symmetric(10, 6));
+        let frame = egui::Frame::popup(ui.style()).corner_radius(corner).inner_margin(egui::Margin::symmetric(8, 4));
         // In the metal themes the face is painted under the frame (below), so the
         // frame itself draws nothing but its outline.
         let frame =
@@ -4494,7 +4507,7 @@ fn floating_quick_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) 
                     }
                 };
                 if touch {
-                    brush_docks::grid(ui, ed, max_width.min(660.0), |ui, ed| {
+                    brush_docks::grid(ui, ed, max_width.min(520.0), |ui, ed| {
                         fold(ui, ed);
                         raise_carve(ui, ed);
                     });
@@ -4553,7 +4566,6 @@ fn quick_bar_pill(ui: &mut Ui, ed: &mut Editor, top: bool, touch: bool, popup: b
     let w = if compact { h } else { h + galley.size().x + 26.0 };
     let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
     widgets::floating_surface(ui, rect, h / 2.0, response.hovered());
-    let tex = widgets::brush_texture(ui.ctx(), ed.brush_kind);
     let icon = if compact {
         egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(h - 8.0))
     } else {
@@ -4562,8 +4574,7 @@ fn quick_bar_pill(ui: &mut Ui, ed: &mut Editor, top: bool, touch: bool, popup: b
             egui::Vec2::splat(h - 6.0),
         )
     };
-    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-    ui.painter().image(tex.id(), icon, uv, Color32::WHITE);
+    widgets::paint_main_button(ui.painter(), icon, ed.brush_kind);
     if !compact {
         let text_pos = egui::pos2(icon.right() + 6.0, rect.center().y - galley.size().y / 2.0);
         ui.painter().galley(text_pos, galley, ui.visuals().text_color());
@@ -4594,31 +4605,22 @@ fn touch_modifier_buttons(ui: &mut Ui, ed: &mut Editor, w: f32, rail: bool) {
     let t = &mut ed.touch_modifiers;
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
-        for (on, label, tip) in [
-            (&mut t.shift, "Smooth", smooth.as_str()),
-            (&mut t.ctrl, "Mask", mask.as_str()),
-            (&mut t.alt, "Invert", invert.as_str()),
+        for (on, icon, label, tip) in [
+            (&mut t.shift, Icon::Smooth, "Smooth", smooth.as_str()),
+            (&mut t.ctrl, Icon::Mask, "Mask", mask.as_str()),
+            (&mut t.alt, Icon::Invert, "Invert", invert.as_str()),
         ] {
-            let b = if rail {
-                // Small text that fits the rail's width.
-                let size = ui.style().text_styles.get(&egui::TextStyle::Small).map_or(11.0, |f| f.size).min(12.0);
-                egui::Button::selectable(*on, RichText::new(label).size(size))
-                    .wrap_mode(egui::TextWrapMode::Truncate)
-                    .min_size(egui::vec2(w, 36.0))
-            } else {
-                egui::Button::selectable(*on, RichText::new(label).strong())
-                    .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(egui::vec2(w, 44.0))
-            };
             let r = if rail {
+                widgets::captioned_toggle(ui, icon, label, *on, egui::vec2(w, 38.0))
+            } else {
                 ui.scope(|ui| {
-                    ui.spacing_mut().button_padding.x = 0.0;
-                    ui.set_max_width(w);
-                    ui.add(b)
+                    ui.spacing_mut().button_padding.x = 2.0;
+                    let text = RichText::new(label).strong();
+                    widgets::choice_button(ui, *on, text, |b| {
+                        b.wrap_mode(egui::TextWrapMode::Extend).min_size(egui::vec2(w, 28.0))
+                    })
                 })
                 .inner
-            } else {
-                ui.add(b)
             };
             if tips::hover(r, tip).clicked() {
                 *on = !*on;
@@ -4631,11 +4633,13 @@ fn touch_modifier_buttons(ui: &mut Ui, ed: &mut Editor, w: f32, rail: bool) {
 /// opens a picker with thumbnails.
 /// Size of the current brush / alpha / material tiles.
 const CURRENT_TILE: f32 = 58.0;
+/// The same in the Touch layout.
+const TOUCH_TILE: f32 = 46.0;
 
 /// Width of the narrow (one-column) side shelf.
 fn narrow_shelf_width(layout: UiLayout) -> f32 {
-    let tile = if layout == UiLayout::Touch { 66.0 } else { CURRENT_TILE };
-    tile + 26.0
+    let tile = if layout == UiLayout::Touch { TOUCH_TILE } else { CURRENT_TILE };
+    tile + if layout == UiLayout::Touch { 18.0 } else { 26.0 }
 }
 
 /// While Poly Edit is open: buttons for what it works on, under the
@@ -4722,7 +4726,7 @@ fn selection_control(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
         };
         ui.label(RichText::new(heading).strong());
         if cutter && matches!(ed.cut_shape, CutterShape::Line | CutterShape::Shape(SelectShape::Curve)) {
-            ui.checkbox(&mut ed.cut_limit_segment, "Limit to Segment")
+            ui.switch(&mut ed.cut_limit_segment, "Limit to Segment")
                 .on_hover_text("Stop Line or Curve cuts at the drawn endpoints");
         }
         let mut picked = None;
@@ -5028,7 +5032,7 @@ fn view_actions(ui: &mut Ui, ed: &mut Editor) {
     tips::menu(ui, "Inactive pieces", plain::INACTIVE_PIECES, |ui| inactive_pieces_menu(ui, ed));
     tips::menu(ui, "Brush cursor", "How the brush circle is drawn over the model", |ui| {
         surface_cursor_checkbox(ui, ed);
-        ui.checkbox(&mut ed.hide_cursor_during_stroke, "Hide circle during stroke")
+        ui.switch(&mut ed.hide_cursor_during_stroke, "Hide circle during stroke")
             .on_hover_text("Hides the circular brush radius outline while actively sculpting so the mesh deformation is clearly visible.");
     });
     if ui.button("Materials panel…").clicked() {
@@ -5047,7 +5051,7 @@ fn view_actions(ui: &mut Ui, ed: &mut Editor) {
     }
     let mut shelf = !ed.shelf_collapsed;
     if ui
-        .checkbox(&mut shelf, "Show brush shelf")
+        .switch(&mut shelf, "Show brush shelf")
         .on_hover_text("Off folds the shelf to a slim icon rail at the window edge; its panel button opens it again.")
         .changed()
     {
@@ -5055,13 +5059,13 @@ fn view_actions(ui: &mut Ui, ed: &mut Editor) {
     }
     let mut bar = !ed.quick_bar_collapsed;
     if ui
-        .checkbox(&mut bar, "Show quick bar")
+        .switch(&mut bar, "Show quick bar")
         .on_hover_text("Off folds the floating quick bar to a small brush button; tap it to bring the bar back.")
         .changed()
     {
         ed.quick_bar_collapsed = !bar;
     }
-    ui.checkbox(&mut ed.show_parts_bin, "Recipe Box")
+    ui.switch(&mut ed.show_parts_bin, "Recipe Box")
         .on_hover_text("Show the Recipe Box window (movable; close with ×). Drag a recipe onto the model to place it.");
 }
 
@@ -5484,7 +5488,7 @@ fn glass_controls(ui: &mut Ui, ed: &mut Editor) {
     ui.add(widgets::Bar(egui::Slider::new(&mut draft.roughness, 0.0..=1.0).text("Roughness")));
     ui.add(widgets::Bar(egui::Slider::new(&mut draft.ior, 1.0..=2.5).text("Refraction (IOR)")))
         .on_hover_text("Controls how far the glass bends what you see behind it.");
-    ui.checkbox(&mut draft.exit_refraction, "Exit refraction")
+    ui.switch(&mut draft.exit_refraction, "Exit refraction")
         .on_hover_text("Bend light again where it leaves a closed piece. Uses an extra viewport pass.");
     ui.add(widgets::Bar(egui::Slider::new(&mut draft.absorption, 0.0..=4.0).text("Absorption")))
         .on_hover_text("Deepens a colored tint through thicker glass. At zero, tint is uniform.");
@@ -5631,7 +5635,7 @@ fn focal_length_controls(ui: &mut Ui, ed: &mut Editor) {
 /// View > Shading: ambient occlusion, cavity, hard edges and the viewport
 /// toggles.
 pub(crate) fn xray_controls(ui: &mut Ui, ed: &mut Editor) {
-    ui.checkbox(&mut ed.view.xray, "X-ray")
+    ui.switch(&mut ed.view.xray, "X-ray")
         .on_hover_text("Fade meshes in the viewport while preserving normal tool picking");
     if ed.view.xray {
         use oxy_render::XrayScope;
@@ -5652,7 +5656,7 @@ pub(crate) fn xray_controls(ui: &mut Ui, ed: &mut Editor) {
 
 fn shading_controls(ui: &mut Ui, ed: &mut Editor) {
     tips::hover(
-        ui.checkbox(&mut ed.view.anti_aliasing, "Anti-aliasing"),
+        ui.switch(&mut ed.view.anti_aliasing, "Anti-aliasing"),
         "Smooth jagged edges on the model and wireframe. Adds one viewport pass.",
     );
     tips::hover(
@@ -5668,7 +5672,7 @@ fn shading_controls(ui: &mut Ui, ed: &mut Editor) {
     hard_edge_angle_slider(ui, &mut ed.view.hard_edge_angle);
     tips::check(ui, &mut ed.view.flat_shading, "Flat shading", Cmd::FlatShading);
     tips::hover(
-        ui.checkbox(&mut ed.view.backface_culling, "Backface culling"),
+        ui.switch(&mut ed.view.backface_culling, "Backface culling"),
         "Hide mesh faces that point away from the camera. Glass and surface instances use their own shading.",
     );
     tips::check(ui, &mut ed.view.show_vertex_color, "Show vertex color", Cmd::ShowVertexColor);
@@ -5848,8 +5852,8 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
     };
     panel.resizable(false).exact_size(m.strip_width).show(ui, |ui| {
         widgets::metal_panel(ui);
-        ui.add_space(6.0);
-        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = if ed.layout == UiLayout::Touch { 4.0 } else { 6.0 };
         ui.vertical_centered(|ui| {
             // Hide or show the settings panel beside the strip (#260). It's at
             // the top so it stays in the same place either way.
@@ -5881,8 +5885,8 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
 /// Room the pinned top of the strip takes: two tools and four camera moves,
 /// with their headings and captions in the Touch layout.
 fn strip_pinned_height(layout: UiLayout) -> f32 {
-    let button = metrics(layout).interact_height.max(30.0) + 6.0;
-    if layout == UiLayout::Touch { 6.0 * (button + 14.0) + 60.0 } else { 6.0 * button + 24.0 }
+    let button = metrics(layout).interact_height.max(28.0);
+    if layout == UiLayout::Touch { 6.0 * (button + 16.0) + 56.0 } else { 6.0 * (button + 6.0) + 24.0 }
 }
 
 /// A small heading over a group of strip buttons (the Touch layout; the
@@ -5890,7 +5894,7 @@ fn strip_pinned_height(layout: UiLayout) -> f32 {
 fn strip_heading(ui: &mut Ui, ed: &Editor, text: &str) {
     ui.separator();
     if ed.layout == UiLayout::Touch {
-        ui.label(RichText::new(text).size(11.0).strong());
+        ui.label(RichText::new(text).size(9.0).weak());
     }
 }
 
@@ -5899,11 +5903,12 @@ fn strip_caption(ui: &mut Ui, ed: &Editor, text: &str, on: bool) {
     if ed.layout != UiLayout::Touch {
         return;
     }
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 12.0), egui::Sense::hover());
-    let color = if on { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
-    let font = egui::FontId::proportional(11.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.0), egui::Sense::hover());
+    let v = ui.visuals();
+    let color = if on { v.selection.stroke.color } else { v.text_color().gamma_multiply(0.85) };
+    let font = egui::FontId::proportional(9.0);
     // Close under its own button, clear of the next one.
-    ui.painter().text(rect.center_top() - egui::vec2(0.0, 4.0), egui::Align2::CENTER_TOP, text, font, color);
+    ui.painter().text(rect.center_top() - egui::vec2(0.0, 5.0), egui::Align2::CENTER_TOP, text, font, color);
 }
 
 /// One strip button: its icon, then its name in the Touch layout.
@@ -6548,41 +6553,48 @@ fn mirror_duplicate_menu(ui: &mut Ui, ed: &mut Editor, title: &str, axes: [(&str
     });
 }
 
+/// Everything a new piece can start as, each with its picture.
+fn add_menu(ui: &mut Ui, ed: &mut Editor) {
+    for (icon, label, which, cmd) in [
+        (Icon::Sphere, "Sphere", "sphere", Cmd::AddSphere),
+        (Icon::Cube, "Cube", "cube", Cmd::AddCube),
+        (Icon::Plane, "Plane", "plane", Cmd::AddPlane),
+        (Icon::Cylinder, "Cylinder", "cylinder", Cmd::AddCylinder),
+        (Icon::Cone, "Cone", "cone", Cmd::AddCone),
+        (Icon::Torus, "Torus", "torus", Cmd::AddTorus),
+        (Icon::Disc, "Disc", "disc", Cmd::AddDisc),
+    ] {
+        if tips::icon_item(ui, icon, label, cmd).clicked() {
+            ed.open_primitive(which);
+        }
+    }
+    if tips::icon_item(ui, Icon::Tube, "Tube (draw)…", Cmd::AddTube).clicked() {
+        ed.start_tube();
+    }
+    if tips::icon_item(ui, Icon::Spheres, "OxySpheres…", Cmd::AddSpheres).clicked() {
+        ed.start_spheres();
+    }
+    if tips::icon_item(ui, Icon::Text, "Text…", Cmd::AddText).clicked() {
+        crate::svg_ui::start_text(ed);
+    }
+    let curve = Icon::Selection(crate::editor::SelectShape::Curve);
+    if tips::icon_item(ui, curve, "SVG…", Cmd::AddSvg).clicked() {
+        ed.request_import_svg = true;
+    }
+    ui.separator();
+    for (icon, label, which, cmd) in [
+        (Icon::HumanFemale, "Human (female)", "human_female", Cmd::AddHumanFemale),
+        (Icon::HumanMale, "Human (male)", "human_male", Cmd::AddHumanMale),
+    ] {
+        if tips::icon_item(ui, icon, label, cmd).clicked() {
+            ed.add_primitive(which);
+        }
+    }
+}
+
 fn piece_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     tips::menu(ui, "Add", plain::ADD, |ui| {
-        for (label, which, cmd) in [
-            ("Sphere", "sphere", Cmd::AddSphere),
-            ("Cube", "cube", Cmd::AddCube),
-            ("Plane", "plane", Cmd::AddPlane),
-            ("Cylinder", "cylinder", Cmd::AddCylinder),
-            ("Cone", "cone", Cmd::AddCone),
-            ("Torus", "torus", Cmd::AddTorus),
-            ("Disc", "disc", Cmd::AddDisc),
-        ] {
-            if tips::button(ui, label, cmd).clicked() {
-                ed.open_primitive(which);
-            }
-        }
-        if tips::button(ui, "Tube (draw)…", Cmd::AddTube).clicked() {
-            ed.start_tube();
-        }
-        if tips::button(ui, "OxySpheres…", Cmd::AddSpheres).clicked() {
-            ed.start_spheres();
-        }
-        if tips::button(ui, "Text…", Cmd::AddText).clicked() {
-            crate::svg_ui::start_text(ed);
-        }
-        if tips::button(ui, "SVG…", Cmd::AddSvg).clicked() {
-            ed.request_import_svg = true;
-        }
-        ui.separator();
-        for (label, which, cmd) in
-            [("Human (female)", "human_female", Cmd::AddHumanFemale), ("Human (male)", "human_male", Cmd::AddHumanMale)]
-        {
-            if tips::button(ui, label, cmd).clicked() {
-                ed.add_primitive(which);
-            }
-        }
+        add_menu(ui, ed);
     });
     if tips::button_on(ui, ed.can_edit_tube(), "Edit tube…", Cmd::EditTube).clicked() {
         ed.edit_tube();
@@ -6715,7 +6727,7 @@ fn mesh_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
         }
     });
     tips::hover(
-        ui.add_enabled(!busy, egui::Checkbox::new(&mut ed.project_detail_color, "Transfer vertex color")),
+        ui.add_enabled(!busy, crate::widgets::Switch::new(&mut ed.project_detail_color, "Transfer vertex color")),
         plain::PROJECT_COLOR,
     );
     if tips::button_on(ui, !busy, "Live Boolean…", Cmd::LiveBoolean).clicked() {
@@ -8302,41 +8314,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     ui.add_space(2.0);
     panel_kit::cells(ui, cols, |c| {
         c.cell(|ui| {
-            tips::menu(ui, "+ Add", plain::ADD, |ui| {
-                for (label, which, cmd) in [
-                    ("Sphere", "sphere", Cmd::AddSphere),
-                    ("Cube", "cube", Cmd::AddCube),
-                    ("Plane", "plane", Cmd::AddPlane),
-                    ("Cylinder", "cylinder", Cmd::AddCylinder),
-                    ("Cone", "cone", Cmd::AddCone),
-                    ("Torus", "torus", Cmd::AddTorus),
-                    ("Disc", "disc", Cmd::AddDisc),
-                ] {
-                    if tips::button(ui, label, cmd).clicked() {
-                        ed.open_primitive(which);
-                    }
-                }
-                for (label, which, cmd) in [
-                    ("Human (female)", "human_female", Cmd::AddHumanFemale),
-                    ("Human (male)", "human_male", Cmd::AddHumanMale),
-                ] {
-                    if tips::button(ui, label, cmd).clicked() {
-                        ed.add_primitive(which);
-                    }
-                }
-                if tips::button(ui, "Tube (draw)…", Cmd::AddTube).clicked() {
-                    ed.start_tube();
-                }
-                if tips::button(ui, "OxySpheres…", Cmd::AddSpheres).clicked() {
-                    ed.start_spheres();
-                }
-                if tips::button(ui, "Text…", Cmd::AddText).clicked() {
-                    crate::svg_ui::start_text(ed);
-                }
-                if tips::button(ui, "SVG…", Cmd::AddSvg).clicked() {
-                    ed.request_import_svg = true;
-                }
-            });
+            tips::menu(ui, "+ Add", plain::ADD, |ui| add_menu(ui, ed));
         });
         c.cell(|ui| crate::groups_ui::add_group_button(ui, ed));
         if c.cell(|ui| tips::button_on(ui, !ed.scene.pieces.is_empty(), "Duplicate", Cmd::Duplicate)).clicked() {
@@ -8860,7 +8838,7 @@ fn brush_section(ui: &mut Ui, ed: &mut Editor) {
             if ed.brush_kind.supports_accumulate() {
                 let mut accumulate = ed.brush_accumulates(ed.brush_kind);
                 if ui
-                    .checkbox(&mut accumulate, "Accumulate")
+                    .switch(&mut accumulate, "Accumulate")
                     .on_hover_text(
                         "Let overlapping dabs build on each other. Turn off to limit each point to the strongest dab in this stroke.",
                     )
@@ -8872,7 +8850,7 @@ fn brush_section(ui: &mut Ui, ed: &mut Editor) {
             if ed.brush_kind.supports_also_paint() {
                 let mut also = ed.brush_also_paints(ed.brush_kind);
                 if ui
-                    .checkbox(&mut also, "Also paint")
+                    .switch(&mut also, "Also paint")
                     .on_hover_text(
                         "Lay the Paint color under each dab while you sculpt. Same falloff as the brush; Alt still carves (use the Paint brush to erase color). Color shows in the viewport automatically.",
                     )
@@ -9059,11 +9037,11 @@ fn stroke_section(ui: &mut Ui, ed: &mut Editor) {
             );
         });
         row(ui, "Hold to adjust", |ui| {
-            tips::hover(ui.checkbox(&mut ed.hold_to_curve, "Hold to make a curve"), plain::HOLD_TO_CURVE);
+            tips::hover(ui.switch(&mut ed.hold_to_curve, "Hold to make a curve"), plain::HOLD_TO_CURVE);
         });
         row(ui, "", |ui| {
             tips::hover(
-                ui.add_enabled(ed.hold_to_curve, egui::Checkbox::new(&mut ed.hold_to_curve_ask, "Ask first")),
+                ui.add_enabled(ed.hold_to_curve, crate::widgets::Switch::new(&mut ed.hold_to_curve_ask, "Ask first")),
                 plain::HOLD_TO_CURVE_ASK,
             );
         });
@@ -9090,7 +9068,7 @@ fn stroke_section(ui: &mut Ui, ed: &mut Editor) {
                         }
                     });
             });
-            ui.checkbox(&mut ed.vdm_bake_fade, "Fade edges").on_hover_text(
+            ui.switch(&mut ed.vdm_bake_fade, "Fade edges").on_hover_text(
                 "Soften the outer 5% to blend the stamp into another surface. Leave off to preserve border detail.",
             );
         } else {
@@ -9465,7 +9443,10 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     }
     ui.horizontal(|ui| {
         tips::hover(
-            ui.add_enabled(!ed.remesh_shell, egui::Checkbox::new(&mut ed.remesh_preserve_volume, "Preserve volume")),
+            ui.add_enabled(
+                !ed.remesh_shell,
+                crate::widgets::Switch::new(&mut ed.remesh_preserve_volume, "Preserve volume"),
+            ),
             "Keep the model's volume and silhouette from shrinking when remeshing",
         );
     });
@@ -9475,7 +9456,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
         .show_unindented(ui, |ui| {
             ui.horizontal(|ui| {
                 tips::hover(
-                    ui.checkbox(&mut ed.remesh_shell, "Shell"),
+                    ui.switch(&mut ed.remesh_shell, "Shell"),
                     "Make a wall of the thickness below around the surface instead of filling it: an open sheet gets a thickness, a closed model comes out hollow. Off: closed models are filled, and holes are patched first.",
                 );
                 if ed.remesh_shell {
@@ -9664,7 +9645,7 @@ fn history_section(ui: &mut Ui, ed: &mut Editor) {
     let piece_only = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::unique("history_piece_only"))).unwrap_or(false);
     let mut only = piece_only;
     tips::hover(
-        ui.checkbox(&mut only, format!("Only {}", active.name)),
+        ui.switch(&mut only, format!("Only {}", active.name)),
         "Show only the changes to the active piece. Ctrl+Alt+Z undoes those one by one.",
     );
     if only != piece_only {
@@ -10307,8 +10288,8 @@ fn welcome_body(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, clo
             (Icon::Sphere, "Sphere", "Heads, creatures", "sphere", Cmd::NewSphere),
             (Icon::Cube, "Cube", "Hard surfaces", "cube", Cmd::NewCube),
             (Icon::Plane, "Plane", "Reliefs, tiles", "plane", Cmd::NewPlane),
-            (Icon::Human, "Female", "Human base mesh", "human_female", Cmd::NewHumanFemale),
-            (Icon::Human, "Male", "Human base mesh", "human_male", Cmd::NewHumanMale),
+            (Icon::HumanFemale, "Female", "Human base mesh", "human_female", Cmd::NewHumanFemale),
+            (Icon::HumanMale, "Male", "Human base mesh", "human_male", Cmd::NewHumanMale),
             (Icon::Empty, "Empty", "Start from nothing", "empty", Cmd::NewEmpty),
         ] {
             if widgets::card(ui, card, icon, title, sub, &cmd.tip()).clicked() {
@@ -10393,7 +10374,7 @@ fn welcome_body(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, clo
 
 fn surface_cursor_checkbox(ui: &mut Ui, ed: &mut Editor) {
     let before = ed.surface_cursor;
-    ui.checkbox(&mut ed.surface_cursor, "Align cursor to surface").on_hover_text(plain::SURFACE_CURSOR);
+    ui.switch(&mut ed.surface_cursor, "Align cursor to surface").on_hover_text(plain::SURFACE_CURSOR);
     if before && !ed.surface_cursor {
         ed.forget_cursor_plane();
     }
@@ -10729,7 +10710,7 @@ fn curve_window(ctx: &egui::Context, ed: &mut Editor) {
                 ui.label("Closed");
                 let can_close = c.points.len() >= 3;
                 tips::hover(
-                    ui.add_enabled(can_close, egui::Checkbox::new(&mut c.closed, "Join the ends")),
+                    ui.add_enabled(can_close, crate::widgets::Switch::new(&mut c.closed, "Join the ends")),
                     plain::CURVE_CLOSED,
                 );
                 ui.end_row();

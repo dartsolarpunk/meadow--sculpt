@@ -128,10 +128,10 @@ const WORKFLOW_PADDING: f32 = 38.0;
 
 fn workflow_icon(workspace: Workspace) -> Icon {
     match workspace {
-        Workspace::Sculpt => Icon::Shading,
+        Workspace::Sculpt => Icon::Sculpt,
         Workspace::Retopology => Icon::ModeFaces,
         Workspace::Paint => Icon::PaintStroke,
-        Workspace::Materials => Icon::Ortho,
+        Workspace::Materials => Icon::Shading,
         Workspace::Presentation => Icon::Lens,
     }
 }

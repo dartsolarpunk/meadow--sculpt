@@ -14,6 +14,7 @@
 
 use crate::editor::{Editor, Pending};
 use crate::ui::UiAction;
+use crate::widgets::SwitchExt as _;
 use crate::widgets::{self, Icon};
 use egui::{Color32, Pos2, Rect, Ui, Vec2, pos2, vec2};
 use std::sync::{Arc, Mutex};
@@ -517,7 +518,7 @@ fn entry(ui: &mut Ui, icon: Option<Icon>, label: &str, width: f32) -> egui::Resp
         }
         let mut x = rect.left() + 8.0;
         if let Some(icon) = icon {
-            let ir = Rect::from_center_size(pos2(x + 9.0, rect.center().y), Vec2::splat(18.0));
+            let ir = Rect::from_center_size(pos2(x + 9.0, rect.center().y), Vec2::splat(21.0));
             widgets::paint_icon(ui.painter(), ir, icon, v.text_color());
             x += 26.0;
         }
@@ -541,8 +542,8 @@ const NEW_SHAPES: [(Icon, &str, &str); 6] = [
     (Icon::Sphere, "Sphere", "sphere"),
     (Icon::Cube, "Cube", "cube"),
     (Icon::Plane, "Plane", "plane"),
-    (Icon::Human, "Human (female)", "human_female"),
-    (Icon::Human, "Human (male)", "human_male"),
+    (Icon::HumanFemale, "Human (female)", "human_female"),
+    (Icon::HumanMale, "Human (male)", "human_male"),
     (Icon::Empty, "Empty scene", "empty"),
 ];
 
@@ -622,7 +623,7 @@ fn links(ui: &mut Ui, reversed: bool, choice: &mut Option<Choice>) {
 
 fn dont_show(ui: &mut Ui, show_again: &mut bool) {
     let mut dont = !*show_again;
-    if ui.checkbox(&mut dont, egui::RichText::new("Don't show this again").size(13.0)).changed() {
+    if ui.switch(&mut dont, egui::RichText::new("Don't show this again").size(13.0)).changed() {
         *show_again = !dont;
     }
 }

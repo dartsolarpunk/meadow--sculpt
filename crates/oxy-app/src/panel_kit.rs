@@ -118,7 +118,10 @@ impl Cells<'_> {
         let tip = tip.into();
         self.cell(|ui| {
             // With a frame, so an unselected choice still looks like a button.
-            crate::tips::hover(ui.add(egui::Button::new(label).selected(selected).frame(true)), tip).clicked()
+            let r = crate::widgets::choice_button(ui, selected, RichText::new(label), |b| {
+                b.frame_when_inactive(true).frame(true)
+            });
+            crate::tips::hover(r, tip).clicked()
         })
     }
 }

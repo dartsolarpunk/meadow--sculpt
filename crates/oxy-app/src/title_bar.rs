@@ -106,7 +106,7 @@ pub const MIN_DRAG: f32 = 48.0;
 
 /// Size of one window button for the layout.
 fn button_size(ed: &Editor) -> egui::Vec2 {
-    if ed.layout == crate::settings::UiLayout::Touch { vec2(52.0, 34.0) } else { vec2(44.0, 26.0) }
+    if ed.layout == crate::settings::UiLayout::Touch { vec2(44.0, 28.0) } else { vec2(44.0, 26.0) }
 }
 
 /// The right side of the menu bar: the project title, centred on the

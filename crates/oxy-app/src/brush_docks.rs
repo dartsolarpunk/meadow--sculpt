@@ -60,7 +60,7 @@ pub(super) fn rows(ui: &mut Ui, ed: &mut Editor) {
         };
         panel.resizable(false).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().slider_width = if ed.layout == UiLayout::Touch { 180.0 } else { 140.0 };
+                ui.spacing_mut().slider_width = 140.0;
                 let docks = ed.custom_layout.sliders.clone();
                 for control in docks.controls(dock) {
                     slider(ui, ed, control, Some(dock));
