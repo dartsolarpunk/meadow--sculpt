@@ -6650,6 +6650,9 @@ fn help_menu(ui: &mut Ui, ed: &mut Editor) {
     if tips::hover(ui.button("Changelog"), plain::CHANGELOG).clicked() {
         open(ui, format!("{REPO_URL}/blob/main/CHANGELOG.md"));
     }
+    if tips::hover(ui.button("Privacy policy"), plain::PRIVACY).clicked() {
+        open(ui, crate::support::PRIVACY_URL.to_string());
+    }
     if tips::hover(ui.button("Licenses & credits"), plain::LICENSES).clicked() {
         ed.licenses.open = true;
     }

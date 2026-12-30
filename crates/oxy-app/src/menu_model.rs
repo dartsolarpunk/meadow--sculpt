@@ -75,6 +75,7 @@ pub enum MenuId {
     ManagePlugins,
     ReportBug,
     Feedback,
+    Privacy,
     CopySystemInfo,
     OpenLogFolder,
     TestingGuide,
@@ -756,6 +757,7 @@ fn help_menu(ed: &Editor) -> Vec<Node> {
         cmd(Cmd::CheckUpdates, "Check for updates…"),
         item(MenuId::TestingGuide, "Testing guide (online)"),
         item(MenuId::Changelog, "Changelog"),
+        item(MenuId::Privacy, "Privacy policy"),
         item(MenuId::Licenses, "Licenses & credits"),
         // About Meadow Sculpt is in the application menu on macOS.
     ]
@@ -842,6 +844,7 @@ pub fn activate(ed: &mut Editor, ctx: &egui::Context, id: MenuId) -> Option<UiAc
         }
         MenuId::TestingGuide => open(format!("{REPO_URL}/blob/main/docs/TESTING_GUIDE.md")),
         MenuId::Changelog => open(format!("{REPO_URL}/blob/main/CHANGELOG.md")),
+        MenuId::Privacy => open(crate::support::PRIVACY_URL.to_string()),
         MenuId::Splash => ed.open_splash(),
         MenuId::About => ed.show_about = true,
         MenuId::Licenses => ed.licenses.open = true,

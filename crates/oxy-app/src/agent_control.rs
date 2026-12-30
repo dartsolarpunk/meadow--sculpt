@@ -148,7 +148,7 @@ pub(crate) fn scene_summary(ed: &Editor) -> Value {
 /// manager, copy to the clipboard, or run outside programs.
 fn refused(id: &MenuId) -> Option<&'static str> {
     match id {
-        MenuId::ReportBug | MenuId::Feedback | MenuId::TestingGuide | MenuId::Changelog => {
+        MenuId::ReportBug | MenuId::Feedback | MenuId::TestingGuide | MenuId::Changelog | MenuId::Privacy => {
             Some("opens a web page; ask the user to open it")
         }
         MenuId::OpenLogFolder | MenuId::OpenPluginsFolder => Some("opens the file manager; ask the user"),
