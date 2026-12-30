@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: Google's automatic backup keeps settings and recovery files, but never the
+     user's Anthropic API key or the Claude connector's device token. Same list as data_extraction_rules.xml.
+     File names: oxy-claude/src/keystore.rs and oxy-connector/src/config.rs (FILE_NAME). -->
+<full-backup-content>
+    <exclude domain="file" path="config/oxybrush/claude_api_key" />
+    <exclude domain="file" path="config/oxybrush/claude_connector_device" />
+</full-backup-content>

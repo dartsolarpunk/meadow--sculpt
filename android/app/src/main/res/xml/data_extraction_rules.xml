@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: see backup_rules.xml. The same two secrets stay out of cloud backup and phone-to-phone transfer. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="config/oxybrush/claude_api_key" />
+        <exclude domain="file" path="config/oxybrush/claude_connector_device" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="config/oxybrush/claude_api_key" />
+        <exclude domain="file" path="config/oxybrush/claude_connector_device" />
+    </device-transfer>
+</data-extraction-rules>
