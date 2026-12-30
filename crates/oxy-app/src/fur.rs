@@ -999,7 +999,7 @@ fn color_controls(ui: &mut egui::Ui, ed: &mut Editor, before: Option<Colors>, ke
     ui.switch(&mut custom, "Custom color").on_hover_text("Give the fur a color independent of the piece material.");
     if custom {
         if ui
-            .checkbox(&mut colors.surface, "Color from the painted surface")
+            .switch(&mut colors.surface, "Color from the painted surface")
             .on_hover_text(
                 "Every strand takes the color painted on the sculpt where it grows. Paint the piece and the fur \
                  follows. The colors below then shade it: white leaves the paint as it is.",
