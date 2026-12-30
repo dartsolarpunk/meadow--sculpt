@@ -1,0 +1,48 @@
+# Temporary job branch, never merged: checks the Google Play bundle from a pull request run in an emulator.
+name: Play bundle test (job branch)
+on:
+  push:
+    branches: [job/play]
+    paths: ["play-screens/bundle.sh"]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Bundle checks
+        run: |
+          mkdir -p out && gh run download 52677180715 -R "$GITHUB_REPOSITORY" -n MeadowSculpt-google-play-bundle -D aab
+          gh release download -R google/bundletool -p '*.jar' -O bt.jar
+          A=$(ls aab/*.aab); ls -la aab; java -jar bt.jar version
+          java -jar bt.jar validate --bundle="$A" > out/validate.txt
+          java -jar bt.jar dump manifest --bundle="$A" > out/manifest.xml
+          jarsigner -verify -verbose:summary -certs "$A" 2>&1 | tail -40 > out/signature.txt
+          keytool -genkeypair -keystore /tmp/throwaway.jks -storepass android -alias t -keyalg RSA -dname CN=emulator-test -validity 2 2>/dev/null
+          java -jar bt.jar build-apks --bundle="$A" --output=/tmp/t.apks --ks=/tmp/throwaway.jks --ks-key-alias=t --ks-pass=pass:android
+          java -jar bt.jar get-size total --apks=/tmp/t.apks --dimensions=ABI > out/size.txt
+          rm -rf /tmp/a; unzip -q -o "$A" -d /tmp/a; for s in $(find /tmp/a -name '*.so'); do echo "$s"; readelf -lW "$s" | grep -E 'LOAD|RELRO'; done > out/pages.txt
+          cp "$A" out/
+      - name: Emulator
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"; echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          yes 2>/dev/null | sdkmanager --install "emulator" "platform-tools" "system-images;android-36;google_apis;x86_64" >/dev/null || true
+          echo no | avdmanager create avd -n t -k "system-images;android-36;google_apis;x86_64" -d pixel_tablet
+      - name: Run it
+        timeout-minutes: 10
+        run: bash play-screens/bundle.sh
+      - name: Hand over
+        if: always()
+        run: |
+          mkdir -p /tmp/o && cp -r out/* /tmp/o/ && cd /tmp/o && git init -q -b job/play-bundle-out && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "Play bundle test" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" job/play-bundle-out
