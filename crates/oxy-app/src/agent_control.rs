@@ -713,7 +713,7 @@ mod tests {
     fn snapshots_need_the_share_switch() {
         let mut ed = Editor::default();
         let r = run(&mut ed, "view_snapshot", json!({}));
-        assert!(r.is_error && r.text.contains("Share view"));
+        assert!(r.is_error && r.text.contains("see the model"));
         ed.claude.share_view = true;
         assert_eq!(run(&mut ed, "view_snapshot", json!({})).text, "<screenshot>");
     }

@@ -1240,9 +1240,11 @@ fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy:
         if ui.button("Export screenshot…").clicked() {
             ed.open_screenshot_export();
         }
-        ui.separator();
-        if tips::button(ui, "Run Python script…", Cmd::RunScript).clicked() {
-            ed.request_run_script = true;
+        if crate::plugins::PYTHON {
+            ui.separator();
+            if tips::button(ui, "Run Python script…", Cmd::RunScript).clicked() {
+                ed.request_run_script = true;
+            }
         }
         ui.separator();
         if tips::button(ui, "Quit", Cmd::Quit).clicked() {
@@ -10236,6 +10238,7 @@ fn file_problem_window(ctx: &egui::Context, ed: &mut Editor) {
         .default_width(360.0)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .fit_screen(ctx)
+        .vscroll(false)
         .show(ctx, |ui| {
             ui.set_width(ui.available_width().min(360.0));
             ui.label(why);

@@ -52,6 +52,10 @@ impl Editor {
                 let update = dir.join(&info.id).exists();
                 Review::Ask { path: path.to_path_buf(), info, update }
             }
+            // Not even an archive: how that shows inside means nothing to anyone.
+            Err(why) if why.contains("not a valid add-on archive") => {
+                Review::Refused { file, why: "This file isn't a plugin, or it is damaged.".into() }
+            }
             Err(why) => Review::Refused { file, why },
         });
     }
@@ -89,6 +93,8 @@ pub(crate) fn review_window(ctx: &egui::Context, ed: &mut Editor) {
         .default_width(400.0)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .fit_screen(ctx)
+        // The question can be long; an answer fits as it is.
+        .vscroll(matches!(review, Review::Ask { .. }))
         .show(ctx, |ui| {
             ui.set_width(ui.available_width().min(400.0));
             match &review {

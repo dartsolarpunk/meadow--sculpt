@@ -445,7 +445,7 @@ mod tests {
         assert!(last.starts_with("Claude: "), "{last}");
         // Pictures need Share view, as in the panel.
         assert_eq!(snap["body"]["result"]["isError"], true);
-        assert!(snap["body"]["result"]["content"][0]["text"].as_str().unwrap().contains("Share view"));
+        assert!(snap["body"]["result"]["content"][0]["text"].as_str().unwrap().contains("see the model"));
         assert_eq!(hidden["body"]["result"]["isError"], true);
         let v = &ed.claude.remote.view;
         assert!(v.connected() && v.active, "{v:?}");

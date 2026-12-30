@@ -423,7 +423,11 @@ fn commands_always(ed: &Editor) -> Vec<Entry> {
             },
         ),
         cmd(ed, Cmd::RunScript, "plugins python script execute run api macro", |e| {
-            e.request_run_script = true;
+            if crate::plugins::PYTHON {
+                e.request_run_script = true;
+            } else {
+                e.status = "Python scripts need a computer. In-app plugins work here.".into();
+            }
         }),
         cmd(ed, Cmd::BackgroundWindow, "view color picker backdrop theme", |e| {
             e.open_theme(crate::editor::ThemeTab::Colors)

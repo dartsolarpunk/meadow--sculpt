@@ -391,6 +391,7 @@ pub(crate) mod android {
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .default_width(480.0)
                 .fit_screen(ctx)
+                .vscroll(req.browsing.is_none())
                 .show(ctx, |ui| {
                     ui.set_width(ui.available_width().min(480.0));
                     chooser(ui, req, &mut done);
