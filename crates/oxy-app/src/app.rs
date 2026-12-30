@@ -88,6 +88,8 @@ pub struct App {
     instance_uploaded: std::collections::HashMap<u64, u64>,
     /// Android: off screen, with no window to draw into until `resumed`.
     paused: bool,
+    /// Android's on-screen keyboard.
+    keyboard: crate::soft_keyboard::Keyboard,
     fur_preview: crate::fur::Preview,
     /// Middle button held over a panel: last pointer position, for drag-scrolling.
     mmb_scroll: Option<Vec2>,
@@ -377,6 +379,7 @@ impl App {
             material_slots: vec![None; oxy_render::MATERIAL_SLOTS as usize],
             instance_uploaded: Default::default(),
             paused: false,
+            keyboard: Default::default(),
             fur_preview: Default::default(),
             mmb_scroll: None,
             last_pressure: None,
@@ -913,6 +916,9 @@ impl App {
         }
         self.editor.window_maximized = g.window.is_maximized();
         raw.screen_rect = screen_rect;
+        if crate::dialogs::has_keyboard() {
+            self.keyboard.before(&self.egui_ctx, &mut raw.events);
+        }
         poll_background(&mut self.editor);
         let mut action = None;
         let mut canvas = egui::Rect::NOTHING;
@@ -968,6 +974,13 @@ impl App {
             if let egui::OutputCommand::CopyText(text) = command {
                 crate::dialogs::set_clipboard_text(text);
             }
+        }
+        if crate::dialogs::has_keyboard() {
+            if let Some(field) = self.keyboard.after(&self.egui_ctx, &out.platform_output) {
+                crate::dialogs::keyboard(field.as_ref());
+            }
+            // The keyboard comes up for its own field, not for the whole window.
+            out.platform_output.ime = None;
         }
         g.egui_state.handle_platform_output(&g.window, out.platform_output);
         let ppp = out.pixels_per_point;

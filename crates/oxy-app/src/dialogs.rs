@@ -30,6 +30,56 @@ pub(crate) fn take_opened() -> Opened {
 #[cfg(not(target_os = "android"))]
 pub(crate) fn set_clipboard_text(_text: &str) {}
 
+/// One picture or clip the user picked for Claude.
+#[derive(Debug, Clone, Default)]
+pub struct Media {
+    pub name: String,
+    /// The clip's length. `None`: a picture.
+    pub clip_seconds: Option<f32>,
+    /// The picture, or the clip's stills with their times in seconds.
+    pub pictures: Vec<(std::path::PathBuf, f32)>,
+    /// The files were made for this and can go once they are read.
+    pub temporary: bool,
+    /// Where Android can find the original again.
+    pub source: Option<String>,
+    /// Why there is nothing to read.
+    pub problem: Option<String>,
+}
+
+/// Ask for pictures and clips. Call this on the app's thread; what it
+/// returns waits for the answer, so run that on another one.
+#[cfg(not(target_os = "android"))]
+pub(crate) fn pick_media() -> impl FnOnce() -> Result<Vec<Media>, String> + Send + 'static {
+    let picked = AsyncFileDialog::new()
+        .set_title("Attach pictures")
+        .add_filter("Pictures", crate::claude_attach::EXTENSIONS)
+        .pick_files();
+    move || {
+        let files = pollster::block_on(picked).unwrap_or_default();
+        Ok(files
+            .iter()
+            .map(|f| Media { name: f.file_name(), pictures: vec![(f.path().to_path_buf(), 0.0)], ..Media::default() })
+            .collect())
+    }
+}
+
+/// Clips can be attached: only Android can take pictures out of them.
+#[cfg(not(target_os = "android"))]
+pub(crate) const CLIPS: bool = false;
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn has_keyboard() -> bool {
+    false
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn keyboard(_field: Option<&crate::soft_keyboard::Field>) {}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn send_to_claude_app(_source: &str) -> Result<(), String> {
+    Err("Only on Android.".into())
+}
+
 /// See [`take_opened`].
 #[derive(Debug, Default)]
 pub(crate) struct Opened {
@@ -43,8 +93,9 @@ pub use android::*;
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) mod android {
-    use super::Opened;
+    use super::{Media, Opened};
     use crate::panel_kit::FitScreen;
+    use crate::soft_keyboard::{Field, Typed};
     use std::path::{Path, PathBuf};
     use std::sync::{Mutex, OnceLock, mpsc};
 
@@ -66,6 +117,35 @@ pub(crate) mod android {
         fn next_opened(&self) -> Result<Vec<PathBuf>, String>;
         fn clipboard_text(&self) -> Option<String>;
         fn set_clipboard_text(&self, text: &str);
+        /// Show the system picker for pictures and clips and wait. A clip comes as still pictures.
+        fn pick_media(&self) -> Result<Vec<Media>, String>;
+        /// Tell the on-screen keyboard which text it edits, or put it away.
+        fn keyboard(&self, field: Option<&Field>);
+        /// Wait for what the on-screen keyboard does next.
+        fn next_typed(&self) -> Result<Typed, String>;
+        /// Open the Claude app with the picture or clip at `source` attached.
+        fn send_to_claude_app(&self, source: &str) -> Result<(), String>;
+    }
+
+    pub(crate) const CLIPS: bool = true;
+
+    /// Whether Android has the keyboard's stand-in field (see `soft_keyboard`).
+    pub(crate) fn has_keyboard() -> bool {
+        SYSTEM.get().is_some()
+    }
+
+    pub(crate) fn keyboard(field: Option<&Field>) {
+        if let Some(system) = SYSTEM.get() {
+            system.keyboard(field);
+        }
+    }
+
+    pub(crate) fn pick_media() -> impl FnOnce() -> Result<Vec<Media>, String> + Send + 'static {
+        || SYSTEM.get().ok_or("Android's file picker can't be reached")?.pick_media()
+    }
+
+    pub(crate) fn send_to_claude_app(source: &str) -> Result<(), String> {
+        SYSTEM.get().ok_or("Android can't be reached")?.send_to_claude_app(source)
     }
 
     pub fn set_system(system: impl System + 'static) {
@@ -90,6 +170,22 @@ pub(crate) mod android {
         if WAKE.set(Box::new(wake)).is_err() {
             return;
         }
+        std::thread::spawn(move || {
+            loop {
+                match system.next_typed() {
+                    Ok(typed) => {
+                        crate::soft_keyboard::typed(typed);
+                        if let Some(wake) = WAKE.get() {
+                            wake();
+                        }
+                    }
+                    Err(why) => {
+                        log::warn!("the keyboard can't be heard: {why}");
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                    }
+                }
+            }
+        });
         std::thread::spawn(move || {
             if let Some(dir) = dirs::home_dir() {
                 forget_old(&dir.join("Opened"));

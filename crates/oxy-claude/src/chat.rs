@@ -46,10 +46,32 @@ pub trait ToolHost {
     fn call(&mut self, name: &str, input: &Value) -> ToolOutput;
 }
 
+/// One picture, ready to send.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// `image/jpeg`, `image/png` or `image/webp`.
+    pub media_type: &'static str,
+    pub bytes: Vec<u8>,
+    /// When it was in the clip it comes from, in milliseconds.
+    pub at_ms: Option<u32>,
+}
+
+/// A picture the user attached, or a clip as still pictures: the Messages API
+/// has image blocks and no video or audio ones.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Attachment {
+    pub name: String,
+    /// The clip's length. `None`: a picture.
+    pub clip_seconds: Option<f32>,
+    pub pictures: Vec<Picture>,
+}
+
 /// One message from the user, with an optional viewport snapshot.
 #[derive(Debug, Clone, Default)]
 pub struct UserMessage {
     pub text: String,
+    /// Reference pictures and clips, in the order they were attached.
+    pub attached: Vec<Attachment>,
     pub image_png: Option<Vec<u8>>,
     /// Says what the image is and how its pixels map to the viewport.
     pub image_note: Option<String>,
@@ -105,6 +127,25 @@ impl Conversation {
 
     fn push_user(&mut self, user: &UserMessage) {
         let mut content = Vec::new();
+        for (i, a) in user.attached.iter().enumerate() {
+            // File names are data: quoted, and cut so they can't run on.
+            let name: String = a.name.chars().filter(|c| !c.is_control()).take(80).collect();
+            let what = match a.clip_seconds {
+                None => format!("Attached picture {}: {name:?}", i + 1),
+                Some(s) => format!(
+                    "Attached clip {}: {name:?}, {s:.1} s long, as {} still pictures with their times. Its sound is not included.",
+                    i + 1,
+                    a.pictures.len()
+                ),
+            };
+            content.push(json!({"type": "text", "text": what}));
+            for p in &a.pictures {
+                if let Some(ms) = p.at_ms {
+                    content.push(json!({"type": "text", "text": format!("At {:.1} s:", f64::from(ms) / 1000.0)}));
+                }
+                content.push(picture_block(p.media_type, &p.bytes));
+            }
+        }
         if let Some(png) = &user.image_png {
             content.push(image_block(png));
             if let Some(note) = &user.image_note {
@@ -136,7 +177,11 @@ impl Conversation {
 }
 
 fn image_block(png: &[u8]) -> Value {
-    json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": crate::base64::encode(png)}})
+    picture_block("image/png", png)
+}
+
+fn picture_block(media_type: &str, bytes: &[u8]) -> Value {
+    json!({"type": "image", "source": {"type": "base64", "media_type": media_type, "data": crate::base64::encode(bytes)}})
 }
 
 fn tool_result(call_id: &str, out: &ToolOutput) -> Value {
@@ -500,6 +545,7 @@ mod tests {
             text: "what's here?".into(),
             image_png: Some(vec![1, 2, 3]),
             image_note: Some("viewport".into()),
+            ..Default::default()
         };
         run(&mock, &mut host, &mut convo, user);
         let content = &convo.messages[0]["content"];
@@ -508,6 +554,34 @@ mod tests {
         assert_eq!(content[2]["text"], "what's here?");
         let block = tool_result("t", &ToolOutput { text: "png".into(), image_png: Some(vec![0]), is_error: false });
         assert_eq!(block["content"][1]["source"]["media_type"], "image/png");
+    }
+
+    #[test]
+    fn attached_pictures_and_clips_go_as_image_blocks_with_what_they_are() {
+        let mock = Mock::new(vec![(200, text_reply("A cat."))]);
+        let mut convo = Conversation::default();
+        let picture = |b: u8, at_ms| Picture { media_type: "image/jpeg", bytes: vec![b], at_ms };
+        let user = UserMessage {
+            text: "make this head".into(),
+            attached: vec![
+                Attachment { name: "cat\n.jpg".into(), clip_seconds: None, pictures: vec![picture(1, None)] },
+                Attachment {
+                    name: "turn.mp4".into(),
+                    clip_seconds: Some(6.0),
+                    pictures: vec![picture(2, Some(1500)), picture(3, Some(4500))],
+                },
+            ],
+            ..Default::default()
+        };
+        run(&mock, &mut Host::default(), &mut convo, user);
+        let content = convo.messages[0]["content"].as_array().unwrap();
+        let kinds: Vec<&str> = content.iter().map(|b| b["type"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["text", "image", "text", "text", "image", "text", "image", "text"]);
+        assert_eq!(content[0]["text"], "Attached picture 1: \"cat.jpg\"");
+        assert!(content[2]["text"].as_str().unwrap().contains("6.0 s long, as 2 still pictures"));
+        assert_eq!(content[3]["text"], "At 1.5 s:");
+        assert_eq!(content[4]["source"]["media_type"], "image/jpeg");
+        assert_eq!(content[7]["text"], "make this head");
     }
 
     #[test]

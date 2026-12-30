@@ -21,7 +21,7 @@ pub mod sse;
 pub mod stream;
 
 pub use api::{DEFAULT_MODEL, Effort, MODELS, ModelInfo, RequestConfig};
-pub use chat::{Api, ChatEvent, Conversation, ToolHost, ToolOutput, UserMessage, run_turn};
+pub use chat::{Api, Attachment, ChatEvent, Conversation, Picture, ToolHost, ToolOutput, UserMessage, run_turn};
 pub use keystore::{ApiKey, KeyStore};
 
 /// One HTTP response: the status and a reader of the body (streamed).

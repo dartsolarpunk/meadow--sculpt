@@ -640,6 +640,9 @@ const WINDOWS: &[Open] = &[
     ("Claude: start", |e| crate::claude_panel::demo(e, "start")),
     ("Claude: setup", |e| crate::claude_panel::demo(e, "setup")),
     ("Claude: chat", |e| crate::claude_panel::demo(e, "chat")),
+    ("Claude: options", |e| crate::claude_panel::demo(e, "options")),
+    ("Claude: no credit", |e| crate::claude_panel::demo(e, "error")),
+    ("Claude: attached", |e| crate::claude_panel::demo(e, "attached")),
     ("Claude: pairing", |e| crate::claude_panel::demo(e, "pairing")),
     ("Claude: connected", |e| crate::claude_panel::demo(e, "remote")),
 ];
@@ -674,6 +677,16 @@ impl crate::dialogs::android::System for Picker {
         None
     }
     fn set_clipboard_text(&self, _text: &str) {}
+    fn pick_media(&self) -> Result<Vec<crate::dialogs::Media>, String> {
+        Ok(Vec::new())
+    }
+    fn keyboard(&self, _field: Option<&crate::soft_keyboard::Field>) {}
+    fn next_typed(&self) -> Result<crate::soft_keyboard::Typed, String> {
+        Err("no".into())
+    }
+    fn send_to_claude_app(&self, _source: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 #[test]

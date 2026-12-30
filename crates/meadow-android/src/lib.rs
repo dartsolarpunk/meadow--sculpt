@@ -4,6 +4,8 @@
 use jni::objects::{JObject, JString, JValue};
 use jni::refs::Global;
 use jni::{JavaVM, jni_sig, jni_str};
+use oxy_app::dialogs::Media;
+use oxy_app::soft_keyboard::{Field, Typed};
 use std::path::PathBuf;
 use winit::platform::android::activity::AndroidApp;
 
@@ -66,6 +68,56 @@ impl Java {
     }
 }
 
+impl Java {
+    /// Calls that answer nothing.
+    fn tell(&self, call: impl FnOnce(&mut jni::Env) -> jni::errors::Result<()>) -> Result<(), String> {
+        let vm = JavaVM::singleton().map_err(|e| e.to_string())?;
+        vm.attach_current_thread(call).map_err(|e| e.to_string())
+    }
+}
+
+/// `pickMedia`'s answer (described there).
+fn media(answer: &str) -> Vec<Media> {
+    let mut out: Vec<Media> = Vec::new();
+    for line in answer.lines() {
+        let mut parts = line.split('\t');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some("item"), Some(name), Some(length)) => {
+                let length = length.parse::<i64>().ok().filter(|ms| *ms >= 0);
+                out.push(Media {
+                    name: name.to_owned(),
+                    clip_seconds: length.map(|ms| ms as f32 / 1000.0),
+                    temporary: true,
+                    source: parts.next().map(str::to_owned),
+                    problem: parts.next().filter(|p| !p.is_empty()).map(str::to_owned),
+                    ..Media::default()
+                });
+            }
+            (Some("still"), Some(at), Some(path)) => {
+                if let Some(item) = out.last_mut() {
+                    item.pictures.push((path.into(), at.parse::<f32>().unwrap_or(0.0) / 1000.0));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `nextTyped`'s answer (described at `TypingView.typed`).
+fn typed(answer: &str) -> Option<Typed> {
+    let mut parts = answer.splitn(5, '\n');
+    let (kind, version) = (parts.next()?, parts.next()?.parse().ok()?);
+    Some(match kind {
+        "T" => {
+            let (start, end) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+            Typed::Text { version, start, end, text: parts.next()?.to_owned() }
+        }
+        "E" => Typed::Enter { version },
+        _ => return None,
+    })
+}
+
 /// `MeadowActivity`'s answer: paths one per line, nothing, or "!" and what went wrong.
 fn files(answer: Result<String, String>) -> Result<Vec<PathBuf>, String> {
     let answer = answer?;
@@ -89,8 +141,7 @@ impl oxy_app::dialogs::System for Java {
     }
 
     fn set_clipboard_text(&self, text: &str) {
-        let Ok(vm) = JavaVM::singleton() else { return };
-        let done = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        let done = self.tell(|env| {
             let text = JString::new(env, text)?;
             let sig = jni_sig!((text: JString) -> void);
             env.call_method(&self.activity, jni_str!("setClipboardText"), sig, &[JValue::Object(&text)])?;
@@ -99,5 +150,52 @@ impl oxy_app::dialogs::System for Java {
         if let Err(e) = done {
             log::warn!("could not copy to the clipboard: {e}");
         }
+    }
+
+    fn pick_media(&self) -> Result<Vec<Media>, String> {
+        let answer = self.text(jni_str!("pickMedia"), jni_sig!(() -> JString), &[])?;
+        match answer.strip_prefix('!') {
+            Some(why) => Err(why.to_owned()),
+            None => Ok(media(&answer)),
+        }
+    }
+
+    fn keyboard(&self, field: Option<&Field>) {
+        let done = self.tell(|env| {
+            let Some(f) = field else {
+                env.call_method(&self.activity, jni_str!("endText"), jni_sig!(() -> void), &[])?;
+                return Ok(());
+            };
+            let text = JString::new(env, &f.text)?;
+            let sig = jni_sig!((version: jint, text: JString, start: jint, end: jint, kind: jint, show: jboolean) -> void);
+            let int = |n: usize| JValue::Int(i32::try_from(n).unwrap_or(i32::MAX));
+            let args = [
+                JValue::Int(f.version),
+                JValue::Object(&text),
+                int(f.start),
+                int(f.end),
+                JValue::Int(f.kind as i32),
+                JValue::Bool(f.show),
+            ];
+            env.call_method(&self.activity, jni_str!("editText"), sig, &args)?;
+            Ok(())
+        });
+        if let Err(e) = done {
+            log::warn!("the keyboard could not be told: {e}");
+        }
+    }
+
+    fn next_typed(&self) -> Result<Typed, String> {
+        let answer = self.text(jni_str!("nextTyped"), jni_sig!(() -> JString), &[])?;
+        typed(&answer).ok_or_else(|| "an answer of an unknown kind".into())
+    }
+
+    fn send_to_claude_app(&self, source: &str) -> Result<(), String> {
+        self.tell(|env| {
+            let source = JString::new(env, source)?;
+            let sig = jni_sig!((address: JString) -> void);
+            env.call_method(&self.activity, jni_str!("sendToClaudeApp"), sig, &[JValue::Object(&source)])?;
+            Ok(())
+        })
     }
 }
