@@ -35,8 +35,15 @@ pub enum Kind {
 /// What the keyboard did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Typed {
-    Text { version: i32, text: String, start: usize, end: usize },
-    Enter { version: i32 },
+    Text {
+        version: i32,
+        text: String,
+        start: usize,
+        end: usize,
+    },
+    Enter {
+        version: i32,
+    },
     /// It covers this many pixels at the bottom of the window (0: it's away).
     Covers(u32),
 }
