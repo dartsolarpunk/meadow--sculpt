@@ -87,6 +87,9 @@ pub struct SnapSettings {
 }
 
 /// Handle sizes offered in the snap menu.
+/// The smallest handles the Touch layout uses: a finger needs more room than a mouse.
+pub const TOUCH_SCALE: f32 = 1.5;
+
 pub const HANDLE_SCALES: [(f32, &str); 4] =
     [(1.0, "Normal (mouse)"), (1.5, "Large (touch)"), (2.0, "Extra large"), (2.5, "Huge")];
 
@@ -235,15 +238,22 @@ impl Editor {
         self.snap_settings().drag_snap(self.modifiers.shift || self.touch_modifiers.shift)
     }
 
+    /// The handles' size as drawn: the setting, never below what a finger
+    /// can hit in the Touch layout.
+    pub(crate) fn gizmo_scale(&self) -> f32 {
+        let least = if self.layout == crate::settings::UiLayout::Touch { TOUCH_SCALE } else { 0.75 };
+        self.gizmo_handle_scale.clamp(least, 3.0)
+    }
+
     /// Length of a gizmo axis handle on screen, in physical pixels.
     pub(crate) fn gizmo_handle_px(&self) -> f32 {
-        pose::HANDLE_PT * self.pixels_per_point * self.gizmo_handle_scale.clamp(0.75, 3.0)
+        pose::HANDLE_PT * self.pixels_per_point * self.gizmo_scale()
     }
 
     /// How close a press must be to a gizmo handle to grab it, in physical
     /// pixels: bigger handles are easier to hit with a finger.
     pub(crate) fn gizmo_pick_px(&self) -> f32 {
-        pose::PICK_PT * self.pixels_per_point * self.gizmo_handle_scale.clamp(0.75, 3.0)
+        pose::PICK_PT * self.pixels_per_point * self.gizmo_scale()
     }
 
     /// The gizmo's axes as matrix columns.

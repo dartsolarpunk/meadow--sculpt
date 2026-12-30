@@ -800,18 +800,28 @@ pub(crate) fn paint_icon_ink(p: &Painter, rect: Rect, icon: Icon, ink: &Ink) {
             p.circle_filled(ctr, r * 0.14, ink.accent);
         }
         Icon::Pan => {
-            let l = r * 0.8;
-            for d in [vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)] {
-                arrow(p, ctr + d * r * 0.15, ctr + d * l, s);
+            // An open hand: grab the view and slide it.
+            let at = |x: f32, y: f32| ctr + vec2(x, y) * r;
+            let finger = Stroke::new(r * 0.2, c);
+            for (x, top) in [(-0.33, -0.5), (-0.08, -0.78), (0.17, -0.72), (0.42, -0.42)] {
+                p.line_segment([at(x, top), at(x, 0.2)], finger);
+                p.circle_filled(at(x, top), r * 0.1, c);
             }
+            p.line_segment([at(-0.76, 0.02), at(-0.3, 0.48)], finger);
+            p.circle_filled(at(-0.76, 0.02), r * 0.1, c);
+            p.add(Shape::convex_polygon(
+                vec![at(-0.43, 0.1), at(0.52, 0.1), at(0.5, 0.5), at(0.3, 0.84), at(-0.16, 0.84), at(-0.4, 0.5)],
+                c,
+                Stroke::NONE,
+            ));
         }
         Icon::Transform => {
-            // Three axis arrows from a corner, like the gizmo itself.
-            let o = ctr + vec2(-r * 0.5, r * 0.5);
-            arrow(p, o, o + vec2(r * 1.25, 0.0), s);
-            arrow(p, o, o + vec2(0.0, -r * 1.25), s);
-            arrow(p, o, o + vec2(r * 0.8, -r * 0.8), s);
-            p.circle_filled(o, s.width * 1.2, ink.accent);
+            // Four arrows out from the middle: move, turn and scale a piece.
+            let l = r * 0.92;
+            for d in [vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)] {
+                arrow(p, ctr + d * r * 0.2, ctr + d * l, s);
+            }
+            p.circle_filled(ctr, r * 0.17, ink.accent);
         }
         Icon::Zoom => {
             let lens = ctr + vec2(-r * 0.18, -r * 0.18);

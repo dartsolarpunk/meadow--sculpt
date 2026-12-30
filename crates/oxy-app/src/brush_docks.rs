@@ -13,6 +13,41 @@ pub(super) fn grouped(ui: &mut Ui, ed: &mut Editor) {
     }
 }
 
+/// The quick bar for fingers: `first` and the sliders in even columns, so
+/// labels, sliders and numbers line up when they need a second row.
+pub(super) fn grid(ui: &mut Ui, ed: &mut Editor, width: f32, mut first: impl FnMut(&mut Ui, &mut Editor)) {
+    let sliders: Vec<Control> =
+        Control::ALL.into_iter().filter(|c| ed.custom_layout.sliders.dock(*c).is_none()).collect();
+    let count = sliders.len() + 1;
+    // Wide enough for a label, a rail worth dragging and a number.
+    let cols = ((width / 260.0).floor() as usize).clamp(1, count);
+    // Three items in two columns would leave a hole that four don't.
+    let cols = if cols == 3 && count == 4 { 2 } else { cols };
+    let (gap, h) = (12.0, ui.spacing().interact_size.y);
+    let w = (width - gap * (cols - 1) as f32) / cols as f32;
+    ui.spacing_mut().item_spacing.y = 8.0;
+    for row in (0..count).collect::<Vec<_>>().chunks(cols) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for &i in row {
+                let layout = egui::Layout::left_to_right(egui::Align::Center);
+                ui.allocate_ui_with_layout(egui::vec2(w, h), layout, |ui| {
+                    ui.set_min_size(egui::vec2(w, h));
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    // Number boxes of one width, so the rails line up.
+                    ui.spacing_mut().interact_size.x = 66.0;
+                    if i == 0 {
+                        first(ui, ed);
+                    } else {
+                        ui.spacing_mut().slider_width = crate::panel_kit::FILL;
+                        slider(ui, ed, sliders[i - 1], None);
+                    }
+                });
+            }
+        });
+    }
+}
+
 pub(super) fn rows(ui: &mut Ui, ed: &mut Editor) {
     for dock in [Dock::Top, Dock::Bottom] {
         if !ed.custom_layout.sliders.has(dock) {
@@ -61,8 +96,23 @@ fn slider(ui: &mut Ui, ed: &mut Editor, control: Control, dock: Option<Dock>) {
     reserve_brush_slider_room(ui, label);
     let caption = RichText::new(label);
     let caption = if dock.is_some() { caption.strong() } else { caption.weak() };
-    let handle = ui
-        .add(egui::Label::new(caption).selectable(false).sense(egui::Sense::click_and_drag()))
+    let widget = egui::Label::new(caption).selectable(false).sense(egui::Sense::click_and_drag());
+    // In the grid the labels share one width.
+    let label_w = if ui.spacing().slider_width >= crate::panel_kit::FILL { 80.0 } else { 0.0 };
+    let handle = if label_w == 0.0 {
+        ui.add(widget)
+    } else {
+        ui.allocate_ui_with_layout(
+            egui::vec2(label_w, ui.spacing().interact_size.y),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(label_w);
+                ui.add(widget)
+            },
+        )
+        .inner
+    };
+    let handle = handle
         .on_hover_cursor(egui::CursorIcon::Grab)
         .on_hover_text("Drag to an edge or onto another slider label. Right-click for placement options.");
     handle.dnd_set_drag_payload(control);

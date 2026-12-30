@@ -799,9 +799,13 @@ pub mod plain {
     pub const LOAD_IMAGE: &str = "Import PNG, JPEG, TIFF, WebP or a PSD composite into your alpha library. White is full strength, black is none.";
     pub const CAPTURE_SIZE: &str = "Size of the next captured alpha, in pixels. Larger sizes give smoother edges; 4096 takes a few seconds on a dense model.";
     pub const REMOVE_MATCAP: &str = "Remove this material from your library. The file is deleted.";
-    pub const ORBIT: &str = "Drag to orbit. You can also drag empty space in the view.";
-    pub const PAN: &str = "Drag to pan. You can also right-drag in the view.";
-    pub const ZOOM: &str = "Drag up or down to zoom. You can also use the mouse wheel.";
+    pub const STRIP_TRANSFORM: &str = "Transform · Move, turn and scale the picked piece with handles. Its settings open in the settings panel. Tap again to put the handles away.";
+    pub const STRIP_SELECT: &str = "Select · Draw a box, a loop, a circle or a line to pick part of the model, then sculpt, move, hide or split just that part. Tap again when you're done.";
+    pub const ORBIT: &str =
+        "Turn the view · Drag on this button. Dragging empty space in the view does it too. The model doesn't change.";
+    pub const PAN: &str = "Slide the view · Drag on this button. Two fingers, or the right mouse button, do it in the view too. The model doesn't change.";
+    pub const ZOOM: &str =
+        "Zoom · Drag up or down on this button. Pinching, or the mouse wheel, does it in the view too.";
     pub const AXIS_GIZMO: &str = "Click an axis end to view the model from that side, or drag to orbit.";
     pub const GIZMO_DONE: &str = "Close the transform gizmo; your changes stay. (With Preferences > General > \"Closing the gizmo puts back changes not applied\" on, changes you haven't applied are put back, like Cancel.)";
     pub const GIZMO_SNAP: &str = "Snap gizmo drags to steps. Move, Rotate and Scale snap on their own (the toggles next to Snap); set the steps in Steps. Holding Shift while dragging snaps all three.";
@@ -1220,6 +1224,8 @@ pub mod plain {
         FOCAL_SLIDER,
         FOCAL_RESET,
         LENS_STRIP,
+        STRIP_TRANSFORM,
+        STRIP_SELECT,
         DISCARD_RECOVERY,
         AGENT_ENABLED,
         AGENT_COPY,

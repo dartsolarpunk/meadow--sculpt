@@ -760,6 +760,8 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
         ui.ctx().all_styles_mut(|s| s.interaction.selectable_labels = selectable);
     }
 
+    sync_side_pane(ui.ctx(), ed);
+
     let own_bar = ed.own_title_bar;
     let slim = slim_touch(ed);
     // Hide UI (the viewport's corner button, or Tab): every bar and panel goes
@@ -954,7 +956,11 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                 // resizes it; the width is remembered in settings.
                 // Up and down only: everything in it is laid out to the panel's
                 // width (panel_kit), so nothing is left to scroll to sideways.
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+                if std::mem::take(&mut ed.side_pane.to_top) {
+                    area = area.vertical_scroll_offset(0.0);
+                }
+                area.show(ui, |ui| {
                     ui.set_max_width(ui.available_width() - 9.0);
                     inspector(ui, ed, busy);
                 });
@@ -1072,7 +1078,9 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
         if slim || hidden {
             status_toast(ui.ctx(), ed, canvas);
         }
-        if !hidden && ed.quick_bar != QuickBar::Toolbar && ed.layout != UiLayout::Workstation {
+        // Fingers can't brush while a tool with handles or shapes is open.
+        let brushing = ed.layout != UiLayout::Touch || ed.side_pane.tool.is_none();
+        if !hidden && brushing && ed.quick_bar != QuickBar::Toolbar && ed.layout != UiLayout::Workstation {
             floating_quick_bar(ui.ctx(), ed, canvas);
         }
         crate::parts_ui::show_parts_bin_drawer(ui.ctx(), ed, canvas);
@@ -1089,6 +1097,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     let measuring = crate::measure_ui::active(ed);
     if !ed.show_welcome && !viewing_shot && !measuring {
         transform_gizmo(ui.ctx(), ed, canvas);
+        side_tool_bar(ui.ctx(), ed, canvas);
     }
     crate::references::alignment_overlay(ui, ed, canvas);
     draw_curve(ui, ed, canvas);
@@ -4218,6 +4227,12 @@ fn apply_arrangement(ctx: &egui::Context, ed: &mut Editor) {
 
 /// Raise / Carve, size, strength and focal shift: the controls used most while sculpting.
 fn quick_controls(ui: &mut Ui, ed: &mut Editor) {
+    raise_carve(ui, ed);
+    ui.separator();
+    brush_docks::grouped(ui, ed);
+}
+
+fn raise_carve(ui: &mut Ui, ed: &mut Editor) {
     let (raise_text, carve_text) = ("Raise", "Carve");
     let raise =
         egui::Button::selectable(!ed.carve, RichText::new(raise_text).strong()).min_size(egui::vec2(58.0, 26.0));
@@ -4228,8 +4243,6 @@ fn quick_controls(ui: &mut Ui, ed: &mut Editor) {
     if tips::hover(ui.add(carve), Cmd::Carve.tip()).clicked() {
         ed.carve = true;
     }
-    ui.separator();
-    brush_docks::grouped(ui, ed);
 }
 
 /// Size/strength menu at the cursor (right click on the viewport, or hold Q).
@@ -4484,12 +4497,22 @@ fn floating_quick_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) 
         let response = frame
             .show(ui, |ui| {
                 ui.set_max_width(max_width);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().slider_width = slider_width;
-                    let fold = if top { Icon::ChevronUp } else { Icon::ChevronDown };
-                    if widgets::small_icon_button(ui, fold, "Fold the quick bar to a small brush button").clicked() {
+                let fold = |ui: &mut Ui, ed: &mut Editor| {
+                    let icon = if top { Icon::ChevronUp } else { Icon::ChevronDown };
+                    if widgets::small_icon_button(ui, icon, "Fold the quick bar to a small brush button").clicked() {
                         ed.quick_bar_collapsed = true;
                     }
+                };
+                if touch {
+                    brush_docks::grid(ui, ed, max_width.min(660.0), |ui, ed| {
+                        fold(ui, ed);
+                        raise_carve(ui, ed);
+                    });
+                    return;
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().slider_width = slider_width;
+                    fold(ui, ed);
                     quick_controls(ui, ed);
                 });
             })
@@ -4660,7 +4683,7 @@ fn poly_mode_buttons(ui: &mut Ui, ed: &mut Editor, rail: bool) {
     }
 }
 
-fn selection_shapes() -> [(crate::editor::SelectShape, &'static str); 5] {
+pub(crate) fn selection_shapes() -> [(crate::editor::SelectShape, &'static str); 5] {
     use crate::editor::SelectShape;
     [
         (SelectShape::Rectangle, plain::SELECTION_RECT),
@@ -4760,7 +4783,9 @@ fn selection_control(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
                     _ => None,
                 };
             } else if let Some(CutterShape::Shape(selection)) = shape {
+                // Picking a shape is asking to select with it.
                 ed.selection_shape = selection;
+                ed.open_select_tool();
             }
             ed.select_curve = None;
             ui.close();
@@ -5707,8 +5732,117 @@ fn focal_length_window(ctx: &egui::Context, ed: &mut Editor) {
     ed.show_focal_length = open;
 }
 
-/// Vertical strip beside the viewport: navigation you can drag (useful with
-/// a pen or touch screen) and view toggles.
+/// A tool that has a pane of its own at the top of the settings panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SideTool {
+    Transform,
+    Select,
+}
+
+/// Keeps the settings panel in step with the tool that has a pane in it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct SidePane {
+    tool: Option<SideTool>,
+    /// The brush when the tool opened: picking another one leaves the tool.
+    brush: Option<BrushKind>,
+    /// The panel was closed and the tool opened it, so it closes again after.
+    opened_panel: bool,
+    /// Scroll the panel to its top, where the pane is.
+    to_top: bool,
+}
+
+/// Narrower windows keep the viewport clear: there a tool shows its bar over
+/// the viewport and the settings panel stays as it was.
+const PANE_OPENS_PANEL: f32 = 700.0;
+
+/// Open or close the settings panel as the transform and select tools come
+/// and go, and leave a tool when a brush is picked.
+fn sync_side_pane(ctx: &egui::Context, ed: &mut Editor) {
+    let before = ed.side_pane;
+    if ed.select_tool && !ed.select_tool_active() {
+        ed.select_tool = false;
+    }
+    // One at a time: the one that just came on wins.
+    if ed.select_tool && ed.gizmo.is_some() {
+        if before.tool == Some(SideTool::Transform) { ed.gizmo = None } else { ed.select_tool = false }
+    }
+    if before.tool.is_some() && before.brush.is_some_and(|b| b != ed.brush_kind) {
+        if ed.select_tool {
+            ed.finish_select_tool();
+        } else if ed.layout == UiLayout::Touch && ed.gizmo.is_some() && ed.poly_edit.is_none() {
+            // A finger can't sculpt while the handles are on.
+            ed.gizmo = None;
+        }
+    }
+    let tool = if ed.select_tool {
+        Some(SideTool::Select)
+    } else if ed.gizmo.is_some() && !ed.scene.pieces.is_empty() {
+        Some(SideTool::Transform)
+    } else {
+        None
+    };
+    ed.view.mask_color = if ed.select_tool { oxy_render::SELECTED_TINT } else { oxy_render::MASKED_TINT };
+    ed.side_pane.brush = Some(ed.brush_kind);
+    if tool == before.tool {
+        return;
+    }
+    ed.side_pane.tool = tool;
+    if tool.is_some() {
+        ed.side_pane.to_top = true;
+        let wide = ctx.input(|i| i.viewport_rect()).width() >= PANE_OPENS_PANEL;
+        if !ed.show_inspector && ed.show_panels && wide {
+            ed.show_inspector = true;
+            ed.side_pane.opened_panel = true;
+        }
+    } else if std::mem::take(&mut ed.side_pane.opened_panel) {
+        ed.show_inspector = false;
+    }
+}
+
+/// The heading of a tool's pane, with Done at its right. RETURNS: whether
+/// Done was pressed.
+pub(crate) fn pane_title(ui: &mut Ui, title: &str, tip: &str) -> bool {
+    let h = ui.spacing().interact_size.y;
+    ui.horizontal(|ui| {
+        ui.set_min_height(h);
+        ui.label(RichText::new(title).heading().strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            tips::hover(ui.button(RichText::new("Done").strong()), tip).clicked()
+        })
+        .inner
+    })
+    .inner
+}
+
+/// The bar over the viewport for the transform and select tools while their
+/// pane can't be seen.
+fn side_tool_bar(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
+    let Some(tool) = ed.side_pane.tool else { return };
+    if ed.show_panels && ed.show_inspector {
+        return;
+    }
+    let up = if ed.quick_bar == QuickBar::ViewportBottom && ed.show_panels { 64.0 } else { 12.0 };
+    egui::Area::new(egui::Id::unique("side_tool_bar"))
+        .pivot(egui::Align2::CENTER_BOTTOM)
+        .fixed_pos(canvas.center_bottom() - egui::vec2(0.0, up))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).corner_radius(widgets::rounding(10.0)).show(ui, |ui| {
+                ui.set_max_width((canvas.width() - 40.0).max(160.0));
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.spacing_mut().button_padding.x = 10.0;
+                    match tool {
+                        SideTool::Transform => crate::transform_ui::viewport_bar(ui, ed),
+                        SideTool::Select => crate::select_ui::viewport_bar(ui, ed),
+                    }
+                });
+            });
+        });
+}
+
+/// Vertical strip beside the viewport: the transform and select tools, then
+/// navigation you can drag (useful with a pen or touch screen) and view
+/// toggles. The Touch layout has the room to name each button.
 fn view_strip(ui: &mut Ui, ed: &mut Editor) {
     let m = metrics(ed.layout);
     // The strip sits on the same side as the settings panel, next to the viewport.
@@ -5719,8 +5853,8 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
     panel.resizable(false).exact_size(m.strip_width).show(ui, |ui| {
         widgets::metal_panel(ui);
         ui.add_space(6.0);
+        ui.spacing_mut().item_spacing.y = 6.0;
         ui.vertical_centered(|ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
             // Hide or show the settings panel beside the strip (#260). It's at
             // the top so it stays in the same place either way.
             let icon = if ed.panels == PanelSide::Right { Icon::PanelRight } else { Icon::PanelLeft };
@@ -5728,98 +5862,186 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
             if widgets::icon_button(ui, icon, ed.show_inspector, true, &tip).clicked() {
                 ed.toggle_settings_panel();
             }
-            ui.separator();
-            // Camera moves first, so they stay in reach on a short screen: press
-            // and drag on one (a finger, a pen or the mouse) to orbit, truck
-            // (pan) or dolly (zoom), like dragging in the viewport.
-            let ppp = ed.pixels_per_point;
-            use keymap::NavAction::{Orbit, Pan, Zoom};
-            for (icon, tip, action) in
-                [(Icon::Orbit, plain::ORBIT, Orbit), (Icon::Pan, plain::PAN, Pan), (Icon::Zoom, plain::ZOOM, Zoom)]
-            {
-                let r = widgets::drag_button(ui, icon, tip);
-                if r.dragged() {
-                    let d = r.drag_delta() * ppp;
-                    let delta = Vec2::new(d.x, d.y);
-                    if ed.viewing_shot().is_some() {
-                        ed.drag_shot(action, delta);
-                    } else {
-                        match action {
-                            Orbit => ed.orbit_by(delta),
-                            Pan => ed.pan_by(delta),
-                            Zoom => ed.zoom_camera(-r.drag_delta().y * 0.05),
-                        }
-                    }
-                }
-                if r.drag_stopped() && action == Orbit {
-                    ed.snap_orbit = None;
-                }
-            }
-            if widgets::icon_button(ui, Icon::Frame, false, true, &Cmd::Frame.tip_in(&ed.keymap)).clicked() {
-                ed.frame();
-            }
         });
-        // The rest scrolls when the window is too short for all of it (a phone
-        // held sideways); drag the strip to scroll.
-        egui::ScrollArea::vertical()
+        // The tools and the camera moves stay in reach on a short screen; the
+        // toggles under them scroll. On a very short one everything scrolls.
+        let pinned = ui.available_height() > strip_pinned_height(ed.layout) + 120.0;
+        if pinned {
+            strip_tools(ui, ed);
+        }
+        let out = egui::ScrollArea::vertical()
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .auto_shrink([false, false])
-            .show(ui, |ui| view_strip_toggles(ui, ed));
+            .show(ui, |ui| {
+                if !pinned {
+                    strip_tools(ui, ed);
+                }
+                view_strip_toggles(ui, ed)
+            });
+        // A small arrow while there is more below.
+        let below = out.content_size.y - out.inner_rect.height() - out.state.clamped_offset().y;
+        if below > 8.0 {
+            let at = egui::Rect::from_center_size(
+                out.inner_rect.center_bottom() - egui::vec2(0.0, 8.0),
+                egui::vec2(m.strip_width - 4.0, 16.0),
+            );
+            ui.painter().rect_filled(at, 4.0, ui.visuals().panel_fill.gamma_multiply(0.85));
+            let icon = egui::Rect::from_center_size(at.center(), egui::Vec2::splat(12.0));
+            widgets::paint_icon(ui.painter(), icon, Icon::ChevronDown, ui.visuals().text_color());
+        }
+    });
+}
+
+/// Room the pinned top of the strip takes: two tools and four camera moves,
+/// with their headings and captions in the Touch layout.
+fn strip_pinned_height(layout: UiLayout) -> f32 {
+    let button = metrics(layout).interact_height.max(30.0) + 6.0;
+    if layout == UiLayout::Touch { 6.0 * (button + 14.0) + 60.0 } else { 6.0 * button + 24.0 }
+}
+
+/// A small heading over a group of strip buttons (the Touch layout; the
+/// others have a thin line).
+fn strip_heading(ui: &mut Ui, ed: &Editor, text: &str) {
+    ui.separator();
+    if ed.layout == UiLayout::Touch {
+        ui.label(RichText::new(text).size(11.0).strong());
+    }
+}
+
+/// The word under a strip button, in the Touch layout.
+fn strip_caption(ui: &mut Ui, ed: &Editor, text: &str, on: bool) {
+    if ed.layout != UiLayout::Touch {
+        return;
+    }
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 12.0), egui::Sense::hover());
+    let color = if on { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+    let font = egui::FontId::proportional(11.0);
+    // Close under its own button, clear of the next one.
+    ui.painter().text(rect.center_top() - egui::vec2(0.0, 4.0), egui::Align2::CENTER_TOP, text, font, color);
+}
+
+/// One strip button: its icon, then its name in the Touch layout.
+fn strip_button(
+    ui: &mut Ui,
+    ed: &Editor,
+    icon: Icon,
+    name: &str,
+    on: bool,
+    enabled: bool,
+    tip: &str,
+) -> egui::Response {
+    let r = widgets::icon_button(ui, icon, on, enabled, tip);
+    strip_caption(ui, ed, name, on);
+    r
+}
+
+/// The top of the strip: what changes the model, then what only moves your view.
+fn strip_tools(ui: &mut Ui, ed: &mut Editor) {
+    ui.vertical_centered(|ui| {
+        strip_heading(ui, ed, "Tools");
+        let on = ed.gizmo.is_some();
+        if strip_button(ui, ed, Icon::Transform, "Transform", on, true, plain::STRIP_TRANSFORM).clicked() {
+            if on {
+                ed.gizmo = None;
+            } else {
+                ed.toggle_gizmo(GizmoMode::Combined);
+            }
+        }
+        let on = ed.select_tool;
+        let icon = Icon::Selection(ed.selection_shape);
+        if strip_button(ui, ed, icon, "Select", on, true, plain::STRIP_SELECT).clicked() {
+            if on {
+                ed.finish_select_tool();
+            } else {
+                ed.open_select_tool();
+            }
+        }
+        strip_heading(ui, ed, "View");
+        // Press and drag on one (a finger, a pen or the mouse) to orbit, truck
+        // (pan) or dolly (zoom), like dragging in the viewport.
+        let ppp = ed.pixels_per_point;
+        use keymap::NavAction::{Orbit, Pan, Zoom};
+        for (icon, name, tip, action, hint) in [
+            (Icon::Orbit, "Turn", plain::ORBIT, Orbit, "Drag on this button to turn the view"),
+            (Icon::Pan, "Slide", plain::PAN, Pan, "Drag on this button to slide the view"),
+            (Icon::Zoom, "Zoom", plain::ZOOM, Zoom, "Drag up or down on this button to zoom"),
+        ] {
+            let r = widgets::drag_button(ui, icon, tip);
+            strip_caption(ui, ed, name, r.dragged());
+            if r.clicked() {
+                ed.status = format!("{hint}. The model itself doesn't change.");
+            }
+            if r.dragged() {
+                let d = r.drag_delta() * ppp;
+                let delta = Vec2::new(d.x, d.y);
+                if ed.viewing_shot().is_some() {
+                    ed.drag_shot(action, delta);
+                } else {
+                    match action {
+                        Orbit => ed.orbit_by(delta),
+                        Pan => ed.pan_by(delta),
+                        Zoom => ed.zoom_camera(-r.drag_delta().y * 0.05),
+                    }
+                }
+            }
+            if r.drag_stopped() && action == Orbit {
+                ed.snap_orbit = None;
+            }
+        }
+        if strip_button(ui, ed, Icon::Frame, "Fit", false, true, &Cmd::Frame.tip_in(&ed.keymap)).clicked() {
+            ed.frame();
+        }
     });
 }
 
 /// The view strip's undo/redo (Touch) and view toggles, under its camera moves.
 fn view_strip_toggles(ui: &mut Ui, ed: &mut Editor) {
     ui.vertical_centered(|ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
         ui.separator();
         if ed.layout == UiLayout::Touch {
             // Undo/redo within thumb reach (no keyboard on a tablet).
-            if widgets::icon_button(ui, Icon::Undo, false, ed.can_undo(), &Cmd::Undo.tip()).clicked() {
+            let (undo, redo) = (ed.can_undo(), ed.can_redo());
+            if strip_button(ui, ed, Icon::Undo, "Undo", false, undo, &Cmd::Undo.tip()).clicked() {
                 ed.undo();
             }
-            if widgets::icon_button(ui, Icon::Redo, false, ed.can_redo(), &Cmd::Redo.tip()).clicked() {
+            if strip_button(ui, ed, Icon::Redo, "Redo", false, redo, &Cmd::Redo.tip()).clicked() {
                 ed.redo();
             }
-            ui.separator();
+            strip_heading(ui, ed, "Show");
         }
         let ortho = ed.camera.orthographic;
-        if widgets::icon_button(ui, Icon::Ortho, ortho, true, &Cmd::Ortho.tip_in(&ed.keymap)).clicked() {
+        if strip_button(ui, ed, Icon::Ortho, "Flat", ortho, true, &Cmd::Ortho.tip_in(&ed.keymap)).clicked() {
             ed.camera.orthographic = !ortho;
         }
-        if widgets::icon_button(ui, Icon::Lens, ed.show_focal_length, true, plain::LENS_STRIP).clicked() {
+        if strip_button(ui, ed, Icon::Lens, "Lens", ed.show_focal_length, true, plain::LENS_STRIP).clicked() {
             ed.show_focal_length = !ed.show_focal_length;
         }
         let mask = ed.view.show_mask;
-        if widgets::icon_button(ui, Icon::Mask, mask, true, &Cmd::ShowMask.tip_in(&ed.keymap)).clicked() {
+        if strip_button(ui, ed, Icon::Mask, "Mask", mask, true, &Cmd::ShowMask.tip_in(&ed.keymap)).clicked() {
             ed.view.show_mask = !mask;
         }
         let groups = ed.view.show_groups;
-        if widgets::icon_button(ui, Icon::Groups, groups, true, &Cmd::GroupColors.tip_in(&ed.keymap)).clicked() {
+        if strip_button(ui, ed, Icon::Groups, "Groups", groups, true, &Cmd::GroupColors.tip_in(&ed.keymap)).clicked() {
             ed.view.show_groups = !groups;
         }
         let shading = ed.shading_on();
-        if widgets::icon_button(ui, Icon::Shading, shading, true, &Cmd::Shading.tip()).clicked() {
+        if strip_button(ui, ed, Icon::Shading, "Shade", shading, true, &Cmd::Shading.tip()).clicked() {
             ed.toggle_shading();
         }
-        let xray = widgets::icon_button(
-            ui,
-            Icon::Xray,
-            ed.view.xray,
-            true,
-            "X-ray · Fade meshes to see geometry behind them
-Right-click for X-ray settings",
-        );
+        let touch = ed.layout == UiLayout::Touch;
+        let more = if touch { "Hold" } else { "Right-click" };
+        let tip = format!("X-ray · Fade meshes to see geometry behind them\n{more} for X-ray settings");
+        let xray = strip_button(ui, ed, Icon::Xray, "X-ray", ed.view.xray, true, &tip);
         if xray.clicked() {
             ed.view.xray = !ed.view.xray;
         }
         xray.context_menu(|ui| {
-            ui.set_min_width(320.0);
+            ui.set_width(320.0);
             xray_controls(ui, ed);
         });
         let wireframe = ed.view.wireframe;
-        let tip = format!("{}\nRight-click for wireframe settings", Cmd::Wireframe.tip_in(&ed.keymap));
-        let btn = widgets::icon_button(ui, Icon::Wireframe, wireframe, true, &tip);
+        let tip = format!("{}\n{more} for wireframe settings", Cmd::Wireframe.tip_in(&ed.keymap));
+        let btn = strip_button(ui, ed, Icon::Wireframe, "Wires", wireframe, true, &tip);
         btn.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, wireframe, "Wireframe"));
         if btn.clicked() {
             ed.view.wireframe = !wireframe;
@@ -5829,31 +6051,22 @@ Right-click for X-ray settings",
             wireframe_controls(ui, ed);
         });
         let floor = ed.floor_grid;
-        if widgets::icon_button(ui, Icon::Floor, floor, true, &Cmd::FloorGrid.tip_in(&ed.keymap)).clicked() {
+        if strip_button(ui, ed, Icon::Floor, "Floor", floor, true, &Cmd::FloorGrid.tip_in(&ed.keymap)).clicked() {
             ed.floor_grid = !floor;
         }
-        let on = ed.gizmo.is_some();
-        if widgets::icon_button(ui, Icon::Transform, on, true, &Cmd::GizmoMove.tip_in(&ed.keymap)).clicked() {
-            if on {
-                ed.gizmo = None;
-            } else {
-                ed.toggle_gizmo(GizmoMode::Move);
-            }
-        }
         let solo = ed.scene.is_solo();
-        if widgets::icon_button(ui, Icon::Solo, solo, ed.scene.pieces.len() > 1, &Cmd::Solo.tip_in(&ed.keymap))
-            .clicked()
-        {
+        let several = ed.scene.pieces.len() > 1;
+        if strip_button(ui, ed, Icon::Solo, "Solo", solo, several, &Cmd::Solo.tip_in(&ed.keymap)).clicked() {
             ed.solo_active();
         }
         ui.add_space(6.0);
     });
 }
 
-const AXIS_COLORS: [Color32; 3] =
-    [Color32::from_rgb(230, 80, 80), Color32::from_rgb(110, 200, 90), Color32::from_rgb(80, 140, 240)];
+use crate::transform_ui::AXIS_COLORS;
 
-/// Transform gizmo over the model, plus its mode bar at the bottom of the viewport.
+/// The transform handles over the model. Their settings are in the pane at
+/// the top of the settings panel (`transform_ui`).
 fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
     if ed.svg_draft.is_some() {
         if let Some(layout) = crate::svg_ui::gizmo_layout(ed) {
@@ -5865,98 +6078,6 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
         return;
     }
     let Some(mode) = ed.gizmo else { return };
-    egui::Area::new(egui::Id::unique("gizmo_bar"))
-        .pivot(egui::Align2::CENTER_BOTTOM)
-        .fixed_pos(
-            canvas.center_bottom()
-                - egui::vec2(0.0, if ed.quick_bar == QuickBar::ViewportBottom { 64.0 } else { 12.0 }),
-        )
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .corner_radius(widgets::rounding(10.0))
-                .inner_margin(egui::Margin::symmetric(10, 6))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Transform").strong());
-                        for m in GizmoMode::ALL {
-                            let label = if m == GizmoMode::Combined {
-                                tips::menu_text_km(&ed.keymap, m.label(), Cmd::GizmoAll)
-                            } else {
-                                m.label().to_owned()
-                            };
-                            if tips::hover(ui.selectable_label(mode == m, label), tips::gizmo_mode_tip(m)).clicked() {
-                                ed.gizmo = Some(m);
-                            }
-                        }
-                        ui.separator();
-                        // In Poly Edit the gizmo works on what's picked:
-                        // the piece's pivot, operators and totals don't apply.
-                        let poly = ed.poly_edit.is_some();
-                        if poly {
-                            ui.label(RichText::new("On what's picked · Shift+drag extrudes").weak().small());
-                            ui.separator();
-                            crate::gimbal_ui::snap_controls(ui, ed);
-                            poly_gizmo_axes_menu(ui, ed);
-                            if ed.poly_gizmo_customized() && ui.button("Reset pivot").clicked() {
-                                ed.poly_reset_gizmo();
-                            }
-                            if tips::hover(ui.button("Done"), plain::GIZMO_DONE).clicked() {
-                                ed.gizmo = None;
-                            }
-                            return;
-                        }
-                        // Several pieces picked with Ctrl/Cmd+click: they move together, about
-                        // their middle; the one-piece pivot and totals don't apply.
-                        let pieces = ed.gizmo_pieces().len();
-                        if pieces > 1 && !ed.piece_pick.is_empty() {
-                            tips::hover(
-                                ui.label(RichText::new(format!("{pieces} pieces together")).weak().small()),
-                                plain::GIZMO_PIECES,
-                            );
-                            ui.separator();
-                            crate::gimbal_ui::snap_controls(ui, ed);
-                            if tips::hover(ui.button("One piece"), plain::GIZMO_ONE_PIECE).clicked() {
-                                ed.piece_pick.clear();
-                            }
-                            if tips::hover(ui.button("Done"), plain::GIZMO_DONE).clicked() {
-                                ed.gizmo = None;
-                            }
-                            return;
-                        }
-                        if pieces > 1 {
-                            ui.label(RichText::new(format!("{pieces} pieces (with children)")).weak().small());
-                        } else {
-                            tips::hover(
-                                ui.label(RichText::new("Masked parts stay put").weak().small()),
-                                plain::GIZMO_MASKED,
-                            );
-                        }
-                        ui.separator();
-                        crate::gimbal_ui::snap_controls(ui, ed);
-                        gizmo_pivot_menu(ui, ed);
-                        gizmo_ops_menu(ui, ed);
-                        if (ed.custom_gizmo_pivot.is_some() || ed.custom_gizmo_rotation.is_some())
-                            && tips::hover(
-                                ui.button("Reset pivot"),
-                                "Reset the gizmo pivot and orientation back to the unmasked center",
-                            )
-                            .clicked()
-                        {
-                            ed.reset_gizmo_pivot();
-                        }
-                        if tips::hover(ui.button("Done"), plain::GIZMO_DONE).clicked() {
-                            ed.gizmo = None;
-                        }
-                    });
-                    if ed.poly_edit.is_none() && ed.gizmo_pieces().len() < 2 {
-                        gizmo_numeric_row(ui, ed, mode);
-                        gizmo_absolute_row(ui, ed);
-                    } else if ed.poly_edit.is_none() {
-                        // Several pieces or a picked group: typed values for all of them.
-                        crate::gimbal_ui::multi_numeric_row(ui, ed);
-                    }
-                });
-        });
     let Some(layout) = ed.gizmo_layout() else { return };
     paint_transform_gizmo(ctx, ed, canvas, mode, layout);
 }
@@ -5974,7 +6095,7 @@ fn paint_transform_gizmo(
     let hover =
         ed.pointer.and_then(|p| layout.pick(p - origin, ed.gizmo_pick_px())).filter(|_| matches!(ed.drag, Drag::None));
     // Bigger handles for fingers (Snap > Steps > Handle size).
-    let k = ed.gizmo_handle_scale.clamp(0.75, 3.0);
+    let k = ed.gizmo_scale();
     let painter = ctx
         .layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("transform_gizmo")))
         .with_clip_rect(canvas);
@@ -6081,178 +6202,6 @@ fn paint_transform_gizmo(
     }
 }
 
-/// Pivot and axes for the Poly Edit gizmo.
-fn poly_gizmo_axes_menu(ui: &mut Ui, ed: &mut Editor) {
-    use crate::gizmo_ops::Orientation;
-    ui.menu_button("Pivot & axes", |ui| {
-        ui.label(RichText::new("Axes").strong());
-        for (label, o) in [
-            ("World", Orientation::World),
-            ("Align to view", Orientation::View),
-            ("Along the picked normal", Orientation::Normal),
-        ] {
-            if ui.button(label).clicked() {
-                ed.set_gizmo_orientation(o);
-                ui.close();
-            }
-        }
-        ui.separator();
-        ui.label(RichText::new("Alt+click a point, edge or face: pivot snaps to it").weak().small());
-        ui.label(RichText::new("Alt+drag a handle: move or turn the gizmo only").weak().small());
-    });
-}
-
-/// Pivot and orientation choices for the transform gizmo.
-fn gizmo_pivot_menu(ui: &mut Ui, ed: &mut Editor) {
-    use crate::gizmo_ops::{Orientation, PivotChoice};
-    ui.menu_button("Pivot", |ui| {
-        ui.label(RichText::new("Pivot").strong());
-        for c in PivotChoice::ALL {
-            if ui.button(c.label()).clicked() {
-                ed.set_gizmo_pivot(c);
-                ui.close();
-            }
-        }
-        let mut follows = ed.gizmo_pivot_follows;
-        if ui
-            .checkbox(&mut follows, "Follow the mask")
-            .on_hover_text("On: after each change the pivot moves to the edge of the mask (or the centre of what moves). Off: it stays where it is until you move it or pick a pivot here.")
-            .changed()
-        {
-            ed.set_gizmo_pivot_follows(follows);
-        }
-        ui.label(RichText::new("Ctrl+click the model: pivot on the surface, axes along its normal").weak().small());
-        ui.label(RichText::new("Alt+drag a handle: move the pivot only").weak().small());
-        ui.separator();
-        ui.label(RichText::new("Axes").strong());
-        if ui.button("World").clicked() {
-            ed.set_gizmo_orientation(Orientation::World);
-            ui.close();
-        }
-        if ui.button("Align to view").clicked() {
-            ed.set_gizmo_orientation(Orientation::View);
-            ui.close();
-        }
-        ui.separator();
-        ui.label(RichText::new("Snap steps (Snap on, or hold Shift while dragging)").strong());
-        crate::gimbal_ui::snap_steps_grid(ui, ed);
-    });
-}
-
-/// One-click transform operators.
-fn gizmo_ops_menu(ui: &mut Ui, ed: &mut Editor) {
-    ui.menu_button("Operators", |ui| {
-        for (axis, cmd) in [(0, Cmd::GizmoMirrorX), (1, Cmd::GizmoMirrorY), (2, Cmd::GizmoMirrorZ)] {
-            if tips::hover(ui.button(cmd.label()), cmd.what()).clicked() {
-                ed.mirror_gizmo(axis);
-                ui.close();
-            }
-        }
-        ui.separator();
-        if tips::hover(ui.button(Cmd::GizmoGround.label()), Cmd::GizmoGround.what()).clicked() {
-            ed.put_on_ground();
-            ui.close();
-        }
-        if tips::hover(ui.button(Cmd::GizmoCenter.label()), Cmd::GizmoCenter.what()).clicked() {
-            ed.center_at_origin();
-            ui.close();
-        }
-        ui.separator();
-        ui.label(RichText::new("Ctrl+drag a handle: duplicate what moves, then transform the copy").weak().small());
-    });
-}
-
-/// The current gizmo mode's totals since the gizmo opened (or the last
-/// Apply), updated live while dragging. Type a value and press Enter to make
-/// the total exactly that; Apply keeps the changes, Cancel puts them back.
-fn gizmo_numeric_row(ui: &mut Ui, ed: &mut Editor, mode: GizmoMode) {
-    // Show the live totals unless a field is being edited.
-    let editing_id = ui.scope_id().with("gizmo_numeric_editing");
-    let editing = ui.data(|d| d.get_temp::<bool>(editing_id)).unwrap_or(false);
-    if !editing {
-        ed.sync_gizmo_numeric();
-    }
-    let mut set = false;
-    let mut apply = false;
-    let mut cancel = false;
-    let mut any_editing = false;
-    // The combined gizmo shows all three totals, one row each.
-    let rows: &[GizmoMode] = match mode {
-        GizmoMode::Combined => &[GizmoMode::Move, GizmoMode::Rotate, GizmoMode::Scale],
-        GizmoMode::Move => &[GizmoMode::Move],
-        GizmoMode::Rotate => &[GizmoMode::Rotate],
-        GizmoMode::Scale => &[GizmoMode::Scale],
-    };
-    let changes = ed.gizmo_has_changes();
-    let decimals = ed.gizmo_decimals as usize;
-    for (k, &row) in rows.iter().enumerate() {
-        ui.horizontal(|ui| {
-            let n = &mut ed.gizmo_numeric;
-            let mut field = |ui: &mut Ui, v: &mut f32, speed: f64, suffix: &str, label: &str, color: Color32| {
-                ui.label(RichText::new(label).color(color).strong());
-                let r = ui.add(egui::DragValue::new(v).speed(speed).max_decimals(decimals).suffix(suffix));
-                any_editing |= r.has_focus() || r.dragged();
-                if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || r.drag_stopped() {
-                    set = true;
-                }
-                r.changed()
-            };
-            let names = ["X", "Y", "Z"];
-            // Line the fields up when there are several rows.
-            let title = |ui: &mut Ui, t: &str| {
-                ui.add_sized([52.0, 18.0], egui::Label::new(RichText::new(t).weak()));
-            };
-            match row {
-                GizmoMode::Rotate => {
-                    title(ui, "Turned");
-                    for a in 0..3 {
-                        field(ui, &mut n.degrees[a], 0.5, "°", names[a], AXIS_COLORS[a]);
-                    }
-                }
-                GizmoMode::Scale => {
-                    title(ui, "Scaled");
-                    if n.uniform {
-                        let mut v = n.scale.x;
-                        if field(ui, &mut v, 0.01, "×", "XYZ", Color32::from_gray(220)) {
-                            n.scale = glam::Vec3::splat(v);
-                        }
-                    } else {
-                        for a in 0..3 {
-                            field(ui, &mut n.scale[a], 0.01, "×", names[a], AXIS_COLORS[a]);
-                        }
-                    }
-                    if ui.checkbox(&mut n.uniform, "Even").changed() && n.uniform {
-                        n.scale = glam::Vec3::splat(n.scale.x);
-                    }
-                }
-                _ => {
-                    title(ui, "Moved");
-                    for a in 0..3 {
-                        field(ui, &mut n.offset[a], 0.01, "", names[a], AXIS_COLORS[a]);
-                    }
-                }
-            }
-            if k + 1 == rows.len() {
-                if tips::hover(ui.button("Apply"), plain::GIZMO_APPLY).clicked() {
-                    apply = true;
-                }
-                if tips::hover(ui.add_enabled(changes, egui::Button::new("Cancel")), plain::GIZMO_CANCEL).clicked() {
-                    cancel = true;
-                }
-            }
-        });
-    }
-    ui.data_mut(|d| d.insert_temp(editing_id, any_editing && !set));
-    if apply {
-        ed.apply_gizmo_numeric();
-    } else if cancel {
-        ed.cancel_gizmo_changes();
-    } else if set {
-        ed.set_gizmo_numeric();
-        ed.sync_gizmo_numeric();
-    }
-}
-
 fn strength_slider(ed: &mut Editor, kind: BrushKind) -> egui::Slider<'_> {
     egui::Slider::new(ed.strength_mut(kind), 0.01..=kind.max_strength()).max_decimals(2)
 }
@@ -6265,73 +6214,6 @@ fn size_slider(ed: &mut Editor) -> egui::Slider<'_> {
         egui::Slider::new(&mut ed.brush_radius_world, range).logarithmic(true).max_decimals(3)
     } else {
         egui::Slider::new(&mut ed.brush_radius_pt, 2.0..=400.0).logarithmic(true).max_decimals(0)
-    }
-}
-
-/// The gizmo bar's absolute row: the size and the centre of what the gizmo
-/// moves, along the world axes, live while dragging. Type a value and press
-/// Enter to make it exactly that (Even keeps the proportions for Size).
-fn gizmo_absolute_row(ui: &mut Ui, ed: &mut Editor) {
-    let Some(b) = ed.gizmo_absolute_bounds() else { return };
-    // Rounding noise would show as -0.000.
-    let clean = |v: glam::Vec3| v.map(|x| if x.abs() < 5e-5 { 0.0 } else { x });
-    let (now_size, now_centre) = (clean(b.max - b.min), clean((b.min + b.max) * 0.5));
-    let id = ui.scope_id().with("gizmo_absolute");
-    // While a field is being edited its typed value is kept; otherwise the
-    // fields follow the model.
-    let (mut size, mut centre, _) = ui
-        .data(|d| d.get_temp::<(glam::Vec3, glam::Vec3, bool)>(id))
-        .filter(|e| e.2)
-        .unwrap_or((now_size, now_centre, false));
-    let mut set_size = false;
-    let mut set_centre = false;
-    let mut any_editing = false;
-    let uniform = ed.gizmo_numeric.uniform;
-    let partial = ed.scene.active().mesh.mask.iter().any(|&m| m > 0.0);
-    ui.horizontal(|ui| {
-        let mut field = |ui: &mut Ui, v: &mut f32, name: &str, color: Color32, done: &mut bool, enabled: bool| {
-            ui.label(RichText::new(name).color(color).strong());
-            let r = ui.add_enabled(enabled, egui::DragValue::new(v).speed(0.01).max_decimals(3).range(0.0..=f32::MAX));
-            any_editing |= r.has_focus() || r.dragged();
-            if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || r.drag_stopped() {
-                *done = true;
-            }
-            r.changed()
-        };
-        let names = ["X", "Y", "Z"];
-        tips::hover(ui.label(RichText::new("Size").weak()), plain::GIZMO_SIZE);
-        let before = size;
-        for a in 0..3 {
-            if field(ui, &mut size[a], names[a], AXIS_COLORS[a], &mut set_size, now_size[a] > 1e-6) && uniform {
-                // Even: the other sides follow in proportion.
-                let k = size[a] / before[a].max(1e-6);
-                for o in 0..3 {
-                    if o != a {
-                        size[o] = before[o] * k;
-                    }
-                }
-            }
-        }
-        ui.separator();
-        tips::hover(ui.label(RichText::new("Centre").weak()), plain::GIZMO_CENTRE);
-        for a in 0..3 {
-            ui.label(RichText::new(names[a]).color(AXIS_COLORS[a]).strong());
-            let r = ui.add(egui::DragValue::new(&mut centre[a]).speed(0.01).max_decimals(3));
-            any_editing |= r.has_focus() || r.dragged();
-            if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || r.drag_stopped() {
-                set_centre = true;
-            }
-        }
-        if partial {
-            ui.label(RichText::new("(unmasked part)").weak().small());
-        }
-    });
-    let still = any_editing && !set_size && !set_centre;
-    ui.data_mut(|d| d.insert_temp(id, (size, centre, still)));
-    if set_size {
-        ed.set_gizmo_size(size);
-    } else if set_centre {
-        ed.set_gizmo_centre(centre);
     }
 }
 
@@ -7388,7 +7270,14 @@ fn modeling_mode(ed: &Editor) -> bool {
 fn inspector(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     ui.add_space(4.0);
     let focus = ed.layout == UiLayout::Focus;
-    let modeling = modeling_mode(ed);
+    // The open tool's own pane comes first.
+    match ed.side_pane.tool {
+        Some(SideTool::Transform) => crate::transform_ui::pane(ui, ed),
+        Some(SideTool::Select) => crate::select_ui::pane(ui, ed),
+        None => {}
+    }
+    // With a finger, brushes wait while a tool is open, so their sections do too.
+    let modeling = modeling_mode(ed) || (ed.layout == UiLayout::Touch && ed.side_pane.tool.is_some());
     // Mode-aware defaults: keep the panel short while sculpting; hide brush
     // stacks during Poly Edit / Retopo / OxySpheres / Tube.
     docked_menus(ui, ed, ed.panels, busy);
@@ -7425,7 +7314,7 @@ fn inspector(ui: &mut Ui, ed: &mut Editor, busy: bool) {
         }
         widgets::section(ui, "Symmetry", plain::SECTION_SYMMETRY, false, |ui| symmetry_section(ui, ed));
     } else {
-        ui.label(RichText::new("Brush, Stroke and Alpha return when you leave this tool.").weak().small());
+        ui.label(RichText::new("Brush, Stroke and Alpha come back when you leave this tool.").weak().small());
         ui.add_space(4.0);
     }
     if !focus {
@@ -10863,6 +10752,10 @@ fn select_color(action: crate::editor::SelectAction) -> Color32 {
         crate::editor::SelectAction::ShowOnly => Color32::from_rgb(230, 230, 120),
         crate::editor::SelectAction::Hide => Color32::from_rgb(240, 120, 100),
         crate::editor::SelectAction::PaintGroup { .. } => Color32::from_rgb(238, 158, 81),
+        crate::editor::SelectAction::Area(crate::select_tool::SelectCombine::Remove) => {
+            Color32::from_rgb(255, 120, 100)
+        }
+        crate::editor::SelectAction::Area(_) => Color32::from_rgb(120, 220, 255),
     }
 }
 
@@ -11018,6 +10911,12 @@ fn draw_brush_cursor(ui: &Ui, ed: &mut Editor, canvas: egui::Rect) {
         return;
     }
 
+    // No brush circle while a press would select, or work the handles.
+    let selecting = matches!(ed.drag, Drag::Select { .. });
+    if !selecting && (ed.select_tool || ed.layout == UiLayout::Touch && ed.gizmo.is_some()) {
+        return;
+    }
+
     // Draw symmetry reflection indicators on the active sculpt surface
     draw_symmetry_indicators(&painter, ed, canvas, p);
 
@@ -11063,7 +10962,9 @@ fn draw_brush_cursor(ui: &Ui, ed: &mut Editor, canvas: egui::Rect) {
     match mark {
         Mark::Select { points, shape, action } => {
             let c = select_color(action);
-            let stroke = EStroke::new(1.5, c);
+            let area = matches!(action, crate::editor::SelectAction::Area(_));
+            // A finger hides a thin line.
+            let stroke = EStroke::new(if area { 2.5 } else { 1.5 }, c);
             if matches!(shape, crate::editor::SelectShape::Circle | crate::editor::SelectShape::Ellipse) {
                 let ends = [points[0], glam::Vec2::new(pos.x, pos.y) * ed.pixels_per_point];
                 let ring: Vec<egui::Pos2> =
@@ -11073,6 +10974,21 @@ fn draw_brush_cursor(ui: &Ui, ed: &mut Editor, canvas: egui::Rect) {
                 let mut pts: Vec<egui::Pos2> = points.iter().map(|&v| to_pt(v)).collect();
                 pts.push(pos);
                 painter.add(egui::Shape::closed_line(pts, stroke));
+            } else if shape == crate::editor::SelectShape::Curve {
+                let mut pts: Vec<egui::Pos2> = points.iter().map(|&v| to_pt(v)).collect();
+                pts.push(pos);
+                // Short marks on the side that is selected (the right as you draw).
+                let mut since = 0.0;
+                for pair in pts.windows(2) {
+                    let d = pair[1] - pair[0];
+                    since += d.length();
+                    if since > 18.0 {
+                        since = 0.0;
+                        let n = egui::vec2(-d.y, d.x).normalized() * 9.0;
+                        painter.line_segment([pair[1], pair[1] + n], stroke);
+                    }
+                }
+                painter.add(egui::Shape::line(pts, stroke));
             } else {
                 let rect = egui::Rect::from_two_pos(to_pt(points[0]), pos);
                 painter.rect(rect, 0.0, c.linear_multiply(0.08), stroke, egui::StrokeKind::Middle);

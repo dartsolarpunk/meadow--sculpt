@@ -215,3 +215,284 @@ fn nothing_in_the_settings_panel_is_wider_than_the_panel() {
     bad.dedup();
     assert!(bad.is_empty(), "{} widgets stick out:\n{}", bad.len(), bad.join("\n"));
 }
+
+impl Tablet {
+    /// The first widget whose name starts with `start` (tips begin with the name).
+    pub fn starts(&self, start: &str) -> egui::Rect {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, self.size);
+        self.nodes
+            .iter()
+            .find(|(n, _, r)| n.starts_with(start) && screen.contains(r.center()))
+            .unwrap_or_else(|| panic!("nothing starts with {start:?}: {:?}", self.names()))
+            .2
+    }
+
+    pub fn names(&self) -> Vec<&str> {
+        self.nodes.iter().map(|(n, _, _)| n.as_str()).filter(|n| !n.is_empty()).collect()
+    }
+
+    /// Where a canvas-local pixel of the editor is on the screen (1 pixel is 1 point here).
+    pub fn on_screen(&self, p: Vec2) -> egui::Pos2 {
+        self.canvas().min + egui::vec2(p.x, p.y)
+    }
+
+    pub fn centre_of_piece(&self) -> glam::Vec3 {
+        let b = self.ed.scene.active().mesh.bounds();
+        (b.min + b.max) * 0.5
+    }
+
+    pub fn masked(&self) -> usize {
+        self.ed.scene.active().mesh.mask.iter().filter(|&&m| m > 0.5).count()
+    }
+}
+
+#[test]
+fn the_four_way_arrow_opens_the_transform_pane_in_the_sidebar_and_done_closes_it() {
+    let mut t = Tablet::new(TABLET);
+    t.tap(t.starts("Transform ·").center());
+    assert_eq!(t.ed.gizmo, Some(GizmoMode::Combined));
+    // Its settings are inside the settings panel, not over the viewport.
+    let panel_left = t.size.x - t.ed.inspector_width;
+    for name in ["Move", "Rotate", "Scale", "All", "Done", "Put on ground", "Keep"] {
+        let r = t.get(name);
+        assert!(r.min.x > panel_left, "{name} is in the panel: {r:?}");
+    }
+    assert!(sticking_out(&t).is_empty(), "{:?}", sticking_out(&t));
+    t.tap_on("Rotate");
+    assert_eq!(t.ed.gizmo, Some(GizmoMode::Rotate));
+    t.tap_on("Done");
+    assert_eq!(t.ed.gizmo, None);
+    assert!(t.find("Put on ground").is_none());
+    assert!(t.ed.show_inspector, "the panel was open before, so it stays");
+}
+
+#[test]
+fn the_transform_button_opens_a_closed_settings_panel_and_done_closes_it_again() {
+    let mut t = Tablet::new(TABLET);
+    t.ed.show_inspector = false;
+    t.settle();
+    t.tap(t.starts("Transform ·").center());
+    assert!(t.ed.show_inspector);
+    t.tap_on("Done");
+    assert!(!t.ed.show_inspector);
+    // On a small screen the panel stays closed and a bar shows instead.
+    let mut t = Tablet::new(egui::vec2(620.0, 900.0));
+    t.ed.show_inspector = false;
+    t.settle();
+    t.tap(t.starts("Transform ·").center());
+    assert!(!t.ed.show_inspector);
+    let bar = t.get("Rotate");
+    assert!(t.canvas().contains_rect(bar), "{bar:?} in {:?}", t.canvas());
+    t.tap(bar.center());
+    assert_eq!(t.ed.gizmo, Some(GizmoMode::Rotate));
+    assert!(!t.ed.can_undo(), "a tap on the bar doesn't reach the model");
+}
+
+#[test]
+fn one_finger_on_each_handle_moves_turns_and_scales_the_piece() {
+    let mut t = Tablet::new(TABLET);
+    t.tap(t.starts("Transform ·").center());
+    let start = t.ed.scene.active().mesh.positions.clone();
+    // An arrow moves the piece along it.
+    let l = t.ed.gizmo_layout().unwrap();
+    let (c, tip) = (t.on_screen(l.center), t.on_screen(l.axes[0].unwrap()));
+    t.drag(&[tip, tip + (tip - c) * 0.8]);
+    let moved = t.centre_of_piece();
+    assert!(moved.x > 0.05 && moved.y.abs() < 1e-3 && moved.z.abs() < 1e-3, "{moved:?}");
+    t.ed.undo();
+    assert_eq!(t.ed.scene.active().mesh.positions, start);
+    // Its cube stretches it; a finger is not exact, so a few points off still counts.
+    let l = t.ed.gizmo_layout().unwrap();
+    let cube = t.on_screen(l.cubes[1].unwrap()) + egui::vec2(6.0, 3.0);
+    let out = (cube - t.on_screen(l.center)).normalized();
+    t.drag(&[cube, cube + out * 40.0]);
+    let size = t.ed.scene.active().mesh.bounds().extent();
+    assert!(size.y > size.x * 1.05, "{size:?}");
+    t.ed.undo();
+    // A ring turns it.
+    t.tap_on("Rotate");
+    let l = t.ed.gizmo_layout().unwrap();
+    let rim = t.on_screen(l.center) + egui::vec2(l.rings.as_ref().unwrap().view_radius, 0.0);
+    t.drag(&[rim, rim + egui::vec2(-10.0, 60.0), rim + egui::vec2(-40.0, 110.0)]);
+    assert_ne!(t.ed.scene.active().mesh.positions, start);
+    let size = t.ed.scene.active().mesh.bounds().extent();
+    assert!((size.x - 2.0).abs() < 0.05, "turned, not stretched: {size:?}");
+}
+
+#[test]
+fn with_the_handles_on_a_finger_elsewhere_turns_the_view_and_a_tap_picks_the_piece() {
+    let mut t = Tablet::new(TABLET);
+    t.ed.add_primitive("cube");
+    t.ed.set_gizmo_centre(glam::Vec3::new(3.0, 0.0, 0.0));
+    t.ed.frame();
+    t.settle();
+    let cube = t.ed.scene.active_index();
+    t.tap(t.starts("Transform ·").center());
+    if (t.centre_of_piece().x - 3.0).abs() > 0.1 {
+        t.ed.set_gizmo_centre(glam::Vec3::new(3.0, 0.0, 0.0));
+        t.ed.frame();
+        t.settle();
+    }
+    // Tap the sphere: the handles go to it.
+    let at = t.ed.camera.project(glam::Vec3::new(-0.6, 0.0, 0.0), t.ed.canvas_size()).unwrap();
+    t.tap(t.on_screen(at));
+    assert_ne!(t.ed.scene.active_index(), cube, "{}", t.ed.status);
+    assert!(t.ed.gizmo.is_some());
+    // A drag on the model off the handles turns the view, and sculpts nothing.
+    let before = (t.ed.camera, t.ed.scene.active().mesh.positions.clone());
+    let corner = t.canvas().left_bottom() + egui::vec2(60.0, -120.0);
+    t.drag(&[corner, corner + egui::vec2(120.0, 10.0)]);
+    assert_ne!(t.ed.camera.eye(), before.0.eye());
+    assert_eq!(t.ed.scene.active().mesh.positions, before.1);
+}
+
+#[test]
+fn every_selection_shape_selects_with_one_finger() {
+    use crate::editor::SelectShape;
+    for shape in SelectShape::ALL {
+        let mut t = Tablet::new(TABLET);
+        t.tap(t.starts("Select ·").center());
+        assert!(t.ed.select_tool_active(), "{shape:?}");
+        t.tap_on(shape.label());
+        assert_eq!(t.ed.selection_shape, shape);
+        let c = t.on_screen(t.ed.camera.project(glam::Vec3::ZERO, t.ed.canvas_size()).unwrap());
+        let eye = t.ed.camera.eye();
+        let before = t.ed.scene.active().mesh.positions.clone();
+        let at = |x: f32, y: f32| c + egui::vec2(x, y);
+        let path = match shape {
+            SelectShape::Rectangle | SelectShape::Ellipse => vec![at(-60.0, -60.0), at(60.0, 60.0)],
+            SelectShape::Circle => vec![at(0.0, 0.0), at(60.0, 0.0)],
+            SelectShape::Lasso => vec![at(-60.0, -60.0), at(60.0, -60.0), at(60.0, 60.0), at(-60.0, 60.0)],
+            // Left to right: what is under the line.
+            SelectShape::Curve => vec![at(-300.0, 0.0), at(0.0, 20.0), at(300.0, 0.0)],
+        };
+        t.drag(&path);
+        assert_eq!(t.ed.camera.eye(), eye, "{shape:?} turned the view");
+        assert_eq!(t.ed.scene.active().mesh.positions, before, "{shape:?} sculpted");
+        let n = t.masked();
+        let total = before.len();
+        assert!(n > 10 && n < total * 3 / 4, "{shape:?}: {n} of {total}; {}", t.ed.status);
+        // Only the side you see, unless asked for through the model.
+        if shape != SelectShape::Curve {
+            t.tap_on("Through the model");
+            t.drag(&path);
+            assert!(t.masked() > n * 3 / 2, "{shape:?} through: {} from {n}", t.masked());
+        }
+        assert!(t.ed.can_undo());
+    }
+}
+
+#[test]
+fn a_selection_is_added_to_cleared_and_then_sculpted_alone() {
+    let mut t = Tablet::new(TABLET);
+    t.tap(t.starts("Select ·").center());
+    let c = t.on_screen(t.ed.camera.project(glam::Vec3::ZERO, t.ed.canvas_size()).unwrap());
+    let at = |x: f32, y: f32| c + egui::vec2(x, y);
+    let both = |t: &mut Tablet| {
+        t.drag(&[at(-90.0, -60.0), at(-20.0, 60.0)]);
+        t.masked()
+    };
+    let mirrored = both(&mut t);
+    t.tap_on("Both sides (Symmetry is on)");
+    let one = both(&mut t);
+    assert!(mirrored > one * 3 / 2, "symmetry selects both sides: {mirrored}, {one}");
+    t.tap_on("Add");
+    t.drag(&[at(20.0, -60.0), at(90.0, 60.0)]);
+    let two = t.masked();
+    assert!(two > one * 3 / 2, "{one} then {two}");
+    t.tap_on("Remove");
+    t.drag(&[at(20.0, -60.0), at(90.0, 60.0)]);
+    assert_eq!(t.masked(), one);
+    // A tap doesn't invert or clear it, and two fingers move the view.
+    t.tap(at(0.0, 0.0));
+    assert_eq!(t.masked(), one);
+    let eye = t.ed.camera.eye();
+    t.down(1, at(-50.0, 0.0));
+    t.down(2, at(50.0, 0.0));
+    t.moved(1, at(-90.0, 0.0));
+    t.moved(2, at(90.0, 0.0));
+    t.up(2, at(90.0, 0.0));
+    t.up(1, at(-90.0, 0.0));
+    assert_ne!(t.ed.camera.eye(), eye, "pinch zooms");
+    assert_eq!(t.masked(), one, "and selects nothing");
+    t.ed.frame();
+
+    // Done: only the selection can change, and the tool is closed.
+    t.tap_on("Done");
+    assert!(!t.ed.select_tool);
+    let total = t.ed.scene.active().mesh.vertex_count();
+    assert_eq!(t.masked(), total - one);
+    let before = t.ed.scene.active().mesh.positions.clone();
+    let c = t.on_screen(t.ed.camera.project(glam::Vec3::ZERO, t.ed.canvas_size()).unwrap());
+    t.drag(&[c + egui::vec2(-120.0, 0.0), c + egui::vec2(120.0, 0.0)]);
+    let mesh = &t.ed.scene.active().mesh;
+    let changed: Vec<usize> = (0..total).filter(|&v| mesh.positions[v].distance(before[v]) > 1e-5).collect();
+    assert!(!changed.is_empty(), "the brush works in the selection");
+    assert!(changed.iter().all(|&v| mesh.mask[v] < 1.0), "and nowhere else");
+    t.ed.undo();
+    // Opening the tool again shows the same selection; Clear frees everything.
+    t.tap(t.starts("Select ·").center());
+    assert_eq!(t.masked(), one);
+    t.tap_on("Clear");
+    assert_eq!(t.masked(), 0);
+}
+
+#[test]
+fn a_selection_can_be_moved_split_hidden_and_deleted() {
+    let select = || {
+        let mut t = Tablet::new(TABLET);
+        t.tap(t.starts("Select ·").center());
+        let c = t.on_screen(t.ed.camera.project(glam::Vec3::ZERO, t.ed.canvas_size()).unwrap());
+        t.drag(&[c + egui::vec2(-80.0, -80.0), c + egui::vec2(80.0, 80.0)]);
+        assert!(t.masked() > 10);
+        t
+    };
+    let mut t = select();
+    let selected: Vec<usize> =
+        t.ed.scene.active().mesh.mask.iter().enumerate().filter(|(_, m)| **m > 0.5).map(|(v, _)| v).collect();
+    let before = t.ed.scene.active().mesh.positions.clone();
+    t.ed.move_selection();
+    t.settle();
+    let l = t.ed.gizmo_layout().unwrap();
+    let (c, tip) = (t.on_screen(l.center), t.on_screen(l.axes[1].unwrap()));
+    t.drag(&[tip, tip + (tip - c) * 0.6]);
+    let mesh = &t.ed.scene.active().mesh;
+    for v in 0..before.len() {
+        let moved = mesh.positions[v].distance(before[v]) > 1e-4;
+        assert_eq!(moved, selected.contains(&v), "vertex {v}");
+    }
+
+    let mut t = select();
+    t.ed.split_masked();
+    assert_eq!(t.ed.scene.pieces.len(), 2);
+    t.settle();
+
+    let mut t = select();
+    let triangles = t.ed.scene.active().mesh.triangle_count();
+    t.ed.hide_selection();
+    let hidden = t.ed.scene.active().mesh.hidden().iter().filter(|h| **h).count();
+    assert!(hidden > 0);
+    t.ed.undo();
+    t.ed.show_only_selection();
+    assert_eq!(t.ed.scene.active().mesh.hidden().iter().filter(|h| **h).count(), triangles - hidden);
+    t.ed.undo();
+    t.ed.delete_selection();
+    assert_eq!(t.ed.scene.active().mesh.triangle_count(), triangles - hidden, "{}", t.ed.status);
+    t.ed.undo();
+    assert_eq!(t.ed.scene.active().mesh.triangle_count(), triangles);
+}
+
+#[test]
+fn picking_a_shape_on_the_shelf_starts_selecting_and_picking_a_brush_stops() {
+    let mut t = Tablet::new(TABLET);
+    t.ed.selection_shape = crate::editor::SelectShape::Rectangle;
+    t.settle();
+    let tile = t.starts("Selection shape").center();
+    t.tap(tile);
+    t.tap_on("Lasso");
+    assert!(t.ed.select_tool_active());
+    assert_eq!(t.ed.selection_shape, crate::editor::SelectShape::Lasso);
+    t.ed.brush_kind = BrushKind::Smooth;
+    t.settle();
+    assert!(!t.ed.select_tool);
+}
