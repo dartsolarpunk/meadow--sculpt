@@ -52,6 +52,7 @@ mod oxymorph;
 mod oxyspheres;
 mod oxyspheres_ui;
 mod palette;
+mod panel_kit;
 mod parts;
 mod parts_ui;
 mod performance_report;

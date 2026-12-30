@@ -8,6 +8,7 @@
 
 use crate::boolean_ops::PieceBoolean;
 use crate::editor::Editor;
+use crate::panel_kit;
 use crate::tips;
 use crate::widgets::{self, Icon};
 use egui::{Color32, RichText, Stroke, Ui};
@@ -166,6 +167,8 @@ pub(crate) fn group_row(ui: &mut Ui, ed: &mut Editor, id: u64, depth: usize) -> 
                 .inner_margin(egui::Margin::symmetric(2, 1))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        ui.set_min_height(ui.spacing().interact_size.y);
+                        ui.spacing_mut().item_spacing.x = ui.spacing().item_spacing.x.min(6.0);
                         if depth > 0 {
                             ui.allocate_space(egui::vec2(depth as f32 * 16.0, 20.0));
                         }
@@ -183,7 +186,7 @@ pub(crate) fn group_row(ui: &mut Ui, ed: &mut Editor, id: u64, depth: usize) -> 
                         } else {
                             (Icon::Eye, "Hide this group and everything in it")
                         };
-                        if widgets::icon_button(ui, icon, false, true, tip).clicked() {
+                        if widgets::row_icon_button(ui, icon, tip).clicked() {
                             action = Some(GroupAction::Hide(id, !g.hidden));
                         }
                         let lock_tip = if g.locked {
@@ -235,12 +238,7 @@ pub(crate) fn group_row(ui: &mut Ui, ed: &mut Editor, id: u64, depth: usize) -> 
                                 ui.visuals().strong_text_color()
                             };
                             let w = (ui.available_width() - 40.0).max(50.0);
-                            let name = ui.add_sized(
-                                egui::vec2(w, 18.0),
-                                egui::Button::selectable(selected, RichText::new(&g.name).color(color).strong())
-                                    .frame(false)
-                                    .truncate(),
-                            );
+                            let name = widgets::row_name(ui, &g.name, w, color, selected);
                             let name = tips::hover(
                                 name,
                                 "Click: pick everything in this group (the gizmo moves it as one). Double-click: rename",
@@ -439,26 +437,24 @@ pub(crate) fn boolean_tools_row(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     if ed.scene.pieces.len() < 2 && n < 1 {
         return;
     }
-    ui.horizontal_wrapped(|ui| {
-        let title = ui.label(RichText::new(format!("Picked ({n})")).weak());
-        tips::hover(
-            title,
-            "Boolean tools on the active piece plus the pieces picked with Ctrl/Cmd+click, or a picked group",
-        );
-        for op in PieceBoolean::ALL {
-            let least = if op == PieceBoolean::JoinRetessellate { 1 } else { 2 };
-            let label = match op {
-                PieceBoolean::JoinRetessellate => "Join & retessellate",
-                other => other.label(),
-            };
-            let tip = if op == PieceBoolean::JoinRetessellate {
-                format!("{} (now with the {})", op.tip(), crate::boolean_ops::RETESSELLATE_ENGINE)
-            } else {
-                op.tip().to_string()
-            };
-            if tips::hover(ui.add_enabled(!busy && n >= least, egui::Button::new(label)), &tip).clicked() {
+    let title = ui.label(RichText::new(format!("Picked pieces ({n})")).weak().small());
+    tips::hover(
+        title,
+        "Boolean tools on the active piece plus the pieces picked with Ctrl/Cmd+click, or a picked group",
+    );
+    let cols = panel_kit::columns_for(ui, &["Intersection", "Difference"], 2);
+    let retessellate = PieceBoolean::JoinRetessellate;
+    panel_kit::cells(ui, cols, |c| {
+        for op in PieceBoolean::ALL.into_iter().filter(|op| *op != retessellate) {
+            if c.button(!busy && n >= 2, op.label(), op.tip()) {
                 ed.boolean_picked(op);
             }
+        }
+    });
+    panel_kit::cells(ui, 1, |c| {
+        let tip = format!("{} (now with the {})", retessellate.tip(), crate::boolean_ops::RETESSELLATE_ENGINE);
+        if c.button(!busy && n >= 1, "Join & retessellate", tip) {
+            ed.boolean_picked(retessellate);
         }
     });
 }

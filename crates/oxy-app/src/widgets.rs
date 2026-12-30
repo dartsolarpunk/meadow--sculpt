@@ -1044,8 +1044,44 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, selected: bool, enabled: bool, toolt
 }
 
 /// Compact square icon button (e.g. for section headers).
+/// Side of [`small_icon_button`]: bigger where fingers use it.
+pub fn small_icon_side(ui: &Ui) -> f32 {
+    if ui.spacing().interact_size.y >= 36.0 { 34.0 } else { 22.0 }
+}
+
+/// An icon button inside a list row: as tall as the row, its icon no bigger
+/// than the text beside it needs.
+pub fn row_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
+    let h = ui.spacing().interact_size.y;
+    let (rect, response) = ui.allocate_exact_size(vec2(h.min(34.0), h), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(Role::Button, true, false, tooltip));
+    if ui.is_rect_visible(rect) {
+        let v = ui.visuals();
+        if response.hovered() {
+            ui.painter().rect_filled(rect.shrink(1.0), 6.0, v.widgets.hovered.weak_bg_fill);
+        }
+        let side = h.min(34.0) - if h >= 36.0 { 10.0 } else { 4.0 };
+        paint_icon(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(side)), icon, v.text_color());
+    }
+    crate::tips::hover(response, tooltip)
+}
+
+/// The name in a list row: left-aligned, cut with "…" when it is longer than
+/// `width`, as tall as the row, and dragged as well as clicked.
+pub fn row_name(ui: &mut Ui, name: &str, width: f32, color: Color32, selected: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, ui.spacing().interact_size.y), Sense::click_and_drag());
+    response.widget_info(|| egui::WidgetInfo::selected(Role::Button, true, selected, name));
+    if ui.is_rect_visible(rect) {
+        let text = egui::WidgetText::from(egui::RichText::new(name).color(color));
+        let galley = text.into_galley(ui, Some(egui::TextWrapMode::Truncate), width - 4.0, egui::TextStyle::Button);
+        let at = pos2(rect.left() + 2.0, rect.center().y - galley.size().y * 0.5);
+        ui.painter().galley(at, galley, color);
+    }
+    response
+}
+
 pub fn small_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
-    let size = Vec2::splat(22.0);
+    let size = Vec2::splat(small_icon_side(ui));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, tooltip));
     if ui.is_rect_visible(rect) {
@@ -1053,7 +1089,7 @@ pub fn small_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
         let bg = if response.hovered() { v.widgets.hovered.weak_bg_fill } else { Color32::TRANSPARENT };
         ui.painter().rect(rect, 4.0, bg, Stroke::NONE, egui::StrokeKind::Inside);
         let fg = if response.hovered() { v.text_color() } else { v.weak_text_color().linear_multiply(0.75) };
-        paint_icon(ui.painter(), rect.shrink(3.0), icon, fg);
+        paint_icon(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(16.0)), icon, fg);
     }
     crate::tips::hover(response, tooltip)
 }
@@ -1797,6 +1833,33 @@ pub struct Bar<'a>(pub egui::Slider<'a>);
 
 impl egui::Widget for Bar<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
+        // The rail gives way so that rail, number box and label stay inside
+        // the place there is, whatever the number's suffix is. What the rest
+        // takes is measured once drawn and kept for the next frame.
+        let asked = ui.spacing().slider_width;
+        let avail = ui.available_width();
+        let extras_id = ui.next_auto_id().with("bar extras");
+        let known = ui.data(|d| d.get_temp::<f32>(extras_id));
+        let extras = known.unwrap_or(ui.spacing().interact_size.x + ui.spacing().item_spacing.x);
+        let rail_w = asked.min(avail - extras).max(36.0);
+        ui.spacing_mut().slider_width = rail_w;
+        let response = self.paint(ui);
+        ui.spacing_mut().slider_width = asked;
+        // Only ever wider: a rail that changed length with the digits would
+        // move under the finger dragging it.
+        let measured = response.rect.width() - rail_w;
+        if known.is_none_or(|k| measured > k + 0.5) {
+            ui.data_mut(|d| d.insert_temp(extras_id, measured));
+            if response.rect.width() > avail + 0.5 {
+                ui.ctx().request_discard("slider fitted to its row");
+            }
+        }
+        response
+    }
+}
+
+impl Bar<'_> {
+    fn paint(self, ui: &mut Ui) -> Response {
         if !studio_style() && !sculptor_style() {
             return ui.add(self.0);
         }
@@ -1941,6 +2004,9 @@ pub fn section_with_id<R>(
     open: Option<bool>,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> Option<R> {
+    // The layout tests open every section at once.
+    #[cfg(test)]
+    let open = open.or_else(|| ui.data(|d| d.get_temp::<bool>(egui::Id::unique("test_open_sections"))));
     let header = if studio_style() {
         // A thin divider, then the title small and quiet, in the same case as the Graphite style.
         let r = ui.available_rect_before_wrap();
@@ -1951,7 +2017,15 @@ pub fn section_with_id<R>(
     } else {
         egui::RichText::new(title).strong().size(14.0)
     };
-    let opened = egui::CollapsingHeader::new(header).id_salt(id).default_open(default_open).open(open).show(ui, add);
+    let opened = egui::CollapsingHeader::new(header).id_salt(id).default_open(default_open).open(open).show_unindented(
+        ui,
+        |ui| {
+            ui.add_space(2.0);
+            let r = add(ui);
+            ui.add_space(4.0);
+            r
+        },
+    );
     crate::tips::hover(opened.header_response.clone(), tip);
     ui.add_space(2.0);
     opened.body_returned
