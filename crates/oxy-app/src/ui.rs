@@ -418,6 +418,22 @@ pub fn theme_palette(theme: ThemePreset, is_high_contrast: bool) -> Palette {
                 stroke: Color32::from_rgb(40, 43, 50),
                 window_stroke: Color32::from_rgb(56, 60, 69),
             },
+            // Midnight Meadow: deep blue-purple-black panels in small steps (painted
+            // with a soft top-lit gradient), violet under the pointer, gold kept for
+            // what is active or selected.
+            ThemePreset::MidnightMeadow => Palette {
+                bg: Color32::from_rgb(9, 7, 20),
+                panel: Color32::from_rgb(17, 14, 34),
+                window: Color32::from_rgb(23, 19, 44),
+                faint: Color32::from_rgb(28, 23, 52),
+                text: Color32::from_rgb(224, 220, 238),
+                inactive_weak: Color32::from_rgb(33, 27, 60),
+                inactive_fill: Color32::from_rgb(42, 35, 74),
+                hovered_weak: Color32::from_rgb(56, 43, 100),
+                hovered_fill: Color32::from_rgb(74, 57, 128),
+                stroke: Color32::from_rgb(46, 38, 80),
+                window_stroke: Color32::from_rgb(70, 58, 116),
+            },
             // Meadow Steel: the same dark metal, cooler, in blue-grey brushed steel.
             ThemePreset::DarkMeadowSteel => Palette {
                 bg: Color32::from_rgb(9, 11, 15),
@@ -608,6 +624,19 @@ pub fn apply_theme(
             v.widgets.open.bg_stroke = EStroke::new(1.0, Color32::from_gray(64));
             v.weak_text_color = Some(Color32::from_gray(140));
         }
+        if theme == ThemePreset::MidnightMeadow {
+            // Soft violet on hover (fills, rims and a hovered slider handle); gold, the
+            // accent, stays for what is active or selected; indigo instead of grey.
+            let violet = Color32::from_rgb(160, 128, 240);
+            v.widgets.hovered.bg_stroke = EStroke::new(1.0, violet);
+            v.widgets.hovered.bg_fill = violet.linear_multiply(0.75);
+            v.widgets.inactive.bg_fill = Color32::from_rgb(36, 30, 64);
+            v.widgets.inactive.bg_stroke = EStroke::new(1.0, Color32::from_rgb(52, 43, 88));
+            v.widgets.open.bg_stroke = EStroke::new(1.0, Color32::from_rgb(84, 68, 140));
+            // Selected and active: a deep gold (the accent over the indigo).
+            v.selection.bg_fill = accent_color.linear_multiply(0.42);
+            v.weak_text_color = Some(Color32::from_rgb(152, 142, 184));
+        }
         if theme == ThemePreset::Midnight {
             // Glass look: every control has a thin light-blue rim.
             v.widgets.inactive.bg_stroke = EStroke::new(1.0, Color32::from_rgb(46, 74, 110));
@@ -725,6 +754,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     // the panel, so labels don't start a text selection then.
     let selectable = !ed.pen_panels_active();
     widgets::set_brush_clay(ed.brush_icon_rgb());
+    widgets::set_chrome_icons(ed.icon_style == crate::settings::IconStyle::Chrome && !ed.high_contrast);
     if ui.ctx().global_style().interaction.selectable_labels != selectable {
         ui.ctx().all_styles_mut(|s| s.interaction.selectable_labels = selectable);
     }
@@ -973,12 +1003,15 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::deform_ui::deform_window(ui.ctx(), ed);
     crate::decimate_ui::window(ui.ctx(), ed);
     crate::subdivide_project_ui::window(ui.ctx(), ed);
+    crate::tessera_ui::window(ui.ctx(), ed);
     crate::measure_ui::window(ui.ctx(), ed);
     crate::brush_shelves::window(ui.ctx(), ed);
     crate::live_boolean_ui::window(ui.ctx(), ed);
     crate::cloth_ui::window(ui.ctx(), ed);
     crate::drape_ui::window(ui.ctx(), ed);
     crate::physics_ui::show(ui.ctx(), ed);
+    crate::claude_panel::show(ui.ctx(), ed);
+    crate::licenses::window(ui.ctx(), ed);
     if crate::surface_noise_ui::surface_noise_window(ui.ctx(), ed) {
         action = Some(UiAction::LoadSurfaceNoiseAlpha);
     }
@@ -1319,6 +1352,12 @@ fn hide_ui_button(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
 fn paint_hide_ui_icon(painter: &egui::Painter, rect: egui::Rect, shown: bool, visuals: &egui::Visuals) {
     let accent = visuals.selection.stroke.color;
     let ink = if shown { visuals.text_color() } else { accent };
+    if widgets::chrome_icons() {
+        // The chrome set's own Hide UI / Show UI icons (gold while the UI is hidden).
+        let icon = if shown { Icon::HideUi } else { Icon::ShowUi };
+        widgets::paint_icon(painter, egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(28.0)), icon, ink);
+        return;
+    }
     let stroke = egui::Stroke::new(2.0, ink);
     let c = rect.center();
     let (r, l) = (13.0, 5.5);
@@ -2586,10 +2625,22 @@ struct Look {
     background: (oxy_render::BackgroundStyle, [f64; 3], [f64; 3]),
 }
 
-const LOOKS: [Look; 8] = [
+const LOOKS: [Look; 9] = [
+    Look {
+        name: "Midnight Meadow",
+        note: "Deep blue-purple-black panels with soft gradients, gold for what is active, soft violet on hover, chrome-and-gold icons and an indigo-black viewport. Meadow Sculpt's default look.",
+        theme: ThemePreset::MidnightMeadow,
+        accent: AccentPreset::Amber,
+        corners: CornerStyle::Rounded,
+        background: (
+            oxy_render::BackgroundStyle::Gradient,
+            crate::settings::MIDNIGHT_MEADOW_BACKGROUND.0,
+            crate::settings::MIDNIGHT_MEADOW_BACKGROUND.1,
+        ),
+    },
     Look {
         name: "Dark Meadow",
-        note: "Aerospace graphite and black panels in brushed dark metal, crisp bar sliders, the Meadow gold accent, steel-blue brush icons and a graphite viewport. Meadow Sculpt's default look.",
+        note: "Aerospace graphite and black panels in brushed dark metal, crisp bar sliders, the Meadow gold accent, steel-blue brush icons and a graphite viewport.",
         theme: ThemePreset::DarkMeadow,
         accent: AccentPreset::Amber,
         corners: CornerStyle::Rounded,
@@ -2965,6 +3016,25 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
         ui.label(RichText::new("Button text may be hard to read on this color.").weak().small());
     }
     ui.add_space(8.0);
+    ui.label(RichText::new("Icons").strong());
+    ui.horizontal_wrapped(|ui| {
+        for st in crate::settings::IconStyle::ALL {
+            if tips::hover(ui.selectable_label(ed.icon_style == st, st.label()), widgets::ICON_STYLE_TIP).clicked() {
+                ed.icon_style = st;
+            }
+        }
+    });
+    // The whole set in the chosen style, then a few as they look when active.
+    widgets::set_chrome_icons(ed.icon_style == crate::settings::IconStyle::Chrome && !ed.high_contrast);
+    ui.horizontal_wrapped(|ui| {
+        let (text, accent) = (ui.visuals().text_color(), ui.visuals().selection.stroke.color);
+        let active = [Icon::Play, Icon::Live, Icon::Mask, Icon::Xray, Icon::ShowUi, Icon::Transform];
+        for (icon, color) in Icon::ALL.into_iter().map(|i| (i, text)).chain(active.into_iter().map(|i| (i, accent))) {
+            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(26.0), egui::Sense::hover());
+            widgets::paint_icon(ui.painter(), r.shrink(3.0), icon, color);
+        }
+    });
+    ui.add_space(8.0);
     ui.label(RichText::new("Brush icons").strong());
     ui.horizontal_wrapped(|ui| {
         for c in crate::settings::BrushIconColor::ALL {
@@ -2984,6 +3054,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     ui.horizontal(|ui| {
         let ctx = ui.ctx().clone();
         widgets::set_brush_clay(ed.brush_icon_rgb());
+        widgets::set_chrome_icons(ed.icon_style == crate::settings::IconStyle::Chrome && !ed.high_contrast);
         for k in [BrushKind::Draw, BrushKind::Clay, BrushKind::Inflate, BrushKind::Grab, BrushKind::Crease] {
             let t = widgets::brush_texture(&ctx, k);
             ui.add(egui::Image::new((t.id(), egui::vec2(32.0, 32.0))));
@@ -3536,6 +3607,10 @@ fn history_controls(ui: &mut Ui, ed: &mut Editor) {
 }
 
 fn mirror_controls(ui: &mut Ui, ed: &mut Editor) {
+    if widgets::chrome_icons() {
+        let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+        widgets::paint_icon(ui.painter(), r, Icon::Mirror, ui.visuals().weak_text_color());
+    }
     ui.label(RichText::new("Mirror").weak());
     let tip_x = Cmd::SymX.tip_in(&ed.keymap);
     let tip_y = Cmd::SymY.tip_in(&ed.keymap);
@@ -3549,6 +3624,10 @@ fn mirror_controls(ui: &mut Ui, ed: &mut Editor) {
 
 fn level_controls(ui: &mut Ui, ed: &mut Editor) {
     let levels = ed.multires_level();
+    if widgets::chrome_icons() {
+        let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+        widgets::paint_icon(ui.painter(), r, Icon::Levels, ui.visuals().weak_text_color());
+    }
     let text = match levels {
         Some((a, c)) => format!("Level {} / {c}", a + 1),
         None => "No levels".into(),
@@ -5808,7 +5887,7 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
                         if poly {
                             ui.label(RichText::new("On what's picked · Shift+drag extrudes").weak().small());
                             ui.separator();
-                            tips::hover(ui.toggle_value(&mut ed.gizmo_snap, "Snap"), plain::GIZMO_SNAP);
+                            crate::gimbal_ui::snap_controls(ui, ed);
                             poly_gizmo_axes_menu(ui, ed);
                             if ed.poly_gizmo_customized() && ui.button("Reset pivot").clicked() {
                                 ed.poly_reset_gizmo();
@@ -5827,7 +5906,7 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
                                 plain::GIZMO_PIECES,
                             );
                             ui.separator();
-                            tips::hover(ui.toggle_value(&mut ed.gizmo_snap, "Snap"), plain::GIZMO_SNAP);
+                            crate::gimbal_ui::snap_controls(ui, ed);
                             if tips::hover(ui.button("One piece"), plain::GIZMO_ONE_PIECE).clicked() {
                                 ed.piece_pick.clear();
                             }
@@ -5845,7 +5924,7 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
                             );
                         }
                         ui.separator();
-                        tips::hover(ui.toggle_value(&mut ed.gizmo_snap, "Snap"), plain::GIZMO_SNAP);
+                        crate::gimbal_ui::snap_controls(ui, ed);
                         gizmo_pivot_menu(ui, ed);
                         gizmo_ops_menu(ui, ed);
                         if (ed.custom_gizmo_pivot.is_some() || ed.custom_gizmo_rotation.is_some())
@@ -5864,6 +5943,9 @@ fn transform_gizmo(ctx: &egui::Context, ed: &mut Editor, canvas: egui::Rect) {
                     if ed.poly_edit.is_none() && ed.gizmo_pieces().len() < 2 {
                         gizmo_numeric_row(ui, ed, mode);
                         gizmo_absolute_row(ui, ed);
+                    } else if ed.poly_edit.is_none() {
+                        // Several pieces or a picked group: typed values for all of them.
+                        crate::gimbal_ui::multi_numeric_row(ui, ed);
                     }
                 });
         });
@@ -5881,10 +5963,10 @@ fn paint_transform_gizmo(
     let ppp = ed.pixels_per_point;
     let origin = Vec2::new(ed.canvas[0], ed.canvas[1]);
     let to_pt = |v: Vec2| egui::pos2((v.x + origin.x) / ppp, (v.y + origin.y) / ppp);
-    let hover = ed
-        .pointer
-        .and_then(|p| layout.pick(p - origin, crate::pose::PICK_PT * ppp))
-        .filter(|_| matches!(ed.drag, Drag::None));
+    let hover =
+        ed.pointer.and_then(|p| layout.pick(p - origin, ed.gizmo_pick_px())).filter(|_| matches!(ed.drag, Drag::None));
+    // Bigger handles for fingers (Snap > Steps > Handle size).
+    let k = ed.gizmo_handle_scale.clamp(0.75, 3.0);
     let painter = ctx
         .layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("transform_gizmo")))
         .with_clip_rect(canvas);
@@ -5927,16 +6009,16 @@ fn paint_transform_gizmo(
                 let d = (e - c).normalized();
                 let n = egui::vec2(-d.y, d.x);
                 painter.add(egui::Shape::convex_polygon(
-                    vec![e + d * 10.0, e + n * 6.0, e - n * 6.0],
+                    vec![e + d * 10.0 * k, e + n * 6.0 * k, e - n * 6.0 * k],
                     col,
                     EStroke::NONE,
                 ));
             }
             GizmoMode::Rotate => {
-                painter.circle_stroke(e, 8.0, EStroke::new(w, col));
+                painter.circle_stroke(e, 8.0 * k, EStroke::new(w, col));
             }
             GizmoMode::Scale => {
-                painter.rect_filled(egui::Rect::from_center_size(e, egui::vec2(11.0, 11.0)), 1.0, col);
+                painter.rect_filled(egui::Rect::from_center_size(e, egui::vec2(11.0, 11.0) * k), 1.0, col);
             }
         }
     }
@@ -5945,7 +6027,7 @@ fn paint_transform_gizmo(
         let Some(at) = at else { continue };
         let hot = hover == Some(Handle::ScaleAxis(i));
         let col = if hot { Color32::WHITE } else { AXIS_COLORS[i] };
-        let rect = egui::Rect::from_center_size(to_pt(*at), egui::vec2(10.0, 10.0));
+        let rect = egui::Rect::from_center_size(to_pt(*at), egui::vec2(10.0, 10.0) * k);
         painter.rect_filled(rect, 1.0, col);
         painter.rect_stroke(rect, 1.0, EStroke::new(1.0, Color32::from_black_alpha(150)), egui::StrokeKind::Outside);
     }
@@ -5955,7 +6037,7 @@ fn paint_transform_gizmo(
         let hot = hover == Some(Handle::Plane(i));
         let [r, g, b, _] = AXIS_COLORS[i].to_array();
         let fill = if hot { Color32::WHITE } else { Color32::from_rgba_unmultiplied(r, g, b, 150) };
-        let rect = egui::Rect::from_center_size(to_pt(*at), egui::vec2(12.0, 12.0));
+        let rect = egui::Rect::from_center_size(to_pt(*at), egui::vec2(12.0, 12.0) * k);
         painter.rect_filled(rect, widgets::rounding(1.5), fill);
         painter.rect_stroke(rect, 1.5, EStroke::new(1.0, AXIS_COLORS[i]), egui::StrokeKind::Inside);
     }
@@ -5971,10 +6053,10 @@ fn paint_transform_gizmo(
         let hot = hover == Some(Handle::Center);
         painter.circle_filled(
             c,
-            if hot { 8.0 } else { 6.5 },
+            (if hot { 8.0 } else { 6.5 }) * k,
             if hot { Color32::WHITE } else { Color32::from_gray(225) },
         );
-        painter.circle_stroke(c, 9.0, EStroke::new(1.5, Color32::from_black_alpha(140)));
+        painter.circle_stroke(c, 9.0 * k, EStroke::new(1.5, Color32::from_black_alpha(140)));
     }
     // Handles are drawn, not widgets. The same sentence shows while the pointer
     // rests on one (a finger held still on a touch screen, or a mouse hover).
@@ -6045,24 +6127,7 @@ fn gizmo_pivot_menu(ui: &mut Ui, ed: &mut Editor) {
         }
         ui.separator();
         ui.label(RichText::new("Snap steps (Snap on, or hold Shift while dragging)").strong());
-        egui::Grid::new("gizmo_snap_steps").num_columns(2).show(ui, |ui| {
-            let s = &mut ed.gizmo_snap_steps;
-            ui.label("Move");
-            ui.add(egui::DragValue::new(&mut s.step).speed(0.01).range(0.001..=100.0).suffix(" units"));
-            ui.end_row();
-            ui.label("Rotate");
-            let mut deg = s.angle.to_degrees();
-            if ui.add(egui::DragValue::new(&mut deg).speed(0.5).range(0.5..=180.0).suffix("°")).changed() {
-                s.angle = deg.to_radians();
-            }
-            ui.end_row();
-            ui.label("Scale");
-            let mut pct = s.scale * 100.0;
-            if ui.add(egui::DragValue::new(&mut pct).speed(0.5).range(1.0..=100.0).suffix(" %")).changed() {
-                s.scale = pct / 100.0;
-            }
-            ui.end_row();
-        });
+        crate::gimbal_ui::snap_steps_grid(ui, ed);
     });
 }
 
@@ -6111,12 +6176,13 @@ fn gizmo_numeric_row(ui: &mut Ui, ed: &mut Editor, mode: GizmoMode) {
         GizmoMode::Scale => &[GizmoMode::Scale],
     };
     let changes = ed.gizmo_has_changes();
+    let decimals = ed.gizmo_decimals as usize;
     for (k, &row) in rows.iter().enumerate() {
         ui.horizontal(|ui| {
             let n = &mut ed.gizmo_numeric;
             let mut field = |ui: &mut Ui, v: &mut f32, speed: f64, suffix: &str, label: &str, color: Color32| {
                 ui.label(RichText::new(label).color(color).strong());
-                let r = ui.add(egui::DragValue::new(v).speed(speed).max_decimals(3).suffix(suffix));
+                let r = ui.add(egui::DragValue::new(v).speed(speed).max_decimals(decimals).suffix(suffix));
                 any_editing |= r.has_focus() || r.dragged();
                 if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || r.drag_stopped() {
                     set = true;
@@ -6584,6 +6650,9 @@ fn help_menu(ui: &mut Ui, ed: &mut Editor) {
     if tips::hover(ui.button("Changelog"), plain::CHANGELOG).clicked() {
         open(ui, format!("{REPO_URL}/blob/main/CHANGELOG.md"));
     }
+    if tips::hover(ui.button("Licenses & credits"), plain::LICENSES).clicked() {
+        ed.licenses.open = true;
+    }
     if tips::hover(ui.button("About Meadow Sculpt"), plain::ABOUT).clicked() {
         ed.show_about = true;
     }
@@ -6739,6 +6808,7 @@ fn mesh_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     if tips::button_on(ui, !busy, "Decimate…", Cmd::Decimate).clicked() {
         crate::decimate_ui::open(ed);
     }
+    crate::tessera_ui::menu_entries(ui, ed, busy);
     if tips::button_on(ui, !busy, "Project detail", Cmd::ProjectDetail).clicked() {
         ed.project_detail();
     }
@@ -7391,7 +7461,7 @@ fn capture_controls(ui: &mut Ui, ed: &mut Editor) {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct PieceDrag(usize);
+pub(crate) struct PieceDrag(pub(crate) usize);
 
 enum PieceDropAction {
     Parent { child_ids: Vec<u64>, parent_id: u64 },
@@ -7630,6 +7700,10 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     });
 
     let tree_rows = build_tree_rows(&ed.scene, &ed.folded_pieces, &ed.piece_filter);
+    // Groups (folders) and where the piece rows go among them.
+    let row_depths: Vec<(usize, usize)> = tree_rows.iter().map(|r| (r.index, r.depth)).collect();
+    let outliner = crate::groups_ui::arrange(&ed.scene, &row_depths, !ed.piece_filter.trim().is_empty());
+    let mut group_action = None;
     let nav_id = ui.scope_id().with(("piece row focus", ed.documents[ed.active_document].id));
     let focus = ui.data(|data| data.get_temp::<egui::Id>(nav_id));
     let keyboard_select = if let Some(id) = focus
@@ -7678,7 +7752,18 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
 
     outliner_frame.show(ui, |ui| {
         egui::ScrollArea::vertical().max_height(ed.pieces_box_height).auto_shrink([false, true]).show(ui, |ui| {
-            for row in &tree_rows {
+            for slot in &outliner {
+                let (row, extra) = match *slot {
+                    crate::groups_ui::Slot::Group { id, depth } => {
+                        if let Some(a) = crate::groups_ui::group_row(ui, ed, id, depth) {
+                            group_action = Some(a);
+                        }
+                        continue;
+                    }
+                    crate::groups_ui::Slot::Row { k, extra } => (&tree_rows[k], extra),
+                };
+                // Rows inside groups are indented one more level per group.
+                let depth = row.depth + extra;
                 let i = row.index;
                 let is_active = i == active;
                 let is_picked = picked[i];
@@ -7720,24 +7805,28 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     // Vector hierarchy guide lines for indented rows
-                                    if row.depth > 0 {
+                                    if depth > 0 {
                                         let indent_step = 16.0;
-                                        let indent_w = row.depth as f32 * indent_step;
+                                        let indent_w = depth as f32 * indent_step;
                                         let (indent_rect, _) =
                                             ui.allocate_exact_size(egui::vec2(indent_w, 20.0), egui::Sense::hover());
                                         let painter = ui.painter();
                                         let line_color = ui.visuals().text_color().linear_multiply(0.22);
                                         let line_stroke = EStroke::new(1.0, line_color);
 
-                                        for d in 0..row.depth {
+                                        for d in 0..depth {
                                             let x = (indent_rect.left() + d as f32 * indent_step + indent_step * 0.5)
                                                 .round();
                                             let top_y = indent_rect.top() - 1.0;
                                             let bot_y = indent_rect.bottom() + 1.0;
                                             let mid_y = indent_rect.center().y.round();
 
-                                            if d < row.depth - 1 {
-                                                if row.ancestor_continues.get(d).copied().unwrap_or(false) {
+                                            if d < depth - 1 {
+                                                if d.checked_sub(extra)
+                                                    .and_then(|d| row.ancestor_continues.get(d))
+                                                    .copied()
+                                                    .unwrap_or(false)
+                                                {
                                                     painter.line_segment(
                                                         [egui::pos2(x, top_y), egui::pos2(x, bot_y)],
                                                         line_stroke,
@@ -8070,6 +8159,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                             }
                         });
                     }
+                    crate::groups_ui::piece_group_menu(ui, &ed.scene, &context_ids, &mut group_action);
                     if has_children {
                         let fold_text = if is_folded { "Unfold children" } else { "Fold children" };
                         if ui.button(fold_text).clicked() {
@@ -8190,6 +8280,9 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     };
     p.rect_filled(grip_rect, widgets::rounding(1.5), grip_color);
 
+    if let Some(a) = group_action {
+        crate::groups_ui::apply(ed, a);
+    }
     if let Some(act) = drop_action {
         match act {
             PieceDropAction::Parent { child_ids, parent_id } => {
@@ -8321,6 +8414,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                 ed.request_import_svg = true;
             }
         });
+        crate::groups_ui::add_group_button(ui, ed);
         if tips::button_on(ui, ed.can_edit_tube(), "Edit tube…", Cmd::EditTube).clicked() {
             ed.edit_tube();
         }
@@ -8357,6 +8451,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
         }
     });
     boolean_row(ui, ed, busy);
+    crate::groups_ui::boolean_tools_row(ui, ed, busy);
 }
 
 /// Booleans in the Pieces panel: the piece to combine with, and what to
@@ -8393,6 +8488,14 @@ fn boolean_row(ui: &mut Ui, ed: &mut Editor, busy: bool) {
             if tips::hover(ui.add_enabled(!busy, egui::Button::new(label)), tip).clicked() {
                 ed.boolean_operation(with, op);
             }
+        }
+        if tips::hover(
+            ui.add_enabled(!busy, egui::Button::new("Boolean Projection…")),
+            "Tessera: a Boolean with exact surfaces and a crisp seam, optionally retessellated into quads.",
+        )
+        .clicked()
+        {
+            crate::tessera_ui::open_boolean(ed, with);
         }
     });
     ui.horizontal(|ui| {
@@ -9551,6 +9654,7 @@ fn topology_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
     if tips::button_on(ui, !busy, "OxyRemesh", Cmd::OxyRemesh).clicked() {
         ed.oxyremesh_active();
     }
+    crate::tessera_ui::menu_entries(ui, ed, busy);
     ui.label(RichText::new("Project detail and Decimate stay under Mesh and the command palette.").weak().small());
 }
 
@@ -9690,6 +9794,7 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
 
     let info = ed.system_info.clone();
     let mut copied = false;
+    let mut open_licenses = false;
     egui::Window::new("About Meadow Sculpt").open(&mut ed.show_about).resizable(false).show(&ctx, |ui| {
         ui.horizontal(|ui| {
             let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), egui::Sense::hover());
@@ -9697,9 +9802,13 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
             ui.heading(format!("Meadow Sculpt {}", env!("CARGO_PKG_VERSION")));
         });
         ui.label("Digital sculpting by DART Meadow (Radical Deepscale LLC), for desktop and Android.");
+        ui.label("© 2026 Radical Deepscale LLC (DART Meadow). All rights reserved.");
         ui.label("Built on OxyBrush by The OxyBrush Contributors, used under MIT OR Apache-2.0.");
         tips::hover(ui.hyperlink(crate::support::UPSTREAM_URL), plain::REPO);
-        ui.label("Meadow Sculpt is licensed under MIT OR Apache-2.0 too.");
+        ui.label("Meadow Sculpt's own code is proprietary (the Meadow Sculpt license); OxyBrush's code keeps its MIT OR Apache-2.0 license.");
+        if tips::hover(ui.button("Licenses & credits"), plain::LICENSES).clicked() {
+            open_licenses = true;
+        }
         ui.label(
             RichText::new("Interface font: Inter, by The Inter Project Authors, under the SIL Open Font License 1.1.")
                 .weak()
@@ -9745,6 +9854,9 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
     });
     if copied {
         ed.status = "System info copied to the clipboard".into();
+    }
+    if open_licenses {
+        ed.licenses.open = true;
     }
 
     if ed.updater.show_window {
@@ -11430,7 +11542,7 @@ mod tests {
         ed.reset_theme();
         assert_eq!(
             (ed.button_color, ed.brush_icon_color, ed.brush_icon_rgb()),
-            (None, crate::settings::BrushIconColor::Theme, ThemePreset::DarkMeadow.icon_clay()),
+            (None, crate::settings::BrushIconColor::Theme, ThemePreset::MidnightMeadow.icon_clay()),
             "theme buttons, the theme's own icon clay"
         );
         let classic = &LOOKS[0];

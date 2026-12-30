@@ -1,6 +1,6 @@
 //! Living strokes commands (RFC 0017): the actions of the Strokes window as
-//! JSON, shared by the agent's `edit_strokes` tool and the plugin API's
-//! `stroke_command`, so both say the same things the same way.
+//! JSON, shared by the agent's `edit_strokes` and `remove_strokes` tools and
+//! the plugin API's `stroke_command`, so they say the same things the same way.
 //!
 //! Every command acts on the active piece. Strokes and groups are named by
 //! the ids `list_strokes` / `strokes_state` report.
@@ -95,6 +95,15 @@ pub enum StrokeOp {
         group: Option<u32>,
         new: Option<String>,
     },
+}
+
+impl StrokeOp {
+    /// Whether the command removes strokes or their effect (`delete`,
+    /// `delete_group`, `keep_unmasked`, `bake`): the agent's
+    /// `remove_strokes` tool, rather than `edit_strokes`.
+    pub fn removes(&self) -> bool {
+        matches!(self, Self::Delete { .. } | Self::DeleteGroup { .. } | Self::KeepUnmasked { .. } | Self::Bake)
+    }
 }
 
 /// Strength range the Strokes window allows (0 to 150%).

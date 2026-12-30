@@ -4,7 +4,8 @@
 //! PLY import/export, glTF 2.0 import (`.glb`, `.gltf`; see
 //! [`gltf_import`]) and export (`.glb` and self-contained `.gltf`), 3MF
 //! geometry export (`.3mf`; see [`threemf`]), and Autodesk FBX import
-//! (`.fbx`, binary and ASCII; see [`fbx_import`]). Several pieces at once go
+//! (`.fbx`, binary and ASCII; see [`fbx_import`]), and Blender `.blend` import
+//! ([`import_blend`]) and export ([`blend_write`]). Several pieces at once go
 //! through [`export_pieces`]. Imported geometry is split into triangles
 //! (remembering which triangles make each polygon, see [`keep_polygons`])
 //! and welded so it can be sculpted as one continuous surface.
@@ -17,12 +18,14 @@ use std::path::Path;
 
 pub mod alpha_png;
 mod blend;
+pub mod blend_write;
 pub mod bridge;
 pub mod extrusion;
 mod extrusion_profile;
 mod fbx_import;
 mod gltf;
 mod gltf_import;
+mod groups;
 mod meshopt;
 mod ply;
 mod scene;
@@ -32,8 +35,10 @@ pub mod text;
 mod threemf;
 
 pub use blend::{BlendHeader, BlendSummary, import_blend, inspect_blend};
+pub use blend_write::{BlendPieceInfo, encode_blend, export_blend};
 pub use gltf::GltfCompression;
 pub use gltf_import::import_gltf_with_physics;
+pub use groups::{group_paths_gltf, group_paths_obj, read_group_paths};
 pub use ply::{read_ply, write_ply};
 pub use scene::{
     ExportOptions, ExportPiece, ExportShape, ExportStats, export_animated_mix, export_obj_bytes, export_pieces,

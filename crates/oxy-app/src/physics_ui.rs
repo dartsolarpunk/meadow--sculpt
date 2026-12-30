@@ -1,7 +1,7 @@
 //! The play bar over the viewport and the Physics & animation window (see `physics_anim`).
 
 use crate::editor::Editor;
-use egui::{Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use glam::Vec3;
 use meadow_sim::Preset;
 use oxy_doc::physics::{ClothRole, FRAME_RATES, HairRole, Physics, Role, WindZone};
@@ -191,85 +191,22 @@ fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui:
     let painter = ui.painter();
     painter.rect(rect, CornerRadius::same(6), fill, Stroke::NONE, StrokeKind::Inside);
     let color = if on { accent } else { v.text_color() };
-    let c = rect.center();
-    let s = size * 0.22;
-    let tri = |dir: f32, x: f32| {
-        vec![
-            pos2(c.x + x - dir * s * 0.8, c.y - s),
-            pos2(c.x + x + dir * s * 0.8, c.y),
-            pos2(c.x + x - dir * s * 0.8, c.y + s),
-        ]
+    // The shared icon set: chrome and gold (gold when on), or flat in the painted style.
+    use crate::widgets::Icon as W;
+    let icon = match icon {
+        Icon::First => W::TransportFirst,
+        Icon::Back => W::TransportBack,
+        Icon::Play => W::Play,
+        Icon::Pause => W::Pause,
+        Icon::Forward => W::TransportForward,
+        Icon::Last => W::TransportLast,
+        Icon::Loop => W::Loop,
+        Icon::Stop => W::Stop,
+        Icon::Gear => W::Gear,
+        Icon::Collapse => W::ChevronDown,
+        Icon::Expand => W::ChevronUp,
     };
-    let fill_poly = |pts: Vec<Pos2>| painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-    let bar = |x: f32| {
-        painter.rect_filled(
-            Rect::from_center_size(pos2(c.x + x, c.y), vec2(s * 0.45, s * 2.0)),
-            CornerRadius::same(1),
-            color,
-        )
-    };
-    match icon {
-        Icon::Play => {
-            fill_poly(tri(1.0, s * 0.15));
-        }
-        Icon::Pause => {
-            bar(-s * 0.45);
-            bar(s * 0.45);
-        }
-        Icon::Back => {
-            bar(-s * 0.75);
-            fill_poly(tri(-1.0, s * 0.25));
-        }
-        Icon::Forward => {
-            fill_poly(tri(1.0, -s * 0.25));
-            bar(s * 0.75);
-        }
-        Icon::First => {
-            bar(-s * 1.0);
-            fill_poly(tri(-1.0, -s * 0.05));
-            fill_poly(tri(-1.0, s * 0.85));
-        }
-        Icon::Last => {
-            fill_poly(tri(1.0, -s * 0.85));
-            fill_poly(tri(1.0, s * 0.05));
-            bar(s * 1.0);
-        }
-        Icon::Stop => {
-            painter.rect_filled(Rect::from_center_size(c, vec2(s * 1.7, s * 1.7)), CornerRadius::same(2), color);
-        }
-        Icon::Loop => {
-            let stroke = Stroke::new(1.8, color);
-            let r = s * 1.05;
-            let pts: Vec<Pos2> = (0..=22)
-                .map(|i| {
-                    let a = 0.35 + i as f32 / 22.0 * (std::f32::consts::TAU - 0.9);
-                    c + vec2(a.cos(), a.sin()) * r
-                })
-                .collect();
-            let tip = *pts.last().unwrap();
-            painter.add(egui::Shape::line(pts, stroke));
-            fill_poly(vec![
-                tip + vec2(-s * 0.55, -s * 0.15),
-                tip + vec2(s * 0.45, -s * 0.35),
-                tip + vec2(0.0, s * 0.55),
-            ]);
-        }
-        Icon::Gear => {
-            let stroke = Stroke::new(1.8, color);
-            painter.circle_stroke(c, s * 0.7, stroke);
-            for i in 0..8 {
-                let a = i as f32 / 8.0 * std::f32::consts::TAU;
-                let d = vec2(a.cos(), a.sin());
-                painter.line_segment([c + d * s * 0.95, c + d * s * 1.35], Stroke::new(2.4, color));
-            }
-        }
-        Icon::Collapse | Icon::Expand => {
-            let dir = if matches!(icon, Icon::Collapse) { 1.0 } else { -1.0 };
-            let stroke = Stroke::new(2.0, color);
-            painter.line_segment([c + vec2(-s, -dir * s * 0.5), c + vec2(0.0, dir * s * 0.5)], stroke);
-            painter.line_segment([c + vec2(0.0, dir * s * 0.5), c + vec2(s, -dir * s * 0.5)], stroke);
-        }
-    }
+    crate::widgets::paint_icon(painter, rect.shrink(size * 0.18), icon, color);
     response.on_hover_text(tip)
 }
 
@@ -322,6 +259,7 @@ fn play_bar(ctx: &egui::Context, ed: &mut Editor) {
                             if playing { ed.anim_pause() } else { ed.anim_play() }
                         }
                         ui.label(format!("{}", ed.timeline.frame));
+                        live_switch(ui, ed, button);
                     });
                 });
             });
@@ -329,7 +267,7 @@ fn play_bar(ctx: &egui::Context, ed: &mut Editor) {
     }
     let p = ed.physics();
     // Rough widths of the transport and Bake groups, to pick one, two or three rows.
-    let transport_w = 7.0 * (button + 4.0) + 100.0;
+    let transport_w = 9.0 * (button + 4.0) + 100.0;
     let bake_w = 270.0 + 2.0 * (button + 4.0);
     let rows = if width >= transport_w + bake_w + 260.0 {
         1
@@ -381,7 +319,13 @@ fn transport(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32) {
         ed.anim_step(-1);
     }
     let playing = ed.timeline.playing;
-    let tip = if playing { "Pause" } else { "Play the frame range (unbaked frames show the rest pose)" };
+    let tip = if playing {
+        "Pause"
+    } else if ed.timeline.live {
+        "Play: simulate cloth and hair in real time"
+    } else {
+        "Play the frame range (unbaked frames show the rest pose)"
+    };
     if icon_button(ui, if playing { Icon::Pause } else { Icon::Play }, playing, size, tip).clicked() {
         if playing {
             ed.anim_pause();
@@ -403,6 +347,7 @@ fn transport(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32) {
     if icon_button(ui, Icon::Loop, looping, size, "Loop playback").clicked() {
         ed.timeline.looping = !looping;
     }
+    live_switch(ui, ed, size);
     let mut frame = ed.timeline.frame;
     let r = ui
         .add(egui::DragValue::new(&mut frame).range(p.start..=p.end).speed(0.25).prefix("Frame "))
@@ -410,6 +355,69 @@ fn transport(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32) {
     if r.changed() {
         ed.anim_pause();
         ed.anim_set_frame(frame);
+    }
+}
+
+/// The Live switch: play runs the solvers in real time. While live it shows when playback
+/// waits for the solver and when the solve was lightened to keep up.
+fn live_switch(ui: &mut Ui, ed: &mut Editor, size: f32) {
+    let on = ed.timeline.live;
+    let v = ui.visuals().clone();
+    let accent = v.selection.stroke.color;
+    let (rect, response) = ui.allocate_exact_size(vec2(size * 1.9, size), Sense::click());
+    let painter = ui.painter();
+    let fill = if on {
+        v.selection.bg_fill.gamma_multiply(0.6)
+    } else if response.hovered() {
+        v.widgets.hovered.weak_bg_fill
+    } else {
+        Color32::TRANSPARENT
+    };
+    painter.rect(
+        rect,
+        CornerRadius::same(6),
+        fill,
+        Stroke::new(1.0, if on { accent } else { v.widgets.inactive.bg_stroke.color }),
+        StrokeKind::Inside,
+    );
+    let status = ed.live_status();
+    let dot = match status {
+        Some(s) if s.failed => v.error_fg_color,
+        Some(s) if s.waiting => v.warn_fg_color,
+        Some(_) => Color32::from_rgb(90, 220, 120),
+        None if on => accent,
+        None => v.weak_text_color(),
+    };
+    let c = rect.left_center() + vec2(size * 0.32, 0.0);
+    painter.circle_filled(c, size * 0.12, dot);
+    painter.text(
+        rect.left_center() + vec2(size * 0.55, 0.0),
+        egui::Align2::LEFT_CENTER,
+        "Live",
+        egui::FontId::proportional(size * 0.42),
+        if on { accent } else { v.text_color() },
+    );
+    let mut tip = String::from(
+        "Live physics: play simulates cloth and hair in real time, keeping the frames for scrubbing. \
+         Change settings or move a collider while it plays and it reacts from that frame. Bake still \
+         gives the full-quality frames.",
+    );
+    if let Some(s) = status {
+        if s.waiting {
+            tip.push_str("\n\nThe solver is behind: playback waits for it.");
+        }
+        if s.lightness > 0 {
+            tip.push_str(&format!("\n\nRunning lighter (level {}) to keep up on this device.", s.lightness));
+        }
+    }
+    if response.on_hover_text(tip).clicked() {
+        ed.physics_set_live(!on);
+    }
+    if let Some(s) = status
+        && (s.waiting || s.lightness > 0)
+    {
+        let text = if s.waiting { "Simulating…" } else { "Lighter" };
+        ui.weak(text);
     }
 }
 
@@ -478,7 +486,9 @@ fn track(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32, after: f32) 
         ed.anim_pause();
         ed.anim_set_frame(p.start + (t * span).round() as u32);
     }
-    let status = if let Some(reason) = ed.physics_stale_reason() {
+    let status = if ed.live_running() {
+        "Live: frames are simulated as they play".to_string()
+    } else if let Some(reason) = ed.physics_stale_reason() {
         format!("{reason}: Rebake to update the frames")
     } else if ed.timeline.cache.is_none() {
         "Nothing baked: the rest pose shows".into()

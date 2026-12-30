@@ -34,6 +34,8 @@ modules:
       - install -Dm644 io.github.crisprintsstuff.OxyBrush.metainfo.xml /app/share/metainfo/io.github.crisprintsstuff.OxyBrush.metainfo.xml
       - install -Dm644 io.github.crisprintsstuff.OxyBrush.mime.xml /app/share/mime/packages/io.github.crisprintsstuff.OxyBrush.xml
       - for s in 16 24 32 48 64 128 256 512; do install -Dm644 oxybrush-$s.png /app/share/icons/hicolor/${s}x${s}/apps/io.github.crisprintsstuff.OxyBrush.png; done
+      - install -Dm644 LICENSE-MEADOW /app/share/licenses/io.github.crisprintsstuff.OxyBrush/LICENSE-MEADOW
+      - install -Dm644 NOTICE /app/share/licenses/io.github.crisprintsstuff.OxyBrush/NOTICE
       - install -Dm644 LICENSE-MIT /app/share/licenses/io.github.crisprintsstuff.OxyBrush/LICENSE-MIT
       - install -Dm644 LICENSE-APACHE /app/share/licenses/io.github.crisprintsstuff.OxyBrush/LICENSE-APACHE
       - install -Dm644 OFL.txt /app/share/licenses/io.github.crisprintsstuff.OxyBrush/LICENSE-Inter-font-OFL
@@ -46,6 +48,10 @@ modules:
         path: io.github.crisprintsstuff.OxyBrush.metainfo.xml
       - type: file
         path: io.github.crisprintsstuff.OxyBrush.mime.xml
+      - type: file
+        path: ../../LICENSE-MEADOW
+      - type: file
+        path: ../../NOTICE
       - type: file
         path: ../../LICENSE-MIT
       - type: file

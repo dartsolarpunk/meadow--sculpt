@@ -1,0 +1,31 @@
+[package]
+name = "oxy-connector"
+description = "Remote Claude connector, app side (RFC 0092): dials out to the relay over a WebSocket and answers MCP tool calls"
+version.workspace = true
+edition.workspace = true
+# Meadow Sculpt's own code: proprietary, all rights reserved (docs/LICENSING.md).
+license-file = "../../LICENSE-MEADOW"
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+# The outbound wss:// connection (rustls with ring, like the updater and the
+# Claude panel). Without it the crate has no network code: the protocol, the
+# WebSocket framing and the credential store still build and test.
+network = ["dep:rustls", "dep:webpki-roots"]
+
+[dependencies]
+oxy-mcp.workspace = true
+serde_json.workspace = true
+getrandom.workspace = true
+sha1 = "0.10"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+webpki-roots = { version = "1", optional = true }
+
+[[example]]
+name = "fake_device"
+required-features = ["network"]
+
+[lints]
+workspace = true

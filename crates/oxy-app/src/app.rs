@@ -50,6 +50,13 @@ pub struct AutoRun {
     /// Show the start splash with its scene held at this many seconds (`--splash-at`, for
     /// screenshots; automated runs otherwise never show it).
     pub splash_at: Option<f32>,
+    /// Open the Theme window on its Colors tab (`--open-theme`, for screenshots of the icon set).
+    pub open_theme: bool,
+    /// Open Help > Licenses & credits (`--open-licenses`, for screenshots).
+    pub open_licenses: bool,
+    /// Open the transform gizmo once the files are open (`--gizmo piece|group`;
+    /// `group` first picks the first group in the Pieces list), for screenshots.
+    pub open_gizmo: Option<bool>,
 }
 
 type AppliedThemeKey = (
@@ -119,6 +126,8 @@ pub struct App {
     pub(crate) bridge_inbox: Option<crate::bridge::Inbox>,
     /// Local MCP listener. None unless the user opted in.
     agent: Option<crate::agent::Inbox>,
+    /// The Claude panel's chat worker and in-process tool inbox (RFC 0092).
+    claude: crate::claude_host::Session,
     /// Screenshot tool waiting for this frame's viewport.
     shot_reply: Option<std::sync::mpsc::Sender<oxy_mcp::ToolResult>>,
     screenshot_request: Option<crate::snapshot::Request>,
@@ -343,6 +352,14 @@ impl App {
                     e.show_welcome = false;
                     e.show_keymap = true;
                 }
+                if auto.open_theme {
+                    e.show_welcome = false;
+                    e.open_theme(crate::editor::ThemeTab::Colors);
+                }
+                if auto.open_licenses {
+                    e.show_welcome = false;
+                    e.licenses.open = true;
+                }
                 // The start splash, each start while it's wanted; it isn't reopened when Android
                 // brings the running app back, since the editor lives on across that.
                 e.startup_splash(settings_path.is_some() && auto.open_keymap.is_none());
@@ -385,6 +402,7 @@ impl App {
             proxy: None,
             bridge_inbox: None,
             agent: None,
+            claude: Default::default(),
             shot_reply: None,
             screenshot_request: None,
             screenshot_result: None,
@@ -458,13 +476,25 @@ impl App {
         }
     }
 
+    /// The Claude panel: act on its requests and bring in the streamed reply.
+    fn sync_claude(&mut self) {
+        let wake: Option<Arc<dyn Fn() + Send + Sync>> = self.proxy.clone().map(|proxy| {
+            Arc::new(move || {
+                let _ = proxy.send_event(());
+            }) as Arc<dyn Fn() + Send + Sync>
+        });
+        crate::claude_host::tick(&mut self.claude, &mut self.editor, wake, self.auto.screenshot.is_some());
+    }
+
     /// Apply one queued agent call. A screenshot is answered after the viewport is drawn.
     fn poll_agent(&mut self) {
         crate::agent::poll_inboxes(
             &mut self.editor,
             self.agent.as_mut(),
             self.plugin_inbox.as_mut(),
+            self.claude.inbox.as_mut(),
             &mut self.shot_reply,
+            Some(&self.egui_ctx),
         );
     }
 
@@ -769,6 +799,7 @@ impl App {
         self.poll_dialog();
         // Before borrowing the GPU state, so a listener started last frame shows its address.
         self.sync_agent();
+        self.sync_claude();
         let Some(g) = &mut self.gfx else { return };
         let now = Instant::now();
         // A pen held still on a panel: a right-click there, which opens the
@@ -949,7 +980,16 @@ impl App {
         ed.watch_uvs();
         ed.tick_gizmo_session();
         // Agent calls run after the user's finished job and before the mesh is uploaded.
-        crate::agent::poll_inboxes(ed, self.agent.as_mut(), self.plugin_inbox.as_mut(), &mut self.shot_reply);
+        crate::agent::poll_inboxes(
+            ed,
+            self.agent.as_mut(),
+            self.plugin_inbox.as_mut(),
+            self.claude.inbox.as_mut(),
+            &mut self.shot_reply,
+            Some(&self.egui_ctx),
+        );
+        // What happened this frame, for agents following along.
+        crate::activity::observe(ed);
         let title = ed.title();
         if self.applied_title != title {
             g.window.set_title(&title);
@@ -2582,7 +2622,12 @@ impl App {
     }
 
     fn run_demo(&mut self) {
-        // MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked[:frame]: a physics scene on the timeline.
+        // MEADOW_DEMO_CLAUDE=chat|running|private|setup|remote|pairing|connecting: the Claude panel with a canned chat
+        // (nothing is sent anywhere), over the usual demo scene.
+        if let Ok(mode) = std::env::var("MEADOW_DEMO_CLAUDE") {
+            crate::claude_panel::demo(&mut self.editor, &mode);
+        }
+        // MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked|live[:frame]: a physics scene on the timeline.
         if let Ok(spec) = std::env::var("MEADOW_DEMO_PHYSICS") {
             let (kind, frame) = spec.split_once(':').map_or((spec.as_str(), None), |(k, f)| (k, f.parse().ok()));
             self.editor.demo_physics(kind, frame);
@@ -2953,6 +2998,15 @@ impl ApplicationHandler for App {
                 if self.auto.demo && self.frames == 2 {
                     self.auto.demo = false;
                     self.run_demo();
+                }
+                if self.frames == 2
+                    && let Some(group) = self.auto.open_gizmo.take()
+                {
+                    let first = self.editor.scene.groups.list.first().map(|g| g.id);
+                    if let Some(g) = first.filter(|_| group) {
+                        self.editor.select_group(g);
+                    }
+                    self.editor.toggle_gizmo(crate::pose::GizmoMode::Combined);
                 }
                 return;
             }

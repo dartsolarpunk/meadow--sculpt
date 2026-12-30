@@ -1,0 +1,35 @@
+# Meadow Sculpt connector relay (docs/rfcs/0092-claude-connector.md).
+# Runs on the Cloudflare Workers Free plan: SQLite-backed Durable Objects,
+# WebSocket hibernation, no paid features. Deploy: `npx wrangler deploy`.
+name = "meadow-sculpt-relay"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+# Wrangler sends no usage metrics from this project.
+send_metrics = false
+# Serve only the one shared address: preview URLs would answer at other hostnames
+# that OAuth clients would treat as separate servers.
+workers_dev = true
+preview_urls = false
+
+# No request logs are kept: tool arguments, results and pictures pass
+# through memory only (RFC 0092 "Security").
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "DEVICE"
+class_name = "DeviceRelay"
+
+[[durable_objects.bindings]]
+name = "DIRECTORY"
+class_name = "Directory"
+
+# Free plan: only SQLite-backed Durable Objects.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DeviceRelay", "Directory"]
+
+# Optional settings (uncomment to use):
+# [vars]
+# PUBLIC_URL = "https://connect.example.com"          # when serving from a custom domain behind a proxy
+# EXTRA_REDIRECT_URIS = "https://other-client.example/callback"  # other MCP clients besides Claude

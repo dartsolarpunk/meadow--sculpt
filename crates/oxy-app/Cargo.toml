@@ -3,7 +3,8 @@ name = "oxy-app"
 description = "Meadow Sculpt (built on OxyBrush): the sculpting application"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# OxyBrush code (MIT OR Apache-2.0) with Meadow Sculpt changes (LICENSE-MEADOW); see docs/LICENSING.md.
+license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"
 repository.workspace = true
 rust-version.workspace = true
 
@@ -17,6 +18,15 @@ path = "src/main.rs"
 # Off in Meadow Sculpt: the updater would fetch OxyBrush releases, signed with their key.
 default = []
 updater = ["oxy-update/network"]
+# The Claude panel's HTTPS to api.anthropic.com (docs/rfcs/0092-claude-connector.md):
+# opt-in at runtime, off until the user turns it on and saves their own API key.
+# Same ureq/rustls stack as the updater. On in the Android build (meadow-android).
+claude = ["oxy-claude/network"]
+# "Connect to Claude (remote)" (docs/rfcs/0092-claude-connector.md §6): an
+# outbound wss:// connection to the relay, so the user's own Claude app can
+# drive the app. Opt-in at runtime, off by default. Same rustls/ring stack.
+# On in the Android build (meadow-android).
+connector = ["oxy-connector/network"]
 
 [dependencies]
 oxy-mesh.workspace = true
@@ -27,6 +37,8 @@ oxy-render.workspace = true
 oxy-doc.workspace = true
 oxy-topo.workspace = true
 oxy-mcp.workspace = true
+oxy-claude.workspace = true
+oxy-connector.workspace = true
 oxy-plugin.workspace = true
 meadow-sim.workspace = true
 glam.workspace = true

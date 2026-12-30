@@ -1,0 +1,18 @@
+[package]
+name = "oxy-relay"
+description = "Rust model of the Claude connector relay's rules (RFC 0092): pairing, OAuth PKCE grants, request routing. No network code; not part of the app. The deployed relay is relay/ (TypeScript)."
+version.workspace = true
+edition.workspace = true
+# Meadow Sculpt's own code: proprietary, all rights reserved (docs/LICENSING.md).
+license-file = "../../LICENSE-MEADOW"
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+sha2.workspace = true
+getrandom.workspace = true
+
+[lints]
+workspace = true

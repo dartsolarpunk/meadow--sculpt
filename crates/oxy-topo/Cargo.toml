@@ -3,7 +3,8 @@ name = "oxy-topo"
 description = "Voxel remeshing and decimation for OxyBrush (pure Rust)"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# OxyBrush code (MIT OR Apache-2.0) with Meadow Sculpt changes (LICENSE-MEADOW); see docs/LICENSING.md.
+license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"
 repository.workspace = true
 rust-version.workspace = true
 

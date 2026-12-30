@@ -216,7 +216,36 @@ fn v3(v: Vec3) -> Value {
     json!(v.to_array())
 }
 
-fn environment_json(e: &TesseraEnvironment) -> Value {
+/// A cloth piece's settings as the extension's piece row has them (`pin_weights` is an
+/// accessor, so `null` here; the glTF writer fills it in). `morph_targets`: baked frames written.
+pub(crate) fn cloth_json(c: &TesseraCloth, morph_targets: usize) -> Value {
+    let f = c.fabric;
+    json!({
+        "preset": c.preset,
+        "stretch": f.stretch, "bend": f.bend, "shear": f.shear, "density": f.density,
+        "damping": f.damping, "friction": f.friction, "drag": f.drag, "lift": f.lift,
+        "thickness": c.thickness,
+        "self_collision": c.self_collision,
+        "pins": {"mask": c.pin_mask, "above_height": c.pin_above, "face_group": c.pin_group},
+        "pin_weights": Value::Null,
+        "baked_morph_targets": morph_targets > 0,
+        "morph_targets": morph_targets,
+    })
+}
+
+/// A hair piece's settings as the extension's piece row has them, without the guide
+/// accessors (the glTF writer adds them). `baked_frames`: samples written (the rest pose first).
+pub(crate) fn hair_json(h: &TesseraHair, baked_frames: usize) -> Value {
+    let solver: serde_json::Map<String, Value> = h.solver.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+    json!({
+        "stiffness": h.stiffness, "damping": h.damping, "wind_response": h.wind_response,
+        "collisions": h.collisions,
+        "solver": solver,
+        "guides": {"count": h.count(), "points_per_guide": h.points_per_guide.max(1), "baked_frames": baked_frames},
+    })
+}
+
+pub(crate) fn environment_json(e: &TesseraEnvironment) -> Value {
     let w = &e.wind;
     json!({
         "gravity": v3(e.gravity),
@@ -312,18 +341,7 @@ pub fn encode_with_physics(
                         }
                         g.pins = Some(pins);
                     }
-                    let f = c.fabric;
-                    out["cloth"] = json!({
-                        "preset": c.preset,
-                        "stretch": f.stretch, "bend": f.bend, "shear": f.shear, "density": f.density,
-                        "damping": f.damping, "friction": f.friction, "drag": f.drag, "lift": f.lift,
-                        "thickness": c.thickness,
-                        "self_collision": c.self_collision,
-                        "pins": {"mask": c.pin_mask, "above_height": c.pin_above, "face_group": c.pin_group},
-                        "pin_weights": Value::Null,
-                        "baked_morph_targets": !frames.is_empty(),
-                        "morph_targets": frames.len(),
-                    });
+                    out["cloth"] = cloth_json(c, frames.len());
                 }
                 TesseraRole::Hair(h) => {
                     let ppg = h.points_per_guide.max(1);
@@ -348,14 +366,7 @@ pub fn encode_with_physics(
                     } else {
                         Vec::new()
                     };
-                    let solver: serde_json::Map<String, Value> =
-                        h.solver.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
-                    out["hair"] = json!({
-                        "stiffness": h.stiffness, "damping": h.damping, "wind_response": h.wind_response,
-                        "collisions": h.collisions,
-                        "solver": solver,
-                        "guides": {"count": count, "points_per_guide": ppg, "baked_frames": baked.len() / per_frame.max(1)},
-                    });
+                    out["hair"] = hair_json(h, baked.len() / per_frame.max(1));
                     hair_out = Some(HairOut {
                         rest_points: h.rest_points[..per_frame].to_vec(),
                         root_face: h
@@ -632,7 +643,7 @@ fn expand<T: Clone>(samples: Vec<T>, step: usize, total: usize) -> Vec<T> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{ExportPiece, GltfCompression};
     use oxy_mesh::primitives;
@@ -642,7 +653,7 @@ mod tests {
     }
 
     /// A towel (cloth, 6 frames) and a ball (hair, 2 guides of 4 points).
-    fn sample() -> (oxy_mesh::Mesh, oxy_mesh::Mesh, TesseraScene) {
+    pub(crate) fn sample() -> (oxy_mesh::Mesh, oxy_mesh::Mesh, TesseraScene) {
         let towel = primitives::plane(6, 1.0);
         let ball = primitives::icosphere(2, 0.5);
         let rest = towel.positions.clone();

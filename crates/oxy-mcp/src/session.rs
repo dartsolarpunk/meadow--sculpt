@@ -159,6 +159,9 @@ impl HeadlessSession {
             Action::SetGeometry { path, id, index, name, topology_version, undo_group } => {
                 self.set_geometry(&path, id, index, name, topology_version, undo_group)
             }
+            Action::Control(_) => ToolResult::error(
+                "commands, menus, the activity feed, snapshots and physics are in the app: attach to it (oxybrush-cli mcp --attach) to use them",
+            ),
             Action::ListStrokes | Action::EditStrokes(_) => ToolResult::error(
                 "living strokes are kept by the desktop app: attach to OxyBrush (oxybrush-cli mcp --attach) to use them",
             ),
@@ -417,8 +420,13 @@ impl HeadlessSession {
         if let Err(e) = self.refuse(path) {
             return ToolResult::error(e);
         }
-        let pieces: Vec<ExportPiece<'_>> =
-            self.scene.pieces.iter().filter(|p| p.visible).map(|p| ExportPiece::new(&p.name, &p.mesh)).collect();
+        let pieces: Vec<ExportPiece<'_>> = self
+            .scene
+            .pieces
+            .iter()
+            .filter(|p| p.visible)
+            .map(|p| ExportPiece { group_path: self.scene.group_path(p.id), ..ExportPiece::new(&p.name, &p.mesh) })
+            .collect();
         if pieces.is_empty() {
             return ToolResult::error("nothing visible to export");
         }

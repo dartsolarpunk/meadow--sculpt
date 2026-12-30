@@ -155,6 +155,9 @@ pub enum Action {
         undo_group: Option<String>,
         patch: crate::state::GeometryPatch,
     },
+    /// Commands, menus, the scene summary, activity, snapshots, transforms,
+    /// piece edits and physics (see [`crate::control`]). Desktop app only.
+    Control(crate::control::ControlAction),
 }
 
 /// Camera fields a `set_camera` call may change. Omitted JSON fields stay `None`.
@@ -182,7 +185,7 @@ pub fn is_read_only(name: &str) -> bool {
             | "get_geometry"
             | "get_viewport_state"
             | "list_strokes"
-    )
+    ) || crate::control::is_read_only(name)
 }
 
 pub fn parse_action(name: &str, args: &Value) -> Result<Action, String> {
@@ -264,7 +267,22 @@ pub fn parse_action(name: &str, args: &Value) -> Result<Action, String> {
             timeout_ms: opt_u32(args, "timeout_ms")?.unwrap_or(0),
         }),
         "list_strokes" => Ok(Action::ListStrokes),
-        "edit_strokes" => crate::strokes::parse_stroke_op(args).map(Action::EditStrokes),
+        // One parser for both tools (and the plugin API), split by whether
+        // the op removes strokes, so each tool's annotations are true.
+        "edit_strokes" | "remove_strokes" => {
+            let op = crate::strokes::parse_stroke_op(args)?;
+            match (name, op.removes()) {
+                ("edit_strokes", true) => Err(format!(
+                    "`{}` removes strokes, which is remove_strokes",
+                    args["op"].as_str().unwrap_or_default()
+                )),
+                ("remove_strokes", false) => Err(format!(
+                    "`{}` doesn't remove strokes, which is edit_strokes (remove_strokes: delete, delete_group, keep_unmasked, bake)",
+                    args["op"].as_str().unwrap_or_default()
+                )),
+                _ => Ok(Action::EditStrokes(op)),
+            }
+        }
         "get_geometry" => {
             let fields = match args.get("fields") {
                 None | Some(Value::Null) => None,
@@ -318,7 +336,10 @@ pub fn parse_action(name: &str, args: &Value) -> Result<Action, String> {
             patch: serde_json::from_value(args.get("patch").ok_or("missing patch")?.clone())
                 .map_err(|e| format!("invalid geometry patch: {e}"))?,
         }),
-        other => Err(format!("unknown tool `{other}`")),
+        other => match crate::control::parse(other, args) {
+            Some(parsed) => parsed.map(Action::Control),
+            None => Err(format!("unknown tool `{other}`")),
+        },
     }
 }
 
@@ -366,36 +387,36 @@ fn parse_stroke(args: &Value) -> Result<Action, String> {
     })
 }
 
-fn required_string(args: &Value, key: &str) -> Result<String, String> {
+pub(crate) fn required_string(args: &Value, key: &str) -> Result<String, String> {
     opt_string(args, key)?.ok_or_else(|| format!("missing `{key}`"))
 }
 
-fn opt_string(args: &Value, key: &str) -> Result<Option<String>, String> {
+pub(crate) fn opt_string(args: &Value, key: &str) -> Result<Option<String>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v.as_str().map(|s| Some(s.to_owned())).ok_or_else(|| format!("`{key}` must be a string")),
     }
 }
 
-fn required_path(args: &Value, key: &str) -> Result<std::path::PathBuf, String> {
+pub(crate) fn required_path(args: &Value, key: &str) -> Result<std::path::PathBuf, String> {
     local_path(&required_string(args, key)?)
 }
 
-fn opt_path(args: &Value, key: &str) -> Result<Option<std::path::PathBuf>, String> {
+pub(crate) fn opt_path(args: &Value, key: &str) -> Result<Option<std::path::PathBuf>, String> {
     match opt_string(args, key)? {
         None => Ok(None),
         Some(s) => local_path(&s).map(Some),
     }
 }
 
-fn opt_bool(args: &Value, key: &str) -> Result<Option<bool>, String> {
+pub(crate) fn opt_bool(args: &Value, key: &str) -> Result<Option<bool>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v.as_bool().map(Some).ok_or_else(|| format!("`{key}` must be a boolean")),
     }
 }
 
-fn opt_f32(args: &Value, key: &str) -> Result<Option<f32>, String> {
+pub(crate) fn opt_f32(args: &Value, key: &str) -> Result<Option<f32>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => {
@@ -405,7 +426,7 @@ fn opt_f32(args: &Value, key: &str) -> Result<Option<f32>, String> {
     }
 }
 
-fn opt_u32(args: &Value, key: &str) -> Result<Option<u32>, String> {
+pub(crate) fn opt_u32(args: &Value, key: &str) -> Result<Option<u32>, String> {
     match opt_f32(args, key)? {
         None => Ok(None),
         Some(n) if n >= 0.0 && n <= u32::MAX as f32 => Ok(Some(n as u32)),
@@ -413,18 +434,18 @@ fn opt_u32(args: &Value, key: &str) -> Result<Option<u32>, String> {
     }
 }
 
-fn opt_u64(args: &Value, key: &str) -> Result<Option<u64>, String> {
+pub(crate) fn opt_u64(args: &Value, key: &str) -> Result<Option<u64>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v.as_u64().map(Some).ok_or_else(|| format!("`{key}` must be a non-negative integer")),
     }
 }
 
-fn opt_usize(args: &Value, key: &str) -> Result<Option<usize>, String> {
+pub(crate) fn opt_usize(args: &Value, key: &str) -> Result<Option<usize>, String> {
     Ok(opt_u64(args, key)?.map(|n| n as usize))
 }
 
-fn opt_vec3(args: &Value, key: &str) -> Result<Option<[f32; 3]>, String> {
+pub(crate) fn opt_vec3(args: &Value, key: &str) -> Result<Option<[f32; 3]>, String> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => {
@@ -453,202 +474,365 @@ fn schema(properties: &Value, required: &[&str]) -> Value {
     })
 }
 
-fn tool(name: &str, description: &str, properties: &Value, required: &[&str]) -> Value {
+/// What a tool does to the user's work, for MCP's tool annotations
+/// (`readOnlyHint` / `destructiveHint`). Clients use them to decide whether
+/// to ask the user before a call, so they must be the honest reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Effect {
+    /// Only reads the document, the app or its state.
+    Read,
+    /// Changes state, but only adds to the scene or changes view, tool or
+    /// selection settings: nothing the user made is changed or removed.
+    Write,
+    /// Changes or removes the user's sculpt data or files, even when the
+    /// change is undoable.
+    Destructive,
+}
+
+pub(crate) use Effect::{Destructive as D, Read as R, Write as W};
+
+/// One `tools/list` entry. `title` is the human-readable name clients show;
+/// `idempotent` says that repeating the call with the same arguments has no
+/// further effect (read tools always are). Every tool acts only inside the
+/// app on the user's own machine, so `openWorldHint` is false.
+pub(crate) fn tool(
+    name: &str,
+    title: &str,
+    effect: Effect,
+    idempotent: bool,
+    description: &str,
+    properties: &Value,
+    required: &[&str],
+) -> Value {
+    let read = effect == Effect::Read;
     json!({
         "name": name,
+        "title": title,
         "description": description,
         "inputSchema": schema(properties, required),
+        "annotations": {
+            "title": title,
+            "readOnlyHint": read,
+            "destructiveHint": effect == Effect::Destructive,
+            "idempotentHint": read || idempotent,
+            "openWorldHint": false,
+        },
     })
 }
 
-/// MCP `tools/list` payload. Descriptions are written for the agent.
+/// MCP `tools/list` payload. Descriptions say what each tool does and
+/// returns, factually: no instructions to the model (Claude's connector
+/// directory rejects those; see `docs/connector-directory.md`).
 pub fn tool_defs() -> Vec<Value> {
     let none = json!({});
+    let stroke_ops = |ops: &[&str]| json!({"type": "string", "enum": ops});
+    let stroke_props = |ops: &[&str]| {
+        json!({
+            "op": stroke_ops(ops),
+            "strokes": {"type": "array", "items": {"type": "integer"}},
+            "strength": {"type": "number"},
+            "group": {"type": "integer"},
+            "visible": {"type": "boolean"},
+            "name": {"type": "string"},
+            "from": {"type": "integer"},
+            "into": {"type": "integer"},
+            "axis": {"type": "string", "enum": ["x", "y", "z"]},
+            "new": {"type": "string"}
+        })
+    };
     vec![
         tool(
             "list_strokes",
-            "Living strokes (desktop app only): whether recording is on, and the active piece's editable strokes (id, brush, when made, points moved, strength, group) and groups (id, name, strength, visible, stroke ids), newest stroke first.",
+            "List living strokes",
+            R,
+            true,
+            "Living strokes (not in oxybrush-cli): whether recording is on, and the active piece's editable strokes (id, brush, when made, points moved, strength, group) and groups (id, name, strength, visible, stroke ids), newest stroke first.",
             &none,
             &[],
         ),
         tool(
             "edit_strokes",
-            "Change the active piece's living strokes like the Strokes window, as one undo step: op set_strength (strokes, strength 0..1.5), delete, solo, show_all, keep_unmasked (take the stroke away where the model is masked), group (strokes, optional name), add_to_group (strokes, group), remove_from_group, group_strength (group, strength), group_visible (group, visible), rename_group (group, name), merge_groups (from, into), ungroup, delete_group (group), bake (fix them all in place), mirror (strokes, optional axis x/y/z: copy them to the other side of the symmetry plane as new strokes), split_by_side (strokes, optional axis: one stroke per side), sculpt_into (group, or new: a name, or neither: the layer later strokes go into; not an undo step). Ids come from list_strokes.",
-            &json!({
-                "op": {"type": "string"},
-                "strokes": {"type": "array", "items": {"type": "integer"}},
-                "strength": {"type": "number"},
-                "group": {"type": "integer"},
-                "visible": {"type": "boolean"},
-                "name": {"type": "string"},
-                "from": {"type": "integer"},
-                "into": {"type": "integer"},
-                "axis": {"type": "string", "enum": ["x", "y", "z"]},
-                "new": {"type": "string"}
-            }),
+            "Edit living strokes",
+            W,
+            false,
+            "Change the active piece's living strokes like the Strokes window, as one undo step, without removing any (not in oxybrush-cli): op set_strength (strokes, strength 0..1.5), solo, show_all, group (strokes, optional name), add_to_group (strokes, group), remove_from_group, group_strength (group, strength), group_visible (group, visible), rename_group (group, name), merge_groups (from, into), ungroup, mirror (strokes, optional axis x/y/z: copies them to the other side of the symmetry plane as new strokes), split_by_side (strokes, optional axis: one stroke per side), sculpt_into (group, or new: a name, or neither: the layer later strokes go into; not an undo step). Stroke and group ids are the ones list_strokes reports. Removing strokes is remove_strokes.",
+            &stroke_props(&[
+                "set_strength",
+                "solo",
+                "show_all",
+                "group",
+                "add_to_group",
+                "remove_from_group",
+                "group_strength",
+                "group_visible",
+                "rename_group",
+                "merge_groups",
+                "ungroup",
+                "mirror",
+                "split_by_side",
+                "sculpt_into",
+            ]),
+            &["op"],
+        ),
+        tool(
+            "remove_strokes",
+            "Remove or bake living strokes",
+            D,
+            false,
+            "Remove living strokes from the active piece, as one undo step (not in oxybrush-cli): op delete (strokes: takes their effect off the model), delete_group (group: the group and its strokes), keep_unmasked (strokes: takes them away where the model is masked), bake (fixes every stroke in place; they stop being editable). Ids are the ones list_strokes reports.",
+            &stroke_props(&["delete", "delete_group", "keep_unmasked", "bake"]),
             &["op"],
         ),
         tool(
             "scene_info",
+            "Get document info",
+            R,
+            true,
             "Describe the open document: path, whether it has unsaved changes, the active piece, brush, symmetry, camera and viewport size. Screen-space stroke points are pixels in that viewport (top-left origin).",
             &none,
             &[],
         ),
         tool(
             "list_pieces",
+            "List pieces",
+            R,
+            true,
             "List every piece: index, name, id, triangle and vertex counts, bounds, and whether it is active or hidden.",
             &none,
             &[],
         ),
         tool(
             "piece_info",
-            "Details of one piece. Omit arguments for the active piece, or pass id, index or name.",
+            "Get piece details",
+            R,
+            true,
+            "Details of one piece: the active piece when no argument is given, otherwise the piece with this id, index or name.",
             &json!({"id": {"type": "integer"}, "index": {"type": "integer"}, "name": {"type": "string"}}),
             &[],
         ),
         tool(
             "select_piece",
+            "Select active piece",
+            W,
+            true,
             "Make a piece active by id, index or name.",
             &json!({"id": {"type": "integer"}, "index": {"type": "integer"}, "name": {"type": "string"}}),
             &[],
         ),
         tool(
             "open",
-            "Open a .oxb project (replaces the document) or import another mesh into the scene. A dirty project is not replaced unless discard is true. Local paths only.",
+            "Open project or mesh",
+            D,
+            false,
+            "Open a .oxb project (replaces the open document) or import another mesh into the scene. A project with unsaved changes is replaced only when discard is true, and its unsaved changes are then lost. Local paths only.",
             &json!({"path": {"type": "string"}, "discard": {"type": "boolean"}}),
             &["path"],
         ),
         tool(
             "save",
-            "Save the project atomically. Omit path to update the current project file. Pass a new .oxb path to save a copy and make it current.",
+            "Save project",
+            D,
+            true,
+            "Save the project atomically. Without path, overwrites the current project file. With a new .oxb path, saves a copy there and makes it current.",
             &json!({"path": {"type": "string"}}),
             &[],
         ),
         tool(
             "import",
-            "Import a mesh file (glTF/GLB, OBJ, STL, PLY) as one or more pieces (one undo step). Does not replace the document. Local paths only.",
+            "Import mesh file",
+            W,
+            false,
+            "Import a mesh file (glTF/GLB, OBJ, STL, PLY) as one or more new pieces (one undo step). Does not replace the document. Local paths only.",
             &json!({"path": {"type": "string"}}),
             &["path"],
         ),
         tool(
             "export",
-            "Export visible pieces to glTF/GLB, OBJ, STL or PLY (chosen by the extension). Atomic. Refuses to overwrite the open project or a file opened or imported this session.",
+            "Export mesh file",
+            D,
+            true,
+            "Export visible pieces to glTF/GLB, OBJ, STL or PLY (chosen by the extension). Atomic; replaces an existing file at the path, except the open project or a file opened or imported this session, which it refuses to overwrite.",
             &json!({"path": {"type": "string"}}),
             &["path"],
         ),
         tool(
             "add_primitive",
-            "Add a sphere, cube or plane and make it active. One undo step.",
+            "Add shape",
+            W,
+            false,
+            "Add a sphere, cube or plane as a new piece and make it active. One undo step.",
             &json!({"kind": {"type": "string", "enum": ["sphere", "cube", "plane"]}}),
             &["kind"],
         ),
         tool(
             "select_brush",
+            "Select brush",
+            W,
+            true,
             "Select a brush by name or key (draw, clay, clay_strips, smooth, inflate, flatten, amplify, scene_project, pinch, crease, layer, grab, snake_hook, topological_move, polish, planar_trim, noise, mask, paint).",
             &json!({"name": {"type": "string"}}),
             &["name"],
         ),
         tool(
             "set_brush",
-            "Set brush size (same units as the on-screen size slider, logical points) and/or strength (0 to 1). Omit a field to leave it.",
+            "Set brush size and strength",
+            W,
+            true,
+            "Set brush size (same units as the on-screen size slider, logical points) and/or strength (0 to 1). An omitted field keeps its value.",
             &json!({"size": {"type": "number"}, "strength": {"type": "number"}}),
             &[],
         ),
         tool(
             "set_symmetry",
-            "Set the active piece’s mirror axes and radial copies (0 or 1 disables) around radial_axis (x, y or z). Omit a field to leave it.",
-            &json!({"x": {"type": "boolean"}, "y": {"type": "boolean"}, "z": {"type": "boolean"}, "radial": {"type": "integer"}, "radial_axis": {"type": "string"}}),
+            "Set symmetry",
+            W,
+            true,
+            "Set the active piece’s mirror axes and radial copies (0 or 1 disables) around radial_axis (x, y or z). An omitted field keeps its value.",
+            &json!({"x": {"type": "boolean"}, "y": {"type": "boolean"}, "z": {"type": "boolean"}, "radial": {"type": "integer"}, "radial_axis": {"type": "string", "enum": ["x", "y", "z"]}}),
             &[],
         ),
         tool(
             "stroke",
-            "Sculpt along a path on the active piece with the current brush, size, strength and symmetry. space is \"screen\" (viewport pixels, top-left origin, matching screenshot) or \"world\" ([x, y, z]). invert flips the brush. One undo step labeled Agent:.",
+            "Sculpt a stroke",
+            D,
+            false,
+            "Sculpt along a path on the active piece with the current brush, size, strength and symmetry. space is \"screen\" (viewport pixels, top-left origin, matching screenshot) or \"world\" ([x, y, z]). invert flips the brush. One undo step, labelled with who made it.",
             &json!({"space": {"type": "string", "enum": ["world", "screen"]}, "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}, "invert": {"type": "boolean"}, "pressure": {"type": "number"}}),
             &["space", "points"],
         ),
         tool(
             "mask",
-            "Edit the mask on the active piece. op is clear, fill, invert, blur, sharpen, grow, shrink, cavities or peaks. One undo step.",
-            &json!({"op": {"type": "string"}}),
+            "Edit mask",
+            D,
+            false,
+            "Change the mask on the active piece: op clear (removes it), fill, invert, blur, sharpen, grow, shrink, cavities or peaks. One undo step.",
+            &json!({"op": {"type": "string", "enum": ["clear", "fill", "invert", "blur", "sharpen", "grow", "shrink", "cavities", "peaks"]}}),
             &["op"],
         ),
         tool(
             "remesh",
-            "Voxel-remesh the active piece. resolution is 8 to 320 (default: the current setting, 128). Runs in the background in the app. Drops subdivision levels (undo restores them).",
+            "Voxel remesh piece",
+            D,
+            false,
+            "Voxel-remesh the active piece, replacing its triangles. resolution is 8 to 320 (default: the current setting, 128). Runs in the background in the app. Drops subdivision levels (undo restores them).",
             &json!({"resolution": {"type": "integer"}}),
             &[],
         ),
         tool(
             "decimate",
-            "Reduce the active piece. Pass keep_percent (1 to 100) or triangles. Runs in the background in the app.",
+            "Reduce piece",
+            D,
+            false,
+            "Reduce the active piece's triangle count to keep_percent (1 to 100) or to a number of triangles. Runs in the background in the app.",
             &json!({"keep_percent": {"type": "number"}, "triangles": {"type": "integer"}}),
             &[],
         ),
         tool(
             "subdivide",
+            "Subdivide piece",
+            D,
+            false,
             "Subdivide the active piece into 4× the triangles. smooth defaults to true. Runs in the background in the app.",
             &json!({"smooth": {"type": "boolean"}}),
             &[],
         ),
         tool(
             "undo",
-            "Undo the latest step, including the user's own edits. The label comes back in the reply.",
+            "Undo last step",
+            D,
+            false,
+            "Undo the latest step in the shared history, which may be the user's own edit. The reply names the step undone.",
             &none,
             &[],
         ),
-        tool("redo", "Redo the step just undone.", &none, &[]),
+        tool("redo", "Redo", D, false, "Redo the step just undone.", &none, &[]),
         tool(
             "set_camera",
+            "Set camera view",
+            W,
+            true,
             "Aim the view. view is front, back, left, right, top or bottom. Or set yaw_deg, pitch_deg, distance, target [x, y, z], orthographic. frame fits the visible pieces.",
-            &json!({"view": {"type": "string"}, "yaw_deg": {"type": "number"}, "pitch_deg": {"type": "number"}, "distance": {"type": "number"}, "target": {"type": "array"}, "orthographic": {"type": "boolean"}, "frame": {"type": "boolean"}}),
+            &json!({"view": {"type": "string", "enum": ["front", "back", "left", "right", "top", "bottom"]}, "yaw_deg": {"type": "number"}, "pitch_deg": {"type": "number"}, "distance": {"type": "number"}, "target": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "orthographic": {"type": "boolean"}, "frame": {"type": "boolean"}}),
             &[],
         ),
         tool(
             "screenshot",
-            "PNG of the 3D viewport in the desktop app (no panels). Screen-space stroke points use this image's pixels. Not available in oxybrush-cli.",
+            "Get viewport screenshot",
+            R,
+            true,
+            "PNG of the 3D viewport in the app (no panels). Screen-space stroke points use this image's pixels. Not available in oxybrush-cli.",
             &none,
             &[],
         ),
         tool(
             "scene_state",
-            "The document as JSON, for programs: every piece (id, name, counts, bounds, levels, symmetry centre, and topology/edit/face versions that change whenever it does), the visible bounds, and the camera as data (eye, target, up, field of view, column-major view and projection matrices, viewport size). Read-only.",
+            "Get scene state as data",
+            R,
+            true,
+            "The document as JSON, for programs: every piece (id, name, counts, bounds, levels, symmetry centre, and topology/edit/face versions that change whenever it does), the visible bounds, and the camera as data (eye, target, up, field of view, column-major view and projection matrices, viewport size).",
             &none,
             &[],
         ),
         tool(
             "changes",
-            "What changed since a cursor, as JSON events (piece_added, piece_removed, geometry_changed, faces_changed, visibility_changed, renamed, active_piece_changed, camera_changed, document_changed). Call without since to get the current cursor; then pass the returned cursor each time. timeout_ms (up to 10000) waits for the next change instead of returning empty. truncated means some changes were dropped: re-read scene_state. Read-only.",
+            "Get changes since cursor",
+            R,
+            true,
+            "What changed since a cursor, as JSON events (piece_added, piece_removed, geometry_changed, faces_changed, visibility_changed, renamed, active_piece_changed, camera_changed, document_changed). Without since, returns the current cursor and no events. timeout_ms (up to 10000) waits for the next change instead of returning empty. truncated means some changes were dropped; scene_state has the whole current state.",
             &json!({"since": {"type": "integer"}, "timeout_ms": {"type": "integer"}}),
             &[],
         ),
         tool(
             "get_geometry",
-            "Write a piece's arrays to a binary OXYG file in a temporary folder and return its path and layout (offsets, types, counts). fields: positions, normals, indices (default) plus colors when painted; also mask, groups, hidden. Omit id/index/name for the active piece. The folder keeps only the newest few files: read it right away. Read-only.",
+            "Get piece geometry file",
+            R,
+            true,
+            "Write a piece's arrays to a binary OXYG file in a temporary folder and return its path and layout (offsets, types, counts). fields: positions, normals, indices (default) plus colors when painted; also mask, groups, hidden. Without id/index/name, the active piece. The folder keeps only the newest few files. Does not change the document.",
             &json!({"id": {"type": "integer"}, "index": {"type": "integer"}, "name": {"type": "string"}, "fields": {"type": "array", "items": {"type": "string"}}}),
             &[],
         ),
         tool(
             "set_geometry",
-            "Apply positions, vertex colors and/or mask from an OXYG file onto a piece (same format as get_geometry). One undo step. Vertex and triangle counts must match; normals, indices, groups and hidden in the file are ignored. Pass topology_version from get_geometry/scene_state to refuse a stale write. Omit id/index/name for the active piece. Use the same undo_group for consecutive writes to merge their undo entry.",
+            "Set piece geometry from file",
+            D,
+            false,
+            "Apply positions, vertex colors and/or mask from an OXYG file onto a piece (same format as get_geometry). One undo step. Vertex and triangle counts must match; normals, indices, groups and hidden in the file are ignored. With topology_version (from get_geometry or scene_state), a stale write is refused. Without id/index/name, the active piece. Consecutive writes with the same undo_group share one undo entry.",
             &json!({"path": {"type": "string"}, "id": {"type": "integer"}, "index": {"type": "integer"}, "name": {"type": "string"}, "topology_version": {"type": "integer"}, "undo_group": {"type": "string"}}),
             &["path"],
         ),
         tool(
             "get_viewport_state",
-            "Read the camera matrix, physical dimensions and view_token for a desktop viewport image. The matrix is column-major.",
+            "Get viewport camera",
+            R,
+            true,
+            "The camera matrix (column-major), physical pixel dimensions and view_token for a desktop viewport image.",
             &json!({}),
             &[],
         ),
         tool(
             "set_viewport_image",
+            "Show image over viewport",
+            W,
+            true,
             "Display a local file of top-to-bottom RGBA8 pixels (no header, non-premultiplied, sRGB RGB values), at the dimensions and view_token from get_viewport_state. It clears when the view or scene changes. Desktop, single viewport only.",
             &json!({"path": {"type": "string"}, "view_token": {"type": "string"}}),
             &["path", "view_token"],
         ),
-        tool("clear_viewport_image", "Remove the temporary desktop viewport image.", &json!({}), &[]),
+        tool(
+            "clear_viewport_image",
+            "Remove viewport image",
+            W,
+            true,
+            "Remove the temporary desktop viewport image.",
+            &json!({}),
+            &[],
+        ),
         tool(
             "patch_geometry",
-            "Set sparse absolute positions, colors or mask values as one undo step. Get indices and topology_version from get_geometry. Omitted arrays and unlisted vertices are untouched. Use the same undo_group for consecutive writes to one piece. Omit id/index/name for the active piece.",
+            "Patch piece geometry",
+            D,
+            false,
+            "Set sparse absolute positions, colors or mask values as one undo step. Indices and topology_version are the ones get_geometry reports. Omitted arrays and unlisted vertices are untouched. Consecutive writes to one piece with the same undo_group share one undo entry. Without id/index/name, the active piece.",
             &json!({
                 "id": {"type": "integer"}, "index": {"type": "integer"},
                 "name": {"type": "string"}, "topology_version": {"type": "integer"},
@@ -666,6 +850,9 @@ pub fn tool_defs() -> Vec<Value> {
             &["topology_version", "patch"],
         ),
     ]
+    .into_iter()
+    .chain(crate::control::tool_defs())
+    .collect()
 }
 
 #[cfg(test)]
@@ -681,5 +868,87 @@ mod tests {
         assert_eq!(brush_from_name("sharp_crease"), Some(BrushKind::SharpCrease));
         assert_eq!(brush_from_name(" Sharp Crease "), Some(BrushKind::SharpCrease));
         assert_eq!(brush_from_name("chisel"), None);
+    }
+
+    /// Phrases that tell the model how to behave rather than say what the
+    /// tool does. Claude's connector directory rejects such descriptions
+    /// (docs/connector-directory.md), and the in-app panel and the local
+    /// server get the same text.
+    const BEHAVIOUR_PHRASES: &[&str] = &[
+        "read this first",
+        "call this first",
+        "start with",
+        "poll",
+        "follow along",
+        "follow it with",
+        "you should",
+        "you must",
+        "you need to",
+        "make sure",
+        "be sure to",
+        "remember to",
+        "don't forget",
+        "always call",
+        "always use",
+        "never call",
+        "use this tool",
+        "prefer this",
+        "ask the user",
+        "tell the user",
+        "right away",
+        "important:",
+        "re-read",
+        "labeled agent",
+        "labelled agent",
+        "desktop app only",
+    ];
+
+    #[test]
+    fn every_tool_meets_the_connector_directory_rules() {
+        let defs = tool_defs();
+        let mut names = std::collections::HashSet::new();
+        for def in &defs {
+            let name = def["name"].as_str().expect("name");
+            assert!(names.insert(name.to_owned()), "{name} is listed twice");
+            assert!(!name.is_empty() && name.len() <= 64, "{name}: names are 1-64 characters");
+            assert!(name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'), "{name}");
+            let title = def["title"].as_str().unwrap_or_default();
+            assert!(!title.trim().is_empty(), "{name} has no title");
+            let notes = &def["annotations"];
+            assert_eq!(notes["title"], def["title"], "{name}");
+            let read = notes["readOnlyHint"].as_bool().unwrap_or_else(|| panic!("{name}: readOnlyHint"));
+            let destructive = notes["destructiveHint"].as_bool().unwrap_or_else(|| panic!("{name}: destructiveHint"));
+            assert!(notes["idempotentHint"].is_boolean() && notes["openWorldHint"] == false, "{name}");
+            assert!(!(read && destructive), "{name} can't be read-only and destructive");
+            // The app's own list of reads (run mid-stroke and during jobs) must agree.
+            assert_eq!(read, is_read_only(name), "{name}: readOnlyHint and is_read_only disagree");
+            let description = def["description"].as_str().unwrap_or_default();
+            assert!(description.len() >= 20, "{name}: say what it does");
+            let lower = description.to_lowercase();
+            for phrase in BEHAVIOUR_PHRASES {
+                assert!(!lower.contains(phrase), "{name}: description contains {phrase:?}: {description}");
+            }
+            assert_eq!(def["inputSchema"]["type"], "object", "{name}");
+        }
+        // The split mixed tools are gone; their parts are listed.
+        assert!(!names.contains("physics"));
+        for split in ["physics_get", "physics_set", "delete_piece", "remove_strokes", "edit_strokes", "piece_edit"] {
+            assert!(names.contains(split), "{split}");
+        }
+    }
+
+    #[test]
+    fn stroke_ops_go_to_the_tool_whose_hint_fits() {
+        assert!(matches!(
+            parse_action("edit_strokes", &json!({"op": "solo", "strokes": [1]})),
+            Ok(Action::EditStrokes(crate::strokes::StrokeOp::Solo { .. }))
+        ));
+        let err = parse_action("edit_strokes", &json!({"op": "delete", "strokes": [1]})).unwrap_err();
+        assert!(err.contains("remove_strokes"), "{err}");
+        assert!(matches!(
+            parse_action("remove_strokes", &json!({"op": "bake"})),
+            Ok(Action::EditStrokes(crate::strokes::StrokeOp::Bake))
+        ));
+        assert!(parse_action("remove_strokes", &json!({"op": "show_all"})).unwrap_err().contains("edit_strokes"));
     }
 }

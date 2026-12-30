@@ -4,7 +4,7 @@
 //! any other address.
 //!
 //! Inputs: `.oxb` projects (visible pieces), glTF (`.glb`/`.gltf`), OBJ, STL, PLY. Outputs: `.oxb`,
-//! glTF (`.glb`/`.gltf`), OBJ, STL, PLY, 3MF. Output files are written
+//! glTF (`.glb`/`.gltf`), OBJ, STL, PLY, 3MF, Blender `.blend`. Output files are written
 //! atomically; an input file is never overwritten in place.
 
 use oxy_doc::{Piece, PieceData, SceneData, format};
@@ -33,7 +33,8 @@ USAGE:
   oxybrush-cli addon    inspect <file.oxyaddon>
 
 Inputs:  .oxb project (visible pieces), .glb, .gltf, .obj, .stl, .ply, .fbx
-Outputs: .oxb, .glb, .gltf, .obj, .stl, .ply, .3mf (by extension; EXT defaults to glb)
+Outputs: .oxb, .glb, .gltf, .obj, .stl, .ply, .3mf, .blend (by extension; EXT defaults to glb)
+.blend opens in Blender 4.2 LTS and later: objects, parents, materials, UVs, vertex colour.
 Any command writing .glb/.gltf takes --compress meshopt|quantize|none:
   quantize  16-bit positions, 8-bit normals (KHR_mesh_quantization), about half
   meshopt   quantized + EXT_meshopt_compression, usually a fifth or less
@@ -352,14 +353,30 @@ fn save(pieces: &[Piece], out: &Path, input: &Path, opts: oxy_io::ExportOptions)
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         format::save(&scene, out).map_err(|e| format!("{}: {e}", out.display()))?;
+    } else if ext == "blend" {
+        let list: Vec<ExportPiece> = pieces.iter().map(|p| ExportPiece::new(&p.name, &p.mesh)).collect();
+        oxy_io::export_blend(&list, &blend_info(pieces), None, out).map_err(|e| format!("{}: {e}", out.display()))?;
     } else {
         let list: Vec<ExportPiece> = pieces.iter().map(|p| ExportPiece::new(&p.name, &p.mesh)).collect();
         oxy_io::export_pieces_with(&list, out, opts).map_err(|e| format!("{}: {e}", out.display()))?;
     }
     Ok(format!("wrote {} ({} piece(s), {tris} triangles)", out.display(), pieces.len()))
+}
+
+/// Parents and materials for a `.blend`: each piece's parent by its place in `pieces`.
+fn blend_info(pieces: &[Piece]) -> Vec<oxy_io::BlendPieceInfo> {
+    pieces
+        .iter()
+        .map(|p| oxy_io::BlendPieceInfo {
+            parent: p.parent.and_then(|id| pieces.iter().position(|q| q.id == id)),
+            material: Some(p.render_material),
+            ..Default::default()
+        })
+        .collect()
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -400,6 +417,7 @@ mod tests {
             vdm_base: None,
             physics: None,
             physics_bake: None,
+            groups: Default::default(),
             live_boolean: None,
         };
         format::save(&scene, &dir.join("in.oxb")).unwrap();
@@ -478,5 +496,24 @@ mod tests {
         assert!(run(&args(&["info"])).unwrap_err().contains("takes 1"));
         assert!(run(&[]).unwrap().contains("USAGE"));
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn converts_to_a_blend_file() {
+        let dir = std::env::temp_dir().join(format!("oxy-cli-blend-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let input = dir.join("in.obj");
+        let mut obj = Vec::new();
+        oxy_io::write_obj(&oxy_mesh::primitives::cube(2, 1.0), &mut obj).unwrap();
+        std::fs::write(&input, obj).unwrap();
+        let out = dir.join("out.blend");
+        let msg = run(&args(&["convert", &input.to_string_lossy(), &out.to_string_lossy()])).unwrap();
+        assert!(msg.contains("1 piece(s)"), "{msg}");
+        let bytes = std::fs::read(&out).unwrap();
+        assert_eq!(oxy_io::inspect_blend(&bytes).unwrap().header.version, 402);
+        let back = oxy_io::import_blend(&bytes).unwrap();
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].1.vertex_count(), oxy_mesh::primitives::cube(2, 1.0).vertex_count());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

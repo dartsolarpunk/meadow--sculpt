@@ -7,8 +7,12 @@ CONTRIBUTING.md and the documents it links win.
 
 ## Project in one paragraph
 
-OxyBrush is an open-source digital sculpting application in Rust
-(MIT OR Apache-2.0). Supported platforms: Windows 10/11, Linux (X11/Wayland)
+This repository is Meadow Sculpt, DART Meadow's sculpting app, built on
+OxyBrush, an open-source digital sculpting application in Rust. Meadow
+Sculpt's own code is proprietary (all rights reserved, `LICENSE-MEADOW`);
+the source is public for reference only. OxyBrush's code stays MIT OR
+Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`); `docs/LICENSING.md` lists
+which files are which. Supported platforms: Windows 10/11, Linux (X11/Wayland)
 and macOS 11+ (universal: Apple Silicon and Intel). Current status and plan:
 [docs/ROADMAP.md](docs/ROADMAP.md). Design rationale:
 [docs/rfcs/0001-oxybrush.md](docs/rfcs/0001-oxybrush.md).
@@ -27,9 +31,13 @@ crates/
   oxy-ztl      ZBrush format research tools (see "ZBrush rules" below)              (no GPU)
   oxy-update   opt-in update checks: release choice, verification, HTTPS, signing (no GPU)
   oxy-mcp      local MCP server for an on-machine AI agent (stdio and 127.0.0.1 only, no GPU)
+  oxy-claude   Claude panel engine: Messages API requests, streaming, tool loop, key store (HTTPS behind `network`, no GPU)
+  oxy-connector remote Claude connector, app side: WebSocket client to the relay, pairing, token store (wss behind `network`, no GPU)
+  oxy-relay    Rust model of the relay's pairing/token rules (not in the app, no network code, no GPU; the deployed relay is relay/)
   oxy-plugin   sandboxed in-app WebAssembly plugins: manifest, runtime, host API (no GPU)
   oxy-render   wgpu matcap renderer, camera
   oxy-app      winit + egui desktop app, binary `oxybrush`
+relay/         the Claude connector relay: a Cloudflare Worker in TypeScript, outside the Cargo workspace, never in the app
 docs/          ROADMAP.md, rfcs/, formats/zbrush/, releases/<tag>.md, images/
 packaging/     icons/ (generated), windows/ (Inno Setup), flatpak/, macos/ (app bundle + DMG)
 scripts/       check_corpus_ip.py (CI guard)
@@ -98,10 +106,19 @@ alone don't show visual regressions.
   Linux or macOS (that's why decimation is hand-written instead of using meshoptimizer).
   Exceptions: `winresource`, a Windows-only build dependency that degrades
   gracefully, and `ring` (via `ureq`/`rustls`) for the opt-in updater's
-  HTTPS, behind the `updater` feature ([RFC 0002](docs/rfcs/0002-updates.md)).
+  HTTPS, behind the `updater` feature ([RFC 0002](docs/rfcs/0002-updates.md)),
+  and for the Claude panel's, behind the `claude` feature ([RFC 0092](docs/rfcs/0092-claude-connector.md)).
 - **Licenses.** Dependencies and ported code must be MIT/Apache-2.0/BSD/
   zlib-compatible. **Never copy GPL code**, including Blender's; studying
   behavior and published papers is fine (cite the paper in a comment).
+  New Meadow Sculpt code is under `LICENSE-MEADOW` (proprietary); a new
+  crate gets `license-file = "../../LICENSE-MEADOW"` and `publish = false`
+  in its `Cargo.toml`. Keep OxyBrush's copyright, `LICENSE-MIT`,
+  `LICENSE-APACHE` and the change notice in `NOTICE`. After changing files,
+  run `python3 scripts/license_record.py` (rewrites `docs/LICENSING.md`);
+  after changing dependencies, run `python3 scripts/third_party_notices.py`
+  (rewrites the in-app third-party license list; a test fails until it is
+  current).
 - **Clean-room behavior.** Never consult leaked or decompiled proprietary
   code, and never read the source of copyleft (e.g. GPL) projects whose
   features we reimplement; use their public docs only and log it in
@@ -112,8 +129,8 @@ alone don't show visual regressions.
   UI or docs. Use generic names: voxel remesh, auto-retopology, armature
   spheres, pieces, vertex color. Naming ZBrush only to identify its file
   format or to compare features is fine.
-- **No telemetry. No network calls**, except two opt-in features, both off
-  by default, and both disabled in automated runs (`--screenshot`):
+- **No telemetry. No network calls**, except four opt-in features, all off
+  by default, and all disabled in automated runs (`--screenshot`):
   - the updater in `oxy-update` ([RFC 0002](docs/rfcs/0002-updates.md)):
     contacts only GitHub releases, sends nothing but a version User-Agent;
   - the local MCP server in `oxy-mcp` ([RFC 0003](docs/rfcs/0003-mcp.md)):
@@ -122,6 +139,25 @@ alone don't show visual regressions.
     interface, and every edit goes through the normal undo history labeled
     `Agent:` (`Plugin: <name>:` for a Python plugin, which gets its own
     loopback listener and token for each run).
+  - the Claude panel in `oxy-claude` / `oxy-app` (`claude` feature,
+    [RFC 0092](docs/rfcs/0092-claude-connector.md)): contacts only
+    `https://api.anthropic.com/v1/messages`, only after the user ticks *Let
+    Claude use the internet* and saves their own API key (stored in its own
+    file, mode 0600, never in settings or logs), and sends only the chat, tool
+    results and, while the user's *Share view with Claude* switch is on (off at
+    every launch, badge on the viewport), viewport pictures. Edits are labelled
+    `Claude:` in the undo history.
+  - the remote connector in `oxy-connector` / `oxy-app` (`connector` feature,
+    [RFC 0092 §6](docs/rfcs/0092-claude-connector.md#6-remote-connector-meadow-sculpt-in-the-claude-apps-connector-list)):
+    only after the user ticks *Let my Claude app control Meadow Sculpt*, the
+    app dials **out** over `wss://` to the relay address in its settings
+    (plain `ws://` only to this machine, for testing). It never listens. It
+    sends only answers to the tool calls of the Claude app the user paired
+    with the code it shows (the same tools as the Claude panel, pictures only
+    while *Share view* is on); a viewport badge shows while it is connected,
+    and the user can disconnect every Claude app or forget the device. The
+    device token lives in its own file (mode 0600). Edits are labelled
+    `Claude:`.
   Don't add any other network access.
 - **Performance is a feature.** Don't add work to the per-dab or per-frame
   path without measuring (`dab_timing`). Report numbers when you touch hot

@@ -519,6 +519,9 @@ pub struct Settings {
     pub ui_brightness: f32,
     pub brush_icon_color: BrushIconColor,
     pub brush_icon_custom: [u8; 3],
+    /// How the interface's icons are drawn: chrome and gold, or painted (flat
+    /// line icons and clay brush balls in `brush_icon_color`).
+    pub icon_style: IconStyle,
     /// Maximum triangles allowed during subdivision (0 = unlimited).
     pub max_triangles: usize,
     /// Default extrusion thickness for Mask Extract (in scene units).
@@ -552,6 +555,9 @@ pub struct Settings {
     /// Closing the transform gizmo (Done, another tool) puts back changes
     /// not applied with Apply. Off: closing keeps everything.
     pub gizmo_done_reverts: bool,
+    /// Transform gizmo snapping (on, per move/rotate/scale, steps), decimal
+    /// places in its fields and the size of its handles.
+    pub gizmo_snap: crate::gizmo_ops::SnapSettings,
     /// The gizmo pivot moves to the unmasked part after each change.
     pub gizmo_pivot_follows: bool,
     /// What orbiting turns around.
@@ -606,6 +612,10 @@ pub struct Settings {
     /// True when the settings file names `shelf_rail`. An older file (from before
     /// the icon rail) gets the rail folded and the wide shelf once. Not saved.
     pub shelf_rail_known: bool,
+    /// True when the settings file names `midnight_meadow`. An older file that
+    /// still has the previous default look (Dark Meadow) moves to Midnight
+    /// Meadow once; a theme the user picks after that stays. Not saved itself.
+    pub midnight_meadow_known: bool,
     /// The floating quick bar is folded to a small pill showing the brush.
     pub quick_bar_collapsed: bool,
     /// Remembered settings-panel width in points (0 = use the layout default).
@@ -807,10 +817,15 @@ pub enum ThemePreset {
     DarkMeadowSteel,
     /// Dark Meadow in warm smoked bronze.
     DarkMeadowBronze,
+    /// Meadow Sculpt's default: deep blue-purple-black panels with subtle
+    /// gradients, gold for what is active or selected, soft violet on hover,
+    /// chrome-and-gold icons and an indigo-black viewport.
+    MidnightMeadow,
 }
 
 impl ThemePreset {
-    pub const ALL: [ThemePreset; 14] = [
+    pub const ALL: [ThemePreset; 15] = [
+        ThemePreset::MidnightMeadow,
         ThemePreset::DarkMeadow,
         ThemePreset::DarkMeadowSteel,
         ThemePreset::DarkMeadowBronze,
@@ -829,6 +844,7 @@ impl ThemePreset {
 
     pub fn label(self) -> &'static str {
         match self {
+            ThemePreset::MidnightMeadow => "Midnight Meadow (Indigo & Gold)",
             ThemePreset::DarkMeadow => "Dark Meadow (Aerospace Graphite)",
             ThemePreset::DarkMeadowSteel => "Meadow Steel (Brushed Blue-Grey)",
             ThemePreset::DarkMeadowBronze => "Meadow Bronze (Smoked Bronze)",
@@ -848,6 +864,7 @@ impl ThemePreset {
 
     pub fn key(self) -> &'static str {
         match self {
+            ThemePreset::MidnightMeadow => "midnight_meadow",
             ThemePreset::DarkMeadow => "dark_meadow",
             ThemePreset::DarkMeadowSteel => "dark_meadow_steel",
             ThemePreset::DarkMeadowBronze => "dark_meadow_bronze",
@@ -877,7 +894,13 @@ impl ThemePreset {
     /// The Dark Meadow family: dark metal panels painted with a soft top-lit
     /// gradient, a thin highlight along their top edge and brushed-metal buttons.
     pub fn is_metal(self) -> bool {
-        matches!(self, ThemePreset::DarkMeadow | ThemePreset::DarkMeadowSteel | ThemePreset::DarkMeadowBronze)
+        matches!(
+            self,
+            ThemePreset::DarkMeadow
+                | ThemePreset::DarkMeadowSteel
+                | ThemePreset::DarkMeadowBronze
+                | ThemePreset::MidnightMeadow
+        )
     }
 
     /// The clay color the brush icons and other clay graphics take with this
@@ -886,6 +909,8 @@ impl ThemePreset {
         match self {
             // A rich electric steel blue that reads on near-black panels.
             ThemePreset::DarkMeadow => Some([70, 132, 224]),
+            // Soft violet, the theme's hover color, for painted clay icons.
+            ThemePreset::MidnightMeadow => Some([150, 118, 232]),
             // Cool ice blue-grey, like the steel it sits on.
             ThemePreset::DarkMeadowSteel => Some([132, 168, 206]),
             // Warm polished bronze.
@@ -919,7 +944,8 @@ impl ControlStyle {
             ThemePreset::Studio
             | ThemePreset::DarkMeadow
             | ThemePreset::DarkMeadowSteel
-            | ThemePreset::DarkMeadowBronze => ControlStyle::StudioBars,
+            | ThemePreset::DarkMeadowBronze
+            | ThemePreset::MidnightMeadow => ControlStyle::StudioBars,
             ThemePreset::Sculptor => ControlStyle::SculptorClay,
             _ => ControlStyle::Standard,
         }
@@ -963,7 +989,7 @@ impl ShadowStyle {
             | ThemePreset::DarkMeadow
             | ThemePreset::DarkMeadowSteel
             | ThemePreset::DarkMeadowBronze => ShadowStyle::Studio,
-            ThemePreset::Midnight => ShadowStyle::Midnight,
+            ThemePreset::Midnight | ThemePreset::MidnightMeadow => ShadowStyle::Midnight,
             _ => ShadowStyle::Standard,
         }
     }
@@ -1089,6 +1115,46 @@ impl AccentPreset {
             AccentPreset::Violet => [0xA8, 0x55, 0xF7],
             AccentPreset::Custom => custom,
         }
+    }
+}
+
+/// The viewport background of Midnight Meadow (edge, centre; linear RGB):
+/// indigo-black, a little lighter and more violet in the middle.
+pub const MIDNIGHT_MEADOW_BACKGROUND: ([f64; 3], [f64; 3]) = ([0.0045, 0.0035, 0.0125], [0.034, 0.025, 0.072]);
+/// Dark Meadow's graphite viewport (the default before Midnight Meadow).
+pub const DARK_MEADOW_BACKGROUND: ([f64; 3], [f64; 3]) = ([0.006, 0.007, 0.009], [0.040, 0.043, 0.050]);
+
+/// How the interface's icons are drawn (Theme window > Colors > Icons).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum IconStyle {
+    /// Silver chrome with gold for what is active: metal line icons and
+    /// chrome brush balls with the brush's effect in gold.
+    #[default]
+    Chrome,
+    /// The earlier painted icons: flat line icons and clay brush balls in the
+    /// Brush icons color.
+    Painted,
+}
+
+impl IconStyle {
+    pub const ALL: [IconStyle; 2] = [IconStyle::Chrome, IconStyle::Painted];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            IconStyle::Chrome => "Chrome & gold",
+            IconStyle::Painted => "Painted clay",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            IconStyle::Chrome => "chrome",
+            IconStyle::Painted => "painted",
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.key() == k)
     }
 }
 
@@ -1349,11 +1415,11 @@ impl Default for Settings {
             split_ratio: 0.5,
             custom_matcap: String::new(),
             background_style: oxy_render::BackgroundStyle::Gradient,
-            background: [0.006, 0.007, 0.009],
-            background_center: [0.040, 0.043, 0.050],
+            background: MIDNIGHT_MEADOW_BACKGROUND.0,
+            background_center: MIDNIGHT_MEADOW_BACKGROUND.1,
             focal_mm: oxy_render::default_focal_mm(),
             recent_files: Vec::new(),
-            theme: ThemePreset::DarkMeadow,
+            theme: ThemePreset::MidnightMeadow,
             atelier_workspace: Workspace::default(),
             atelier_shelf: true,
             theme_mix: ThemeMix::default(),
@@ -1367,6 +1433,7 @@ impl Default for Settings {
             ui_brightness: 0.0,
             brush_icon_color: BrushIconColor::Theme,
             brush_icon_custom: DEFAULT_BRUSH_ICON_RGB,
+            icon_style: IconStyle::Chrome,
             max_triangles: default_max_triangles(),
             extract_thickness: 0.02,
             extract_smooth: 2,
@@ -1383,6 +1450,7 @@ impl Default for Settings {
             progressive_viewport: false,
             undo_per_piece: false,
             gizmo_done_reverts: false,
+            gizmo_snap: crate::gizmo_ops::SnapSettings::default(),
             gizmo_pivot_follows: true,
             orbit_around: OrbitAround::Cursor,
             units: Units::Metric,
@@ -1405,6 +1473,7 @@ impl Default for Settings {
             settings_panel: true,
             shelf_collapsed: true,
             shelf_rail_known: true,
+            midnight_meadow_known: true,
             quick_bar_collapsed: false,
             inspector_width: 0.0,
             recipe_box: false,
@@ -1589,6 +1658,7 @@ impl Settings {
             + &self.brush_looks.iter().map(|l| format!("brush_look = {}\n", l.to_code())).collect::<String>()
             + &format!("undo_per_piece = {}\n", self.undo_per_piece)
             + &format!("gizmo_done_reverts = {}\n", self.gizmo_done_reverts)
+            + &format!("gizmo_snap = {}\n", self.gizmo_snap.to_code())
             + &format!("gizmo_pivot_follows = {}\n", self.gizmo_pivot_follows)
             + &format!("orbit_around = {}\n", self.orbit_around.key())
             + &format!("units = {}\nscene_unit_mm = {}\n", self.units.key(), self.scene_unit_mm)
@@ -1624,6 +1694,7 @@ impl Settings {
             + &format!("narrow_shelf = {}\n", self.narrow_shelf)
             + &format!("slim_touch = {}\n", self.slim_touch)
             + &format!("show_splash = {}\n", self.show_splash)
+            + &format!("icon_style = {}\nmidnight_meadow = true\n", self.icon_style.key())
             + &format!(
                 "shelf_collapsed = {}\nshelf_rail = true\nquick_bar_collapsed = {}\n",
                 self.shelf_collapsed, self.quick_bar_collapsed
@@ -1717,7 +1788,12 @@ impl Settings {
     /// Parse; anything missing, unknown or invalid keeps its default.
     pub fn from_text(text: &str) -> Settings {
         // `slim_touch_known` is set again below if the file names `slim_touch`.
-        let mut s = Settings { slim_touch_known: false, shelf_rail_known: false, ..Settings::default() };
+        let mut s = Settings {
+            slim_touch_known: false,
+            shelf_rail_known: false,
+            midnight_meadow_known: false,
+            ..Settings::default()
+        };
         for line in text.lines() {
             let line = line.trim();
             if line.starts_with('#') {
@@ -1978,6 +2054,8 @@ impl Settings {
                         s.brush_icon_color = c;
                     }
                 }
+                "icon_style" => s.icon_style = IconStyle::from_key(v).unwrap_or(s.icon_style),
+                "midnight_meadow" => s.midnight_meadow_known = true,
                 "brush_icon_custom" => {
                     if let Some(c) = parse_u8_rgb(v) {
                         s.brush_icon_custom = c;
@@ -2029,6 +2107,7 @@ impl Settings {
                 }
                 "undo_per_piece" => s.undo_per_piece = v.parse().unwrap_or(s.undo_per_piece),
                 "gizmo_done_reverts" => s.gizmo_done_reverts = v.parse().unwrap_or(s.gizmo_done_reverts),
+                "gizmo_snap" => s.gizmo_snap = crate::gizmo_ops::SnapSettings::from_code(v).unwrap_or(s.gizmo_snap),
                 "gizmo_pivot_follows" => s.gizmo_pivot_follows = v.parse().unwrap_or(s.gizmo_pivot_follows),
                 "orbit_around" => s.orbit_around = OrbitAround::from_key(v).unwrap_or(s.orbit_around),
                 "units" => s.units = Units::from_key(v).unwrap_or(s.units),
@@ -2140,6 +2219,17 @@ impl Settings {
                 _ => {}
             }
         }
+        if !s.midnight_meadow_known && s.theme == ThemePreset::DarkMeadow {
+            // A file from before Midnight Meadow still on the previous default
+            // look moves to it once, and its viewport too where that was still
+            // Dark Meadow's graphite. Once only: the file names
+            // `midnight_meadow` from the next save on, so Dark Meadow picked
+            // again stays.
+            s.theme = ThemePreset::MidnightMeadow;
+            if (s.background, s.background_center) == DARK_MEADOW_BACKGROUND {
+                (s.background, s.background_center) = MIDNIGHT_MEADOW_BACKGROUND;
+            }
+        }
         if !s.shelf_rail_known {
             // A file from before the icon rail: start with the shelf folded to the rail,
             // and open it as the wide shelf (the slim touch layout used to pick the narrow
@@ -2193,6 +2283,35 @@ mod tests {
     }
 
     #[test]
+    fn a_file_on_the_old_dark_meadow_default_moves_to_midnight_meadow_once() {
+        // Saved before Midnight Meadow, still on the previous default look and viewport.
+        let old = "theme = dark_meadow\naccent = amber\nbackground = 0.006, 0.007, 0.009\n\
+                   background_center = 0.04, 0.043, 0.05\nbrush_icon_color = theme\n";
+        let s = Settings::from_text(old);
+        assert!(!s.midnight_meadow_known);
+        assert_eq!(s.theme, ThemePreset::MidnightMeadow, "moved to the new default look");
+        assert_eq!((s.background, s.background_center), MIDNIGHT_MEADOW_BACKGROUND, "and its viewport");
+        assert_eq!(s.icon_style, IconStyle::Chrome, "with the chrome-and-gold icons");
+        // Once only: Dark Meadow chosen again after that is kept.
+        let again = Settings { theme: ThemePreset::DarkMeadow, ..s };
+        let text = again.to_text();
+        assert!(text.contains("midnight_meadow = true"));
+        let back = Settings::from_text(&text);
+        assert!(back.midnight_meadow_known);
+        assert_eq!(back.theme, ThemePreset::DarkMeadow);
+        // A theme the user picked before stays, and so does a viewport color of their own.
+        let steel = Settings::from_text("theme = dark_meadow_steel\n");
+        assert_eq!(steel.theme, ThemePreset::DarkMeadowSteel);
+        let own = Settings::from_text("theme = dark_meadow\nbackground = 0.2, 0.1, 0.0\n");
+        assert_eq!((own.theme, own.background), (ThemePreset::MidnightMeadow, [0.2, 0.1, 0.0]));
+        // A fresh install starts on Midnight Meadow, and the painted icons round-trip.
+        assert_eq!(Settings::default().theme, ThemePreset::MidnightMeadow);
+        let painted = Settings { icon_style: IconStyle::Painted, ..Settings::default() };
+        assert_eq!(Settings::from_text(&painted.to_text()).icon_style, IconStyle::Painted);
+        assert_eq!(Settings::from_text("icon_style = sparkly\n").icon_style, IconStyle::Chrome);
+    }
+
+    #[test]
     fn a_file_from_before_the_icon_rail_gets_the_rail_and_the_wide_shelf_once() {
         // The slim touch layout's first start used to save the narrow one-column shelf.
         let old = "layout = touch\nslim_touch = true\nnarrow_shelf = true\nshelf_collapsed = false\n";
@@ -2224,8 +2343,8 @@ mod tests {
     }
 
     #[test]
-    fn studio_theme_is_saved_and_graphite_stays_the_default() {
-        assert_eq!(Settings::default().theme, ThemePreset::DarkMeadow);
+    fn studio_theme_is_saved_and_midnight_meadow_stays_the_default() {
+        assert_eq!(Settings::default().theme, ThemePreset::MidnightMeadow);
         let s = Settings { theme: ThemePreset::Studio, ..Settings::default() };
         assert!(s.to_text().contains("theme = studio"));
         assert_eq!(Settings::from_text(&s.to_text()).theme, ThemePreset::Studio);
@@ -2467,6 +2586,7 @@ mod tests {
             ui_brightness: -0.1,
             brush_icon_color: BrushIconColor::Accent,
             brush_icon_custom: [4, 5, 6],
+            icon_style: IconStyle::Painted,
             max_triangles: 48_000_000,
             extract_thickness: 0.035,
             extract_smooth: 3,
@@ -2486,6 +2606,13 @@ mod tests {
             brush_looks: vec![oxy_sculpt::BrushPreset::new("Clay", BrushKind::Clay)],
             undo_per_piece: false,
             gizmo_done_reverts: true,
+            gizmo_snap: crate::gizmo_ops::SnapSettings {
+                on: true,
+                kinds: [true, false, true],
+                steps: crate::pose::Snap { step: 0.25, angle: 15f32.to_radians(), scale: 0.1 },
+                decimals: 2,
+                handle_scale: 1.5,
+            },
             gizmo_pivot_follows: false,
             orbit_around: OrbitAround::LastStroke,
             units: Units::Imperial,
@@ -2513,6 +2640,7 @@ mod tests {
             settings_panel: false,
             shelf_collapsed: true,
             shelf_rail_known: true,
+            midnight_meadow_known: true,
             quick_bar_collapsed: true,
             inspector_width: 312.0,
             recipe_box: false,
@@ -2551,7 +2679,12 @@ mod tests {
         // An empty file differs only in not naming `slim_touch` (an older file).
         assert_eq!(
             Settings::from_text(""),
-            Settings { slim_touch_known: false, shelf_rail_known: false, ..Settings::default() }
+            Settings {
+                slim_touch_known: false,
+                shelf_rail_known: false,
+                midnight_meadow_known: false,
+                ..Settings::default()
+            }
         );
         // A bad color or style keeps the default backdrop (the one screenshots use).
         let bad = Settings::from_text(

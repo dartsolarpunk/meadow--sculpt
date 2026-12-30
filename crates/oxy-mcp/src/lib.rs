@@ -5,6 +5,8 @@
 //! socket. Neither path makes an outbound connection. See
 //! `docs/rfcs/0003-mcp.md`.
 
+pub mod activity;
+pub mod control;
 mod protocol;
 mod session;
 pub mod state;
@@ -23,11 +25,11 @@ pub trait Host: Send {
     fn call_tool(&mut self, name: &str, arguments: &serde_json::Value) -> tools::ToolResult;
 }
 
-pub use protocol::{Identity, ServerState, handle_message};
+pub use protocol::{Identity, ServerState, call_result, handle_message};
 pub use session::HeadlessSession;
 pub use stroke::{MaskOp, Space, StrokeParams, apply_samples, build_samples, primitive};
 pub use strokes::{StrokeOp, parse_stroke_op};
-pub use tools::{Action, CameraSet, ToolResult, brush_from_name, is_read_only, parse_action};
+pub use tools::{Action, CameraSet, ToolResult, brush_from_name, is_read_only, parse_action, tool_defs};
 pub use transport::{
     Control, Loopback, forward_message, new_token, parse_attach, read_frame, serve_loopback, serve_stdio,
     serve_stdio_attach, write_frame,

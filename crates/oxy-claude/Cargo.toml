@@ -1,0 +1,24 @@
+[package]
+name = "oxy-claude"
+description = "Claude in the app: Messages API requests, streaming, the tool loop and API key storage"
+version.workspace = true
+edition.workspace = true
+# Meadow Sculpt's own code: proprietary, all rights reserved (docs/LICENSING.md).
+license-file = "../../LICENSE-MEADOW"
+publish = false
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+# HTTPS to api.anthropic.com. Without it the crate has no network code at all
+# (requests, streaming, the tool loop and key storage still build and test,
+# with any `Transport`), so a build can ship without the Claude panel's
+# network access. Same stack as the updater: ureq + rustls (+ ring).
+network = ["dep:ureq"]
+
+[dependencies]
+serde_json.workspace = true
+ureq = { workspace = true, optional = true }
+
+[lints]
+workspace = true

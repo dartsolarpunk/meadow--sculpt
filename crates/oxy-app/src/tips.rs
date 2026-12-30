@@ -110,6 +110,7 @@ commands! {
     DrapeGarment => "Drape garment…", "", "Simulate the active piece as cloth (Tessera solver) falling onto the other visible pieces, baked onto the timeline: fabric presets, pins from the mask, a height or a face group, wind. Play or scrub it on the play bar, Apply a frame as one undo step; change a setting and Rebake.";
     ClothBrush => "Cloth Brush", "", "Toggle the Cloth Brush. Drag on the mesh to pull local folds.";
     DenseCloth => "Allow dense cloth meshes", "", "Raise the cloth mesh limit from 24,000 to 250,000 triangles for this session. Dense cloth can take longer to preview.";
+    ClaudePanel => "Claude…", "", "Chat with Claude, who can run the app for you: menus, brushes, pieces, physics and strokes, each step undoable. Uses your own Anthropic API key; off until you turn it on.";
     SurfaceNoiseWindow => "Surface Noise…", "", "Open Surface Noise: displace the whole piece along its normals with procedural noise (scale, strength, octaves, seed, pattern). Preview live; Apply bakes one undo step. Masked parts stay put.";
     OxyMorph => "OxyMorph (Beta)…", "", "Sculpt matched variants side by side, paint the live blend, and create a new piece from the mix.";
     ScaleCoverWindow => "Scale cover…", "", "Open Scale cover (Dino mode): place overlapping scale plates on the active piece with surface instances. Pick a built-in plate (or types by face group), Flow / scatter-on-mask / scatter-on-group placement, then Apply. Edit source and Make real as with Instances.";
@@ -803,8 +804,7 @@ pub mod plain {
     pub const ZOOM: &str = "Drag up or down to zoom. You can also use the mouse wheel.";
     pub const AXIS_GIZMO: &str = "Click an axis end to view the model from that side, or drag to orbit.";
     pub const GIZMO_DONE: &str = "Close the transform gizmo; your changes stay. (With Preferences > General > \"Closing the gizmo puts back changes not applied\" on, changes you haven't applied are put back, like Cancel.)";
-    pub const GIZMO_SNAP: &str =
-        "Snap gizmo drags to steps (set them in Pivot). Holding Shift while dragging snaps too.";
+    pub const GIZMO_SNAP: &str = "Snap gizmo drags to steps. Move, Rotate and Scale snap on their own (the toggles next to Snap); set the steps in Steps. Holding Shift while dragging snaps all three.";
     pub const GIZMO_APPLY: &str = "Keep the changes made with the gizmo (and any typed values), and count from zero again. \
         The fields show the total since the gizmo opened or the last Apply; type a value and press Enter to make it exactly that.";
     pub const SIZE_ON_SCREEN: &str =
@@ -1020,6 +1020,7 @@ pub mod plain {
     pub const CHANGELOG: &str = "Open the changelog on the web.";
     pub const SPLASH: &str = "Open the start splash: the night meadow, new sculpt shapes, recent files and help links.";
     pub const ABOUT: &str = "Version, license, and the computer Meadow Sculpt is running on.";
+    pub const LICENSES: &str = "Meadow Sculpt's license, OxyBrush's licenses and notice, and the licenses of the fonts, assets and libraries in the app. Works offline.";
     pub const CHECK_NOW: &str = "Look for a new version now.";
     pub const SKIP_VERSION: &str = "Do not offer this version again.";
     pub const INSTALL: &str = "Install the downloaded version and restart.";

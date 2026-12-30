@@ -81,6 +81,7 @@ pub enum MenuId {
     Changelog,
     Splash,
     About,
+    Licenses,
     CustomizeMenus,
     WorkspaceProfiles,
     ImportLayout,
@@ -560,6 +561,8 @@ fn tools_menu(ed: &Editor, busy: bool) -> Vec<Node> {
         }
     }
     vec![
+        cmd(Cmd::ClaudePanel, "Claude…"),
+        Node::Separator,
         cmd(Cmd::Measure, "Measure…"),
         cmd(Cmd::DeformWindow, "Deform…"),
         cmd(Cmd::ClothFilter, "Cloth Filter…"),
@@ -753,7 +756,8 @@ fn help_menu(ed: &Editor) -> Vec<Node> {
         cmd(Cmd::CheckUpdates, "Check for updates…"),
         item(MenuId::TestingGuide, "Testing guide (online)"),
         item(MenuId::Changelog, "Changelog"),
-        // About OxyBrush is in the application menu on macOS.
+        item(MenuId::Licenses, "Licenses & credits"),
+        // About Meadow Sculpt is in the application menu on macOS.
     ]
 }
 
@@ -840,6 +844,7 @@ pub fn activate(ed: &mut Editor, ctx: &egui::Context, id: MenuId) -> Option<UiAc
         MenuId::Changelog => open(format!("{REPO_URL}/blob/main/CHANGELOG.md")),
         MenuId::Splash => ed.open_splash(),
         MenuId::About => ed.show_about = true,
+        MenuId::Licenses => ed.licenses.open = true,
         MenuId::CustomizeMenus => ed.show_custom_menus = true,
         MenuId::WorkspaceProfiles => crate::workspace_profiles::open(ctx, ed),
         MenuId::ImportLayout => return Some(UiAction::ImportLayout),

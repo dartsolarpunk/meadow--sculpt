@@ -167,6 +167,7 @@ fn first_use(g: &Geometry) -> Geometry {
         uvs: g.uvs.clone(),
         pins: g.pins.as_ref().map(|p| pick(p)),
         frame_targets: g.frame_targets,
+        group_path: g.group_path.clone(),
     }
 }
 
@@ -205,6 +206,7 @@ fn split_seams(g: &Geometry) -> Option<Geometry> {
         uvs: Some(uvs.clone()),
         pins: g.pins.as_ref().map(|p| pick(p)),
         frame_targets: g.frame_targets,
+        group_path: g.group_path.clone(),
     })
 }
 
@@ -493,10 +495,11 @@ fn build(
         buffers.push(json!({"byteLength": bin.fallback_len.next_multiple_of(4),
             "extensions": {"EXT_meshopt_compression": {"fallback": true}}}));
     }
+    let roots = group_nodes(geoms, &mut nodes);
     let mut doc = json!({
         "asset": {"version": "2.0", "generator": format!("OxyBrush {}", env!("CARGO_PKG_VERSION"))},
         "scene": 0,
-        "scenes": [{"nodes": (0..geoms.len()).collect::<Vec<_>>()}],
+        "scenes": [{"nodes": roots}],
         "nodes": nodes,
         "meshes": meshes,
         "accessors": accessors,
@@ -526,6 +529,46 @@ fn build(
         doc["extensionsUsed"] = json!(used);
     }
     (doc, bin.data)
+}
+
+/// The pieces' groups as nodes without a mesh, holding their pieces' nodes
+/// and their subgroups' nodes as children, added after the pieces' nodes
+/// (so a piece's node is still its geometry's place). Returns the scene's
+/// root nodes: top groups and pieces in no group, in the order they first
+/// appear. Groups have no transform, so every piece stays where it is.
+fn group_nodes(geoms: &[Geometry], nodes: &mut Vec<Value>) -> Vec<usize> {
+    let mut groups: Vec<(Vec<String>, usize)> = Vec::new();
+    let mut roots = Vec::new();
+    let add_child = |nodes: &mut Vec<Value>, parent: usize, child: usize| {
+        let node = nodes[parent].as_object_mut().expect("group node");
+        let children = node.entry("children").or_insert_with(|| json!([]));
+        children.as_array_mut().expect("children").push(json!(child));
+    };
+    for (i, g) in geoms.iter().enumerate() {
+        let mut parent: Option<usize> = None;
+        for depth in 1..=g.group_path.len() {
+            let path = &g.group_path[..depth];
+            let node = match groups.iter().find(|(p, _)| p.as_slice() == path) {
+                Some(&(_, n)) => n,
+                None => {
+                    let n = nodes.len();
+                    nodes.push(json!({"name": path[depth - 1], "extras": {"meadow_group": true}}));
+                    groups.push((path.to_vec(), n));
+                    match parent {
+                        Some(p) => add_child(nodes, p, n),
+                        None => roots.push(n),
+                    }
+                    n
+                }
+            };
+            parent = Some(node);
+        }
+        match parent {
+            Some(p) => add_child(nodes, p, i),
+            None => roots.push(i),
+        }
+    }
+    roots
 }
 
 /// Binary glTF (`.glb`).

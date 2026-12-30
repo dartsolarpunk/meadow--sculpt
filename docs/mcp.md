@@ -172,7 +172,21 @@ server-sent-events stream; use `--attach` for clients that require one.
 | `get_viewport_state` | Returns physical pixel dimensions, camera, and a `view_token` for the current view. Single desktop viewport only. |
 | `set_viewport_image` / `clear_viewport_image` | Shows or removes a temporary image over that viewport. Set uses a local raw RGBA8 file and the matching `view_token`. |
 | `list_strokes` | The active piece's living strokes and stroke groups (ids, brush, strength, group), or `enabled: false` while Living strokes is off. Desktop app only |
-| `edit_strokes` | One Strokes window action by `op`: `set_strength`, `delete`, `solo`, `show_all`, `keep_unmasked`, `group`, `add_to_group`, `remove_from_group`, `group_strength`, `group_visible`, `rename_group`, `merge_groups`, `ungroup`, `delete_group`, `bake`, `mirror`, `split_by_side`, `sculpt_into`. Same JSON as the plugin API's [`stroke_command`](plugins/api-reference.md#living-strokes-read_scene-edit_strokes-4). Desktop app only |
+| `scene_summary` | Everything loaded and running as JSON: tabs and files, pieces (bounds, subdivision levels, fur, parent, physics role), brush, symmetry, physics and bake state, the running operation, recent undo steps, the status line, whether the view is shared. Desktop app only |
+| `activity` | The live feed since a cursor: operations started and finished (with timings and results), undo steps by the user or agents, undo, tabs opened/closed/saved, status messages, tool calls. `{since, limit}` → `{cursor, entries, truncated, more}`. Desktop app only |
+| `view_snapshot` | The viewport as PNG **only while the user has switched on Share view with Claude** (a badge shows on the viewport); an error otherwise. Desktop app only |
+| `list_commands` / `run_command` | Every command-palette command (id, name, what it does, menu path, shortcut), optional `query`; run one by id exactly as the palette does. Commands that open a file chooser refuse (use `open`/`import`/`save`/`export`). Desktop app only |
+| `list_menus` / `run_menu` | The menus as paths (`View › Shading › X-ray`) with enabled and checked state; choose one by path (`>` works too). Items that open web pages, the file manager or the clipboard, or run or install outside code, refuse. Desktop app only |
+| `transform_piece` | `translate`, `rotate_deg`, `scale` (number or `[x, y, z]`) about the gizmo pivot, one undo step. Desktop app only |
+| `piece_edit` | `op` rename (`new_name`), show, hide, solo, duplicate. Rename and visibility aren't undo steps, as in the Pieces list. Desktop app only |
+| `delete_piece` | Deletes a piece (by id, index or name; the active piece by default), one undo step. Desktop app only |
+| `physics_get` | Physics settings, piece roles and the bake/play state as JSON. Desktop app only |
+| `physics_set` | `settings` (the fields to change) or `role` none/collider/cloth/hair for a piece with `options`; one undo step. Desktop app only |
+| `physics_playback` | `op` play, pause, frame (`frame`), stop_bake (keeps the frames finished so far). Desktop app only |
+| `physics_bake` | `op` bake (in the background, replacing earlier baked frames) or clear_cache. Desktop app only |
+| `physics_apply_frame` | Keeps the frame on screen as the pieces' shape, one undo step. Desktop app only |
+| `edit_strokes` | One Strokes window action that removes nothing, by `op`: `set_strength`, `solo`, `show_all`, `group`, `add_to_group`, `remove_from_group`, `group_strength`, `group_visible`, `rename_group`, `merge_groups`, `ungroup`, `mirror`, `split_by_side`, `sculpt_into`. Same JSON as the plugin API's [`stroke_command`](plugins/api-reference.md#living-strokes-read_scene-edit_strokes-4). Desktop app only |
+| `remove_strokes` | The Strokes window actions that remove: `delete`, `delete_group`, `keep_unmasked`, `bake`. Same JSON as `edit_strokes`. Desktop app only |
 
 `stroke` points are `[x, y]` in viewport pixels (top-left origin) or
 `[x, y, z]` in world units. Take a screenshot first when working in the
@@ -219,8 +233,42 @@ The image clears when the view or scene changes. [RFC 0053](rfcs/0053-mcp-geomet
 The [Python SDK](../python/README.md) wraps these tools, reads OXYG files
 into arrays, and provides `follow_changes()` to iterate over events.
 
+`list_commands` and `list_menus` read the app's own command palette and
+menu model, so new features are reachable without new tools. Calls that
+watch or stop a running operation (`activity`, `scene_summary`,
+`physics_get`, `physics_playback` `stop_bake`) run during it; other edits wait for it.
+
+Every tool in `tools/list` has a `title` and `annotations`: `readOnlyHint`
+(true for the reads above), `destructiveHint` (true for tools that change or
+remove the user's sculpt data or files, even undoably: `stroke`, `mask`,
+`remesh`, `decimate`, `subdivide`, `transform_piece`, `delete_piece`,
+`remove_strokes`, `physics_bake`, `physics_apply_frame`, `undo`, `redo`,
+`open`, `save`, `export`, `set_geometry`, `patch_geometry`, `run_command`,
+`run_menu`), `idempotentHint`, and `openWorldHint: false`. Clients such as
+Claude may ask before running a destructive tool.
+
+**Changed in this version:** `physics` was split into `physics_get`,
+`physics_set`, `physics_playback`, `physics_bake` and
+`physics_apply_frame`; deleting a piece moved from `piece_edit` to
+`delete_piece`; and `delete`, `delete_group`, `keep_unmasked` and `bake`
+moved from `edit_strokes` to `remove_strokes`. The old forms answer with an
+error naming the new tool.
+
+## Claude inside the app
+
+**Tools > Claude…** uses these same tools from a chat panel in the app,
+in-process (no socket), with the user's own Anthropic API key. Its edits are
+labelled `Claude:`. It doesn't offer `screenshot` (it has the gated
+`view_snapshot`), the raw geometry-file tools, or `changes`/`scene_state`
+(it has `activity`/`scene_summary`). See the README and
+[RFC 0092](rfcs/0092-claude-connector.md).
+
 ## What the agent cannot do
 
 - Reach any host but this machine's loopback, or any port you did not opt into.
 - See the token from inside a tool. You paste it into the client yourself.
 - Bypass undo. If a stroke was wrong, `undo` (or Ctrl+Z) removes it.
+- See the viewport through `view_snapshot` unless the user has switched on
+  Share view with Claude.
+- Open a file chooser, a web page or the file manager, use the clipboard, or
+  run or install Python plugins and add-ons through `run_command`/`run_menu`.

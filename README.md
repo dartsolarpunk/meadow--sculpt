@@ -1,4 +1,4 @@
-<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a chrome DART Meadow M and an orange leaf in front of a sphere draped in matte navy, teal, emerald and violet velvet, on a dark matte glass tile"></p>
+<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a chrome DART Meadow M with a gold leaf over a sculpted night meadow of teal and emerald hills, a winding path and purple and orange flowers, under an indigo-violet sky"></p>
 <h1 align="center">Meadow Sculpt</h1>
 <p align="center">Digital sculpting for Android, Windows, macOS and Linux, by DART Meadow.<br>Built on <a href="https://github.com/crisprintsstuff/OxyBrush">OxyBrush</a>.</p>
 
@@ -11,9 +11,18 @@ What Meadow Sculpt adds:
 
 - **Android.** The whole app runs natively on phones and tablets (arm64) and on Chromebooks and emulators (x86_64), drawing
   with Vulkan or OpenGL ES through wgpu, with the touch layout on by default.
-- **The DART Meadow look.** Navy glass panels, a gold accent and a navy viewport (Theme window > Looks > Meadow). The
-  other OxyBrush looks are all still there.
-- **A night-meadow welcome.** Tapping the icon opens on the Dark Meadow backdrop with the icon in the middle (no white
+- **The Midnight Meadow look (default).** Deep blue-purple-black panels with soft gradients, gold for whatever is
+  active or selected, soft violet on hover and an indigo-black viewport, with a chrome-and-gold icon set: silver
+  metal icons with gold accents, the brushes as chrome balls with their effect picked out in gold, and the play bar
+  transport and Live switch to match. **Settings > Appearance > Colors > Icons** switches back to the painted icons
+  (flat line icons and the clay brush balls). Dark Meadow, Meadow Steel, Meadow Bronze, Meadow Navy and the other
+  OxyBrush looks are all still there (Theme window > Looks); an install still on the old Dark Meadow default moves to
+  Midnight Meadow once.
+- **The Midnight Meadow icon.** The chrome logo M with a gold leaf over a sculpted meadow, on the desktop, the Android
+  launcher (adaptive, with a themed monochrome layer) and the launch splash, plus a wordmark
+  (`packaging/meadow/meadow-sculpt-wordmark.png`). All of it is rendered procedurally by
+  `python3 packaging/meadow/make-icon.py` (numpy and Pillow, no external renderer).
+- **A night-meadow welcome.** Tapping the icon opens on the Midnight Meadow backdrop with the icon in the middle (no white
   flash), then goes straight into the app with a start splash over it: a card where the icon's meadow, tree,
   mantis, hummingbird (its wings beating in a fast figure-eight blur, like the studio site's) and butterflies come
   to life under the wordmark and version, with a new sculpt from a base
@@ -30,6 +39,32 @@ What Meadow Sculpt adds:
 
 Projects you save go to **Documents/Meadow Sculpt** (or the app's own files folder if the system doesn't allow that).
 To open a mesh or project, copy it into that folder first; the Open window lists what's there.
+
+## Remesh and Booleans from Tessera
+
+Projection Remesh and Boolean Projection are Rust ports of the two topology tools of the
+Tessera Projection Blender add-on (`oxy_topo::tessera`), so they run on the tablet without Blender:
+
+- **Mesh → Projection Remesh (Tessera)…** (also next to OxyRemesh in the retopology panel) opens
+  the Tessera window. Projection Remesh turns the active piece into quads and projects every new
+  vertex back onto the original surface, so the shape doesn't drift: triangles are paired into
+  quads, then the vertices are relaxed toward creases, small features and tight curves (the Arc
+  Edge curvature scale) and put back on the surface. **Resolution** 1 keeps about the same
+  detail, below 1 reduces (the piece is decimated first), above 1 adds detail in whole
+  subdivision steps; **All quads** leaves no triangles. **Keep sharp edges** and **Keep open
+  borders** hold those vertices in place. **Symmetry** can find the mirror plane on its own (any
+  position or rotation) or use X, Y or Z, then make the untrusted side match the trusted one.
+  Vertex color, mask and face groups follow; UVs are not carried over yet. One undo step.
+- **Boolean Projection** (same window, or **Boolean Projection…** next to the Boolean buttons in
+  the Pieces panel) adds, subtracts or keeps the overlap of the active piece and another one
+  through a volume, then projects every vertex back onto the exact surfaces of both pieces, with
+  the vertices along the seam pulled onto the line where the surfaces cross, so the seam is
+  crisp instead of rounded. **Retessellate** runs Projection Remesh on the result. The other
+  piece is used up unless **Keep the other piece** is ticked. One undo step.
+- Measured on a 200,000-triangle sculpt (4 shared desktop cores; a tablet will be slower):
+  Projection Remesh about 1.2 s at resolution 1, 0.7 s at 0.25, 2.3 s at 2; a Boolean
+  Projection union of two 100,000-triangle pieces about 1.5 s, 4 s with retessellation.
+  `cargo run --release -p oxy-topo --example tessera_timing` repeats it.
 
 ## Physics from Tessera
 
@@ -77,6 +112,46 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   and so is the bake (`PBAK`, compact: 16 bits per axis per point a frame for cloth, one heading
   per fur guide a frame, then LZ4), so a reopened project plays straight away. A bake saved
   after edits, or that no longer matches its pieces, opens as out of date.
+- **Live physics:** the **Live** switch on the play bar makes play simulate cloth and hair in real
+  time instead of playing a bake. The solver runs a few frames ahead of the playhead on its own
+  thread, and every frame it makes is kept, so you can scrub back, **Apply frame**, save the
+  project or export to Blender exactly as with a bake. Change a setting, move or sculpt a
+  collider while it plays (or while paused on a frame) and the simulation carries on from the
+  frame on screen with the change: earlier frames stay, later ones are simulated again. Scrubbing
+  ahead of the solver makes it catch up to the playhead. Playback waits for the solver rather than
+  skipping frames (the dot on the switch turns amber and the bar says **Simulating…**), and on a
+  slow device the solve gets lighter in steps to keep up (**Lighter**); a **Bake** still gives the
+  full quality. Turning Live off keeps the frames simulated so far.
+
+## Blender: send scenes with physics, open and save .blend files
+## Groups, the transform gimbal and Boolean tools
+
+- **Groups in the Pieces list.** **+ Group** (next to **+ Add**) makes a group holding the active piece and the pieces
+  you Ctrl/Cmd+clicked; with nothing picked it makes an empty one. Drag pieces onto a group row (or right-click a
+  piece > **Move to group…**) to put them in; drag a group onto another to nest it. Each group row folds open or shut,
+  hides or shows everything in it (eye), and locks it (padlock: nothing inside can be sculpted, moved, typed into,
+  used by a Boolean or deleted). Double-click the name to rename it. Right-click a group for **New group inside**,
+  **Put this group in…**, **Ungroup (keep the pieces)**, **Delete group and its pieces** and the Boolean tools on
+  the group. Every change is one undo step (folding is not). A piece parented under another piece is in its
+  parent's group. Groups are saved in projects (a new `GRPS` section that older versions skip).
+- **Move a group as one.** Click a group's name: its pieces become the pick, and the transform gizmo (**T**) moves,
+  turns and scales them together, as one undo step per drag. The gizmo bar then shows **Move / Rotate / Scale**
+  fields for all of them (world axes, about their middle); **Apply** or Enter applies them as one undo step.
+- **The gimbal on each object** is the combined gizmo: arrows move along an axis, squares move in a plane, the centre
+  dot moves in the view, the coloured rings turn about an axis and the outer ring about the view, the cubes scale
+  along an axis and the circle round the centre scales evenly. Its bar has the typed values for the piece.
+- **Snapping.** **Snap** in the gizmo bar, then **Move**, **Rotate** and **Scale** next to it switch each kind on or
+  off on its own. **Steps** sets the move step and the scale step (any decimal, e.g. 0.25 or 0.1), the angle
+  (e.g. 15°), the decimal places the fields show, and the **Handle size** (Large for fingers on a tablet; the
+  Android build starts at Large). Holding Shift while dragging snaps all three. All of it is kept in your settings.
+- **Boolean tools** under the Pieces buttons work on the pick or a picked group: **Join** (as they are),
+  **Union**, **Difference** (the others cut out of the active piece), **Intersection**, and **Join & retessellate**,
+  which joins them and rebuilds one clean, even surface (Tessera Projection Remesh; until that port is merged it
+  uses the voxel remesh). Each runs in the background and lands as one undo step; the active piece keeps the result,
+  its name and its group.
+- **Exports keep the groups.** GLB/glTF write each group as a node holding its pieces and subgroups (Blender's importer
+  shows them as empties with the pieces under them), OBJ writes a `g Body/Arms` line before each piece's `o` line, and
+  importing those files back makes the same groups.
 
 ## Blender: send scenes with physics, open .blend files
 
@@ -103,14 +178,63 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   not, with the classic headers or the larger ones of Blender 5.0+. Tested on files saved by
   Blender 3.0, 5.1 and 5.3. Modifiers,
   shape keys, materials, curves and linked libraries are not applied.
-- **Writing `.blend` files is not offered**: a `.blend` must match Blender's internal data
-  layout for the exact version that opens it, and a file Blender misreads can crash it or lose
-  data. Use the Blender (Tessera) `.glb` export above, which Blender imports reliably.
+- **File → Export type → Blender .blend** (and `oxybrush-cli convert in.oxb out.blend`) writes
+  a Blender file that Blender **4.2 LTS and later** opens directly (verified with Blender 4.2.23
+  LTS and 5.3.1): one mesh object per visible piece with its name, origin at the centre of its
+  bounds, parents, groups as nested collections, quads where Meadow has them, UVs, vertex
+  colour, the sculpting mask and face groups (as Blender's sculpt mask and face sets), a
+  material per piece (base colour, roughness, metallic; Blender 5 shows it as a Principled
+  BSDF) and living-stroke layers as shape keys. With physics in the scene it also writes the
+  roles and settings as custom properties in the keys the **Tessera Projection** add-on uses
+  (`meadow_role`, `meadow_piece`, `meadow_tessera_env`), a baked cloth as one shape key per
+  frame stepped by an action (it plays in plain Blender), cloth pins as the `ClothPins` vertex
+  group, and fur guides as hair curves on their piece with the baked frames stored on them
+  (Tessera plays them). The app's export adds the physics; the command line writes the
+  geometry, parents and materials. Details and limits:
+  [docs/formats/blend-export.md](docs/formats/blend-export.md).
+
+## Claude in the app
+
+**Tools > Claude…** opens a chat with Claude, who can run the app for you: menus and commands, brushes, pieces,
+transforms, physics (roles, settings, bake, play), export, the camera and strokes in the viewport. Every change is one
+undo step labelled **Claude:**, and each tool call shows in the chat as it runs. Type with the keyboard, or on a
+tablet tap the box to bring up the on-screen keyboard (its dictation key works too; a hands-free voice mode is
+designed but not in this build).
+
+- **Your own key, off by default.** In the panel's **Setup**, tick *Let Claude use the internet* and paste an API key
+  from the [Anthropic Console](https://platform.claude.com) (API keys). The key stays on this device, in its own file
+  beside the settings, readable only by you; usage is billed to your Console account. Claude.ai subscriptions can't
+  sign in to other apps. Pick the model (Claude Opus 5.6 by default) and how hard it thinks.
+- **Share view with Claude** is a switch in the panel, off at every launch. While it's on, a red-dot badge sits on the
+  viewport and each message carries a picture of it; with it off, Claude follows along from the scene summary and the
+  activity feed (what's loaded, operations as they run, their results).
+- Nothing goes to Meadow Sculpt's servers. Automated runs never connect.
+
+### From your own Claude app (remote connector)
+
+You can also drive Meadow Sculpt from the Claude you already use (claude.ai, the Claude desktop and mobile apps, or
+Claude Code) with your own Claude account, no API key needed. It goes through a small relay that whoever builds the
+app deploys for free on Cloudflare ([relay/](relay/README.md)).
+
+1. In Meadow Sculpt: **Tools > Claude… > Claude app**, check the relay address and tick *Let my Claude app control
+   Meadow Sculpt*. A pairing code appears.
+2. In Claude: **Settings > Connectors > Add custom connector**, URL `https://<relay>/mcp`, then **Connect** and type the
+   code. In Claude Code: `claude mcp add --transport http meadow-sculpt https://<relay>/mcp`, then authenticate from
+   `/mcp`.
+
+While a Claude app is connected a badge on the viewport says so, with **Disconnect**. Claude gets the same tools and
+limits as the panel (pictures only while Share view is on), every change is an undo step labelled **Claude:**, and the
+app only ever connects out. The switch is off by default and never on in automated runs.
+
+The same tools are on the local MCP server for Claude Desktop, Claude Code and other agents on your computer
+([docs/mcp.md](docs/mcp.md)). Design, voice, the relay and its free-tier limits:
+[RFC 0092](docs/rfcs/0092-claude-connector.md).
 
 ## Build it yourself
 
 ```sh
-# Desktop (any OS): the same as OxyBrush
+# Desktop (any OS): the same as OxyBrush; add --features claude,connector for the Claude panel's and the remote
+# connector's network access (MEADOW_RELAY_URL=https://… bakes in a relay address)
 cargo run --release -p oxy-app
 
 # Android: Rust 1.99.1, the NDK, cargo-ndk, Java 17 and Gradle 8.9+
@@ -131,8 +255,19 @@ install over old ones), add the repository secrets `MEADOW_KEYSTORE_B64` (the ke
 
 ## Credits and license
 
-Meadow Sculpt is © 2026 Radical Deepscale LLC (DART Meadow) for its changes, and is built on
-[OxyBrush](https://github.com/crisprintsstuff/OxyBrush) © 2026 The OxyBrush Contributors. Both are licensed under
-either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. See [NOTICE](NOTICE) for what
-was changed. Meadow Sculpt is not made or endorsed by the OxyBrush project. OxyBrush's own README is kept in
+Meadow Sculpt is © 2026 Radical Deepscale LLC (DART Meadow). **Meadow Sculpt's own code is not open source**: it is
+proprietary, all rights reserved, under [LICENSE-MEADOW](LICENSE-MEADOW). The source is published so it can be read
+for reference; copying, modifying, redistributing or selling it needs written permission.
+
+Meadow Sculpt is built on [OxyBrush](https://github.com/crisprintsstuff/OxyBrush) © 2026 The OxyBrush Contributors.
+The OxyBrush code, including the OxyBrush parts of files that Meadow Sculpt changed, stays licensed under either of
+[Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. [docs/LICENSING.md](docs/LICENSING.md)
+lists, file by file, which files are Meadow Sculpt's own, which are OxyBrush, and which mix the two (regenerate it
+with `python3 scripts/license_record.py`), and [NOTICE](NOTICE) says what Meadow Sculpt changed. Meadow Sculpt is not
+made or endorsed by the OxyBrush project. OxyBrush's own README is kept in
 [docs/OXYBRUSH_README.md](docs/OXYBRUSH_README.md).
+
+Third-party parts keep their own licenses: the Inter interface font (SIL Open Font License 1.1), the human base meshes
+from Blender's Human Base Meshes bundle (CC0 1.0), the vendored winit crate in `third_party/` (Apache-2.0), and the
+Rust crates compiled into the app. **Help > Licenses & credits** in the app shows all of them, offline, including the
+license text of every crate in the Android build (regenerate that list with `python3 scripts/third_party_notices.py`).

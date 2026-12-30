@@ -42,11 +42,14 @@ pub enum ExportFormat {
     /// glTF binary with the scene's physics and baked animation for Blender's Tessera
     /// Projection add-on (docs/formats/meadow-tessera-gltf.md).
     BlenderGlb,
+    /// A Blender file (4.2 LTS and later) with the physics as Tessera settings
+    /// (docs/formats/blend-export.md).
+    Blend,
 }
 
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 7] =
-        [Self::Glb, Self::BlenderGlb, Self::Gltf, Self::Obj, Self::Stl, Self::Ply, Self::Threemf];
+    pub const ALL: [ExportFormat; 8] =
+        [Self::Glb, Self::BlenderGlb, Self::Blend, Self::Gltf, Self::Obj, Self::Stl, Self::Ply, Self::Threemf];
 
     pub fn extension(self) -> &'static str {
         match self {
@@ -56,6 +59,7 @@ impl ExportFormat {
             Self::Stl => "stl",
             Self::Ply => "ply",
             Self::Threemf => "3mf",
+            Self::Blend => "blend",
         }
     }
 
@@ -68,6 +72,7 @@ impl ExportFormat {
             Self::Ply => "PLY",
             Self::Threemf => "3MF (slicers, millimetres)",
             Self::BlenderGlb => "Blender (Tessera) .glb: with physics & animation",
+            Self::Blend => "Blender .blend: objects, materials & physics settings",
         }
     }
 
@@ -1166,6 +1171,8 @@ struct LoadedImport {
     parts: Vec<ImportedPart>,
     /// Physics and baked animation from a glTF file's `MEADOW_tessera_physics` extension.
     physics: Option<oxy_io::tessera::TesseraScene>,
+    /// The groups the file's pieces were in (glTF group nodes, OBJ `g` lines).
+    groups: Vec<(String, Vec<String>)>,
 }
 
 struct ImportedPart {
@@ -1595,6 +1602,8 @@ pub struct Editor {
     /// Opt in to color transfer for both Project Detail commands this session.
     pub project_detail_color: bool,
     pub(crate) subdivide_project: Option<crate::subdivide_project_ui::Draft>,
+    /// The Tessera window (Projection Remesh, Boolean Projection) and its settings.
+    pub(crate) tessera: crate::tessera_ui::Panel,
     pub ui_scale: f32,
     /// The interface scale before it was last changed, until the
     /// Preferences window has been moved back to the same screen position.
@@ -1617,6 +1626,8 @@ pub struct Editor {
     pub inspector_width: f32,
     pub show_shortcuts: bool,
     pub show_about: bool,
+    /// Help > Licenses & credits.
+    pub licenses: crate::licenses::LicensesWindow,
     pub show_theme: bool,
     /// The Deform window (RFC 0016), its settings, the deformer being
     /// dragged and the last one applied (for Repeat).
@@ -1626,6 +1637,10 @@ pub struct Editor {
     pub(crate) drape: Option<crate::drape_ui::Session>,
     /// Physics animation: baked frames, the play bar and playback.
     pub(crate) timeline: crate::physics_anim::Timeline,
+    /// The Claude panel: chat, setup and the Share view switch (RFC 0092).
+    pub(crate) claude: crate::claude_panel::ClaudeState,
+    /// What the app did, for agents following along (`activity` tool).
+    pub(crate) activity: crate::activity::Activity,
     pub(crate) cloth_brush: bool,
     pub(crate) cloth_dense: bool,
     pub deform: crate::deform_ui::DeformSettings,
@@ -1804,6 +1819,13 @@ pub struct Editor {
     /// Snap gizmo drags to steps (also while Shift is held).
     pub gizmo_snap: bool,
     pub gizmo_snap_steps: pose::Snap,
+    /// Which of move, rotate and scale snap while Snap is on (Shift snaps all three).
+    pub gizmo_snap_kinds: [bool; 3],
+    /// Decimal places shown in the gizmo's typed-value fields.
+    pub gizmo_decimals: u8,
+    /// Size of the gizmo's handles and how far from them a press still
+    /// grabs them (1 = mouse size; larger for fingers on a tablet).
+    pub gizmo_handle_scale: f32,
     /// Maximum visible height of the scrollable Pieces outliner box in the inspector.
     pub pieces_box_height: f32,
     /// Command palette / brush picker, while open.
@@ -1897,6 +1919,8 @@ pub struct Editor {
     /// What color the brush icons' clay is, and the custom one.
     pub brush_icon_color: crate::settings::BrushIconColor,
     pub brush_icon_custom: [u8; 3],
+    /// Chrome-and-gold icons or the painted ones (Theme window > Colors > Icons).
+    pub icon_style: crate::settings::IconStyle,
     /// Maximum triangles allowed during subdivision (0 = unlimited).
     pub max_triangles: usize,
     /// Default extrusion thickness for Mask Extract (in scene units).
@@ -2053,6 +2077,7 @@ impl Default for Editor {
             decimate_percent: 25.0,
             project_detail_color: false,
             subdivide_project: None,
+            tessera: Default::default(),
             ui_scale: 1.0,
             ui_scale_from: None,
             save_error: None,
@@ -2064,11 +2089,14 @@ impl Default for Editor {
             inspector_width: 0.0,
             show_shortcuts: false,
             show_about: false,
+            licenses: Default::default(),
             show_theme: false,
             show_deform: false,
             cloth: None,
             drape: None,
             timeline: Default::default(),
+            claude: Default::default(),
+            activity: Default::default(),
             cloth_brush: false,
             cloth_dense: false,
             deform: Default::default(),
@@ -2174,6 +2202,9 @@ impl Default for Editor {
             request_load_matcap: false,
             gizmo_snap: false,
             gizmo_snap_steps: pose::Snap::DEFAULT,
+            gizmo_snap_kinds: [true; 3],
+            gizmo_decimals: 3,
+            gizmo_handle_scale: crate::gizmo_ops::SnapSettings::default().handle_scale,
             pieces_box_height: 240.0,
             palette: None,
             guide: Default::default(),
@@ -2223,6 +2254,7 @@ impl Default for Editor {
             ui_tint_hue: 210.0,
             brush_icon_color: crate::settings::BrushIconColor::Theme,
             brush_icon_custom: crate::settings::DEFAULT_BRUSH_ICON_RGB,
+            icon_style: crate::settings::IconStyle::Chrome,
             max_triangles: crate::settings::default_max_triangles(),
             extract_thickness: 0.02,
             extract_smooth: 2,
@@ -2642,6 +2674,7 @@ impl Editor {
             ui_brightness: self.ui_brightness,
             brush_icon_color: self.brush_icon_color,
             brush_icon_custom: self.brush_icon_custom,
+            icon_style: self.icon_style,
             max_triangles: self.max_triangles,
             extract_thickness: self.extract_thickness,
             extract_smooth: self.extract_smooth,
@@ -2666,6 +2699,7 @@ impl Editor {
             brush_looks: if self.remember_brushes { self.brush_looks_to_save() } else { Vec::new() },
             undo_per_piece: self.undo_per_piece,
             gizmo_done_reverts: self.gizmo_done_reverts,
+            gizmo_snap: self.snap_settings(),
             gizmo_pivot_follows: self.gizmo_pivot_follows,
             orbit_around: self.orbit_around,
             units: self.units,
@@ -2693,6 +2727,7 @@ impl Editor {
             settings_panel: self.show_inspector,
             shelf_collapsed: self.shelf_collapsed,
             shelf_rail_known: true,
+            midnight_meadow_known: true,
             quick_bar_collapsed: self.quick_bar_collapsed,
             inspector_width: self.inspector_width,
             panel_drag_scroll: self.panel_drag_scroll,
@@ -3015,6 +3050,7 @@ impl Editor {
         }
         self.brush_icon_color = s.brush_icon_color;
         self.brush_icon_custom = s.brush_icon_custom;
+        self.icon_style = s.icon_style;
         self.max_triangles = s.max_triangles;
         self.extract_thickness = s.extract_thickness;
         self.extract_smooth = s.extract_smooth;
@@ -3023,6 +3059,7 @@ impl Editor {
         self.remember_brushes = s.remember_brushes;
         self.undo_per_piece = s.undo_per_piece;
         self.gizmo_done_reverts = s.gizmo_done_reverts;
+        self.set_snap_settings(s.gizmo_snap);
         self.gizmo_pivot_follows = s.gizmo_pivot_follows;
         self.orbit_around = s.orbit_around;
         self.units = s.units;
@@ -3600,6 +3637,13 @@ impl Editor {
         // A linked copy takes its shape from its original (#327).
         if let Some(original) = self.active_link_source() {
             self.status = format!("This is a linked copy of {original}: sculpt {original}, or Unlink this copy first");
+            self.drag = Drag::Orbit;
+            return;
+        }
+        // A piece in a locked group can't be changed (groups, Pieces list).
+        if let Some(id) = self.scene.try_active().map(|p| p.id)
+            && self.refuse_locked(id)
+        {
             self.drag = Drag::Orbit;
             return;
         }
@@ -5012,7 +5056,7 @@ impl Editor {
 
     /// Apply pointer position to the active gizmo drag.
     pub fn gizmo_to(&mut self, pos: Vec2) -> bool {
-        let snap = (self.gizmo_snap || self.modifiers.shift).then_some(self.gizmo_snap_steps);
+        let snap = self.gizmo_drag_snap();
         let (mode, right, up, forward) = match &self.drag {
             Drag::Gizmo(g) => (
                 g.mode,
@@ -7434,7 +7478,10 @@ impl Editor {
         let mut steps = Vec::new();
         let mut findings = Vec::new();
         let mut physics_imports = Vec::new();
-        for LoadedImport { path, parts, physics } in loaded {
+        let groups_before = self.scene.groups.clone();
+        let mut grouped = 0;
+        for LoadedImport { path, parts, physics, groups } in loaded {
+            let mut added = Vec::new();
             if let Some(p) = physics {
                 physics_imports.push((self.scene.pieces.len(), parts.len(), p));
             }
@@ -7453,9 +7500,15 @@ impl Editor {
                 if inspection.has_findings() {
                     findings.push((index, piece.id, inspection));
                 }
+                added.push(piece.id);
                 self.scene.pieces.push(piece);
                 steps.push(Step::Inserted { index });
             }
+            // The file's groups come back as groups in the Pieces list.
+            grouped += self.apply_imported_groups(&added, &groups);
+        }
+        if grouped > 0 {
+            steps.push(Step::Groups { previous: groups_before });
         }
         if steps.is_empty() {
             self.status = format!("Could not import any file: {}", format_import_failures(&failed));
@@ -7557,6 +7610,7 @@ impl Editor {
     /// Undo brings back the original, symmetry centre included.
     fn scale_pieces(&mut self, first: usize, factor: f32) {
         let mut steps = Vec::new();
+        let mut groups = None;
         for index in first..self.scene.pieces.len() {
             let original = &self.scene.pieces[index];
             let mut mesh = original.mesh.clone();
@@ -7566,9 +7620,18 @@ impl Editor {
             let symmetry_center = original.symmetry_center.map(|c| c * factor);
             let symmetry = original.symmetry;
             let scaled = Piece { symmetry_center, symmetry, ..Piece::new(original.name.clone(), mesh) };
+            let new_id = scaled.id;
             let original = std::mem::replace(&mut self.scene.pieces[index], scaled);
+            // The scaled copy stays in the original's group.
+            if let Some(g) = self.scene.groups.member_of(original.id) {
+                groups.get_or_insert_with(|| self.scene.groups.clone());
+                self.scene.groups.members.insert(new_id, g);
+            }
             steps.push(Step::Removed { index, piece: Box::new(original) });
             steps.push(Step::Inserted { index });
+        }
+        if let Some(previous) = groups {
+            steps.push(Step::Groups { previous });
         }
         self.history.record_compound("Fit import to scene", steps);
     }
@@ -7918,9 +7981,10 @@ impl Editor {
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf"));
+        let blend = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("blend"));
         let visible: Vec<&Piece> = self.scene.pieces.iter().filter(|p| p.visible).collect();
         let shaped: Vec<Option<(oxy_mesh::Mesh, Vec<oxy_io::ExportShape>)>> =
-            visible.iter().map(|p| if gltf { self.living_export_shapes(p) } else { None }).collect();
+            visible.iter().map(|p| if gltf || blend { self.living_export_shapes(p) } else { None }).collect();
         let mut keys = 0;
         let pieces: Vec<oxy_io::ExportPiece> = visible
             .iter()
@@ -7932,7 +7996,15 @@ impl Editor {
                 }
                 None => oxy_io::ExportPiece::new(&p.name, &p.mesh),
             })
+            // Groups in the Pieces list go along (glTF nodes, OBJ `g` lines).
+            .zip(&visible)
+            .map(|(e, p)| oxy_io::ExportPiece { group_path: self.export_group_path(p.id), ..e })
             .collect();
+        if blend {
+            self.status = crate::blend_export::export(self, path, &pieces, &visible, keys)
+                .unwrap_or_else(|e| format!("Export failed: {e}"));
+            return;
+        }
         if gltf
             && (self.export_physics || self.export_format == ExportFormat::BlenderGlb)
             && crate::physics_interop::has_physics(self)
@@ -10649,6 +10721,7 @@ impl Editor {
         let parts: Vec<MeshData> = order.map(|i| self.scene.pieces[i].mesh.to_data()).collect();
         let levels = joined.iter().any(|&i| self.scene.pieces[i].multires.is_some());
         let first = &self.scene.pieces[active];
+        let first_id = first.id;
         let piece = Piece {
             parent: first.parent,
             symmetry_center: first.symmetry_center,
@@ -10667,6 +10740,14 @@ impl Editor {
         }
         if let Some(i) = self.scene.index_of(id) {
             self.scene.set_active(i);
+        }
+        // The joined piece stays in the active piece's group.
+        if let Some(group) = steps.iter().find_map(|s| match s {
+            Step::Removed { piece, .. } if piece.id == first_id => self.scene.groups.member_of(first_id),
+            _ => None,
+        }) {
+            steps.push(Step::Groups { previous: self.scene.groups.clone() });
+            self.scene.groups.members.insert(id, group);
         }
         self.history.record_compound(format!("{label} {} pieces", joined.len()), steps);
         self.status = format!(
@@ -11359,7 +11440,7 @@ impl Editor {
     pub(crate) fn gizmo_layout_at(&self, mode: GizmoMode, pivot: Vec3, rot: Mat3) -> Option<pose::Layout> {
         let size = self.canvas_size();
         let center = self.camera.project(pivot, size)?;
-        let length = pose::HANDLE_PT * self.pixels_per_point * self.camera.world_per_pixel(pivot, size.y);
+        let length = self.gizmo_handle_px() * self.camera.world_per_pixel(pivot, size.y);
         let axis_dirs = [rot * Vec3::X, rot * Vec3::Y, rot * Vec3::Z];
         let ends = axis_dirs.map(|a| self.camera.project(pivot + a * length, size));
         let axes = ends.map(|e| e.filter(|e| e.distance(center) > 12.0 * self.pixels_per_point));
@@ -11413,7 +11494,7 @@ impl Editor {
             let (p0, t0) = ring(0);
             let (p1, t1) = ring(1);
             let (p2, t2) = ring(2);
-            let length_px = pose::HANDLE_PT * self.pixels_per_point;
+            let length_px = self.gizmo_handle_px();
             pose::Rings { points: [p0, p1, p2], tangents: [t0, t1, t2], view_radius: length_px * 1.25 }
         });
         let (axes, planes) = if mode == GizmoMode::Rotate { ([None; 3], [None; 3]) } else { (axes, planes) };
@@ -11425,7 +11506,7 @@ impl Editor {
             }
             self.camera.project(pivot + axis_dirs[a] * length * pose::CUBE_AT, size)
         });
-        let scale_ring = combined.then_some(pose::SCALE_RING_PT * self.pixels_per_point);
+        let scale_ring = combined.then_some(pose::SCALE_RING_PT * self.pixels_per_point * self.gizmo_handle_scale);
         Some(pose::Layout { pivot, center, axes, planes, axis_dirs, length, rings, cubes, scale_ring })
     }
 
@@ -11518,9 +11599,12 @@ impl Editor {
     fn start_gizmo_drag(&mut self, p: Vec2) -> bool {
         let Some(layout) = self.gizmo_layout() else { return false };
         let local = self.canvas_local(p);
-        let Some(handle) = layout.pick(local, pose::PICK_PT * self.pixels_per_point) else { return false };
+        let Some(handle) = layout.pick(local, self.gizmo_pick_px()) else { return false };
         if self.job_blocks_active() {
             self.status = "Wait for the background job to finish before transforming this piece".into();
+            return true;
+        }
+        if self.refuse_locked(self.scene.active().id) {
             return true;
         }
 
@@ -12561,7 +12645,8 @@ fn read_imports(paths: &[PathBuf]) -> ImportRead {
                         ImportedPart { name, mesh, inspection }
                     })
                     .collect();
-                loaded.push(LoadedImport { path: path.clone(), parts, physics });
+                let groups = oxy_io::read_group_paths(path).unwrap_or_default();
+                loaded.push(LoadedImport { path: path.clone(), parts, physics, groups });
             }
             Ok(_) => failed.push((path.clone(), "contains no pieces".into())),
             Err(e) => failed.push((path.clone(), e.to_string())),
@@ -16016,7 +16101,12 @@ mod tests {
         e.theme = ThemePreset::DarkMeadow;
         let blue = e.brush_icon_rgb().expect("Dark Meadow has its own icon clay");
         assert!(blue[2] > blue[0], "Dark Meadow's icons are blue: {blue:?}");
-        for t in [ThemePreset::DarkMeadowSteel, ThemePreset::DarkMeadowBronze, ThemePreset::Midnight] {
+        for t in [
+            ThemePreset::DarkMeadowSteel,
+            ThemePreset::DarkMeadowBronze,
+            ThemePreset::Midnight,
+            ThemePreset::MidnightMeadow,
+        ] {
             e.theme = t;
             assert_ne!(e.brush_icon_rgb(), Some(blue), "{t:?} has a clay of its own");
         }
@@ -21817,7 +21907,7 @@ mod tests {
         use crate::settings::{Settings, ThemePreset, Workspace};
         let mut ed = Editor::default();
         let original = crate::custom_layout::export(&ed);
-        assert_eq!(Settings::from_text("").theme, ThemePreset::DarkMeadow, "Dark Meadow by default");
+        assert_eq!(Settings::from_text("").theme, ThemePreset::MidnightMeadow, "Midnight Meadow by default");
         ed.theme = ThemePreset::Atelier;
         ed.atelier_workspace = Workspace::Presentation;
         ed.atelier_shelf = false;
@@ -21829,7 +21919,7 @@ mod tests {
         assert!(!reopened.atelier_shelf);
         assert_eq!(crate::custom_layout::export(&reopened), original);
         reopened.reset_theme();
-        assert_eq!(reopened.theme, ThemePreset::DarkMeadow);
+        assert_eq!(reopened.theme, ThemePreset::MidnightMeadow);
         assert_eq!(reopened.atelier_workspace, Workspace::Sculpt);
         assert!(reopened.atelier_shelf);
     }

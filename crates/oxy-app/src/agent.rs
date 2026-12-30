@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, sync_channel};
 use std::time::Duration;
 
-enum Apply {
+pub(crate) enum Apply {
     Done(ToolResult),
     /// A background job was started; reply when `editor.job` is gone.
     PendingJob,
@@ -25,6 +25,8 @@ enum Apply {
     /// Finish off the UI thread (writing a file), then reply.
     Background(Box<dyn FnOnce() -> ToolResult + Send>),
 }
+
+type Wake = Arc<dyn Fn() + Send + Sync>;
 
 struct Envelope {
     name: String,
@@ -95,6 +97,9 @@ pub struct Inbox {
     changes: Arc<oxy_mcp::state::SharedChanges>,
     origin: Arc<AtomicU64>,
     pub endpoint: String,
+    /// For an in-process inbox (the Claude panel): the sending half, handed
+    /// to the caller as a [`oxy_mcp::Host`] by [`Inbox::client`].
+    in_process: Option<(SyncSender<Envelope>, Wake)>,
     /// What the undo steps of this listener's edits start with: "Agent: "
     /// for an outside agent, "Plugin: <name>: " for a Python plugin's own
     /// listener, so the history says who made each change.
@@ -149,7 +154,42 @@ impl Inbox {
             changes,
             origin,
             endpoint,
+            in_process: None,
             label: AGENT_LABEL.to_owned(),
+        })
+    }
+
+    /// An inbox with no listener at all, for a caller inside the app (the
+    /// Claude panel's chat thread): the same tools and the same UI-thread
+    /// execution as an MCP agent, with edits labelled `label`. No socket.
+    pub fn in_process(label: &str, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+        let (tx, rx) = sync_channel(8);
+        Self {
+            rx,
+            server: None,
+            control: Arc::new(oxy_mcp::Control::new(String::new())),
+            closing: Arc::new(AtomicBool::new(false)),
+            held: None,
+            pending_job: None,
+            target_doc_id: None,
+            changes: Arc::new(oxy_mcp::state::SharedChanges::default()),
+            origin: Arc::new(AtomicU64::new(oxy_mcp::state::new_edit_origin())),
+            endpoint: String::new(),
+            in_process: Some((tx, wake)),
+            label: label.to_owned(),
+        }
+    }
+
+    /// A [`oxy_mcp::Host`] that runs calls through this in-process inbox
+    /// (blocking until the UI thread answers). Call it from another thread.
+    pub fn client(&self) -> Box<dyn oxy_mcp::Host> {
+        let (tx, wake) = self.in_process.clone().expect("client() is for in-process inboxes");
+        Box::new(Bridge {
+            tx,
+            closing: Arc::clone(&self.closing),
+            wake,
+            changes: Arc::clone(&self.changes),
+            origin: Arc::clone(&self.origin),
         })
     }
 
@@ -184,7 +224,18 @@ impl Inbox {
     }
 
     /// Run pending calls. A screenshot is answered after the viewport is drawn.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn poll(&mut self, ed: &mut Editor, peer: Option<&ChangeObserver>) -> Option<Sender<ToolResult>> {
+        self.poll_ctx(ed, peer, None)
+    }
+
+    /// [`Inbox::poll`] with the egui context, which some menu items use.
+    pub(crate) fn poll_ctx(
+        &mut self,
+        ed: &mut Editor,
+        peer: Option<&ChangeObserver>,
+        ctx: Option<&egui::Context>,
+    ) -> Option<Sender<ToolResult>> {
         let observer = self.observer();
         observer.observe(ed, None);
         if let Some((job_doc_id, reply)) = self.pending_job.take() {
@@ -217,11 +268,19 @@ impl Inbox {
             };
             let busy = ed.agent_input_busy();
             let job = ed.documents.iter().any(|d| d.job.is_some()) || self.pending_job.is_some();
-            if (busy || job) && !is_read_only(&env.name) {
+            if (busy || job)
+                && !is_read_only(&env.name)
+                && !crate::agent_control::runs_during_jobs(&env.name, &env.args)
+            {
                 self.held = Some(env);
                 return None;
             }
             log::debug!("agent tool {}", env.name);
+            // The activity feed shows who called what (not its own reads).
+            if env.name != "activity" {
+                let who = self.label.trim_end_matches([':', ' ']).to_owned();
+                ed.activity.push("tool_call", format!("{who}: {}", env.name), env.args.clone());
+            }
             // An agent may read or change any piece: show them all in full.
             let _ = with_target_doc(ed, self.target_doc_id, |ed| ed.restore_light_pieces(None));
             let geometry_write = oxy_mcp::state::is_geometry_write(&env.name);
@@ -234,7 +293,7 @@ impl Inbox {
             let origin = self.origin.load(Ordering::Relaxed);
             ed.agent_origin = origin;
             ed.agent_label.clone_from(&self.label);
-            let outcome = with_target_doc(ed, self.target_doc_id, |ed| apply(ed, &env.name, &env.args));
+            let outcome = with_target_doc(ed, self.target_doc_id, |ed| apply(ed, &env.name, &env.args, ctx));
             ed.agent_origin = 0;
             ed.agent_label = AGENT_LABEL.to_owned();
             match outcome {
@@ -243,6 +302,13 @@ impl Inbox {
                 }
                 Ok((call_doc_id, applied)) => match applied {
                     Apply::Done(result) => {
+                        if env.name != "activity" && result.is_error {
+                            ed.activity.push(
+                                "tool_error",
+                                format!("{}: {}", env.name, result.text),
+                                serde_json::Value::Null,
+                            );
+                        }
                         if geometry_write && !result.is_error {
                             let source = Some((call_doc_id, origin));
                             observer.observe(ed, source);
@@ -273,16 +339,18 @@ pub(crate) fn poll_inboxes(
     editor: &mut Editor,
     agent: Option<&mut Inbox>,
     plugin: Option<&mut Inbox>,
+    claude: Option<&mut Inbox>,
     screenshot: &mut Option<Sender<ToolResult>>,
+    ctx: Option<&egui::Context>,
 ) {
     let agent_observer = agent.as_deref().map(Inbox::observer);
     let plugin_observer = plugin.as_deref().map(Inbox::observer);
-    for (inbox, peer) in [(agent, plugin_observer.as_ref()), (plugin, agent_observer.as_ref())] {
+    for (inbox, peer) in [(agent, plugin_observer.as_ref()), (plugin, agent_observer.as_ref()), (claude, None)] {
         if screenshot.is_some() {
             break;
         }
         if let Some(inbox) = inbox {
-            *screenshot = inbox.poll(editor, peer);
+            *screenshot = inbox.poll_ctx(editor, peer, ctx);
         }
     }
 }
@@ -327,12 +395,13 @@ pub fn connection_text(endpoint: &str, token: &str) -> String {
     )
 }
 
-fn apply(ed: &mut Editor, name: &str, args: &serde_json::Value) -> Apply {
+fn apply(ed: &mut Editor, name: &str, args: &serde_json::Value, ctx: Option<&egui::Context>) -> Apply {
     let action = match parse_action(name, args) {
         Ok(action) => action,
         Err(e) => return Apply::Done(ToolResult::error(e)),
     };
     match action {
+        Action::Control(control) => crate::agent_control::apply(ed, control, ctx),
         Action::SceneInfo => Apply::Done(ToolResult::ok(scene_info(ed))),
         Action::ListPieces => Apply::Done(ToolResult::ok(list_pieces(ed))),
         Action::PieceInfo { id, index, name } => Apply::Done(piece_info(ed, id, index, name.as_deref())),
@@ -606,8 +675,21 @@ fn background(ed: &mut Editor, start: impl FnOnce(&mut Editor)) -> Apply {
     }
 }
 
+/// After a command or menu item: if it started a background job, wait for
+/// it like a remesh (its label gets the caller's prefix).
+pub(crate) fn background_started(ed: &mut Editor) -> Option<Apply> {
+    ed.job.as_ref()?;
+    let prefix = ed.agent_label.clone();
+    if let Some(job) = ed.job.as_mut()
+        && !job.label.starts_with(&prefix)
+    {
+        job.label.insert_str(0, &prefix);
+    }
+    Some(Apply::PendingJob)
+}
+
 /// Label every undo step recorded since revision `before` as the agent's.
-fn tag(ed: &mut Editor, before: u64) {
+pub(crate) fn tag(ed: &mut Editor, before: u64) {
     let recorded = ed.history.revision().saturating_sub(before) as usize;
     if recorded > 0 {
         let prefix = ed.agent_label.clone();
@@ -681,7 +763,12 @@ fn list_pieces(ed: &Editor) -> String {
     out.trim_end().to_string()
 }
 
-fn find_piece(ed: &Editor, id: Option<u64>, index: Option<usize>, name: Option<&str>) -> Result<usize, String> {
+pub(crate) fn find_piece(
+    ed: &Editor,
+    id: Option<u64>,
+    index: Option<usize>,
+    name: Option<&str>,
+) -> Result<usize, String> {
     if let Some(id) = id {
         return ed.scene.index_of(id).ok_or_else(|| format!("no piece with id {id}"));
     }
@@ -1115,7 +1202,7 @@ mod tests {
     fn an_agent_lists_and_edits_living_strokes() {
         use crate::editor::PointerButton;
         use glam::Vec2;
-        let call = |ed: &mut Editor, name: &str, args: serde_json::Value| match apply(ed, name, &args) {
+        let call = |ed: &mut Editor, name: &str, args: serde_json::Value| match apply(ed, name, &args, None) {
             Apply::Done(r) => r,
             _ => panic!("{name} should finish immediately"),
         };
@@ -1125,7 +1212,7 @@ mod tests {
         let off: serde_json::Value =
             serde_json::from_str(&call(&mut ed, "list_strokes", serde_json::json!({})).text).unwrap();
         assert_eq!(off["enabled"], false);
-        let r = call(&mut ed, "edit_strokes", serde_json::json!({"op": "bake"}));
+        let r = call(&mut ed, "remove_strokes", serde_json::json!({"op": "bake"}));
         assert!(r.is_error && r.text.contains("off"), "{}", r.text);
         ed.living.enabled = true;
         for y in [290.0, 310.0] {
@@ -1164,16 +1251,26 @@ mod tests {
         assert!(!ed.living.group(gid as u32).unwrap().visible);
         // Bad ids and bad commands say why and change nothing.
         let rev = ed.history.revision();
-        for bad in [
-            serde_json::json!({"op": "delete", "strokes": [999]}),
-            serde_json::json!({"op": "ungroup", "group": 999}),
-            serde_json::json!({"op": "fly"}),
-            serde_json::json!({"op": "show_all"}),
+        for (tool, bad) in [
+            ("remove_strokes", serde_json::json!({"op": "delete", "strokes": [999]})),
+            ("edit_strokes", serde_json::json!({"op": "ungroup", "group": 999})),
+            ("edit_strokes", serde_json::json!({"op": "fly"})),
+            ("edit_strokes", serde_json::json!({"op": "show_all"})),
+            // Removing is remove_strokes' job (a destructive tool), not edit_strokes'.
+            ("edit_strokes", serde_json::json!({"op": "delete", "strokes": [ids[0]]})),
+            ("remove_strokes", serde_json::json!({"op": "solo", "strokes": [ids[0]]})),
         ] {
-            let r = call(&mut ed, "edit_strokes", bad.clone());
-            assert!(r.is_error, "{bad}: {}", r.text);
+            let r = call(&mut ed, tool, bad.clone());
+            assert!(r.is_error, "{tool} {bad}: {}", r.text);
         }
         assert_eq!(ed.history.revision(), rev);
+        // Deleting one stroke through remove_strokes is a labelled undo step.
+        let r = call(&mut ed, "remove_strokes", serde_json::json!({"op": "delete", "strokes": [ids[0]]}));
+        assert!(!r.is_error, "{}", r.text);
+        assert!(ed.history.undo_labels().last().unwrap().starts_with("Agent:"));
+        let list: serde_json::Value =
+            serde_json::from_str(&call(&mut ed, "list_strokes", serde_json::json!({})).text).unwrap();
+        assert_eq!(list["strokes"].as_array().unwrap().len(), 1);
     }
 
     #[test]
@@ -1183,7 +1280,7 @@ mod tests {
         let path = dir.join("big.obj");
         std::fs::write(&path, "v 0 0 0\nv 60 0 0\nv 0 60 0\nf 1 2 3\n").unwrap();
         let mut ed = editor();
-        match apply(&mut ed, "import", &serde_json::json!({"path": path.to_str().unwrap()})) {
+        match apply(&mut ed, "import", &serde_json::json!({"path": path.to_str().unwrap()}), None) {
             Apply::Done(result) => assert!(!result.is_error, "{}", result.text),
             _ => panic!("import should finish immediately"),
         }
@@ -1201,6 +1298,7 @@ mod tests {
             &mut ed,
             "stroke",
             &serde_json::json!({"space": "screen", "points": [[400.0, 300.0], [470.0, 300.0]]}),
+            None,
         ) {
             Apply::Done(result) => {
                 assert!(!result.is_error, "{}", result.text);
@@ -1250,19 +1348,19 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut ed = editor();
         let project = dir.join("sculpt.oxb");
-        match apply(&mut ed, "save", &serde_json::json!({"path": project.to_str().unwrap()})) {
+        match apply(&mut ed, "save", &serde_json::json!({"path": project.to_str().unwrap()}), None) {
             Apply::Done(result) => assert!(!result.is_error, "{}", result.text),
             _ => panic!("save"),
         }
-        apply(&mut ed, "add_primitive", &serde_json::json!({"kind": "cube"}));
-        match apply(&mut ed, "open", &serde_json::json!({"path": project.to_str().unwrap()})) {
+        apply(&mut ed, "add_primitive", &serde_json::json!({"kind": "cube"}), None);
+        match apply(&mut ed, "open", &serde_json::json!({"path": project.to_str().unwrap()}), None) {
             Apply::Done(result) => assert!(result.is_error && result.text.contains("discard"), "{}", result.text),
             _ => panic!("open"),
         }
         assert_eq!(ed.scene.pieces.len(), 2, "the document was not discarded");
         let mesh = dir.join("out.obj");
         ed.protect_path(&mesh);
-        match apply(&mut ed, "export", &serde_json::json!({"path": mesh.to_str().unwrap()})) {
+        match apply(&mut ed, "export", &serde_json::json!({"path": mesh.to_str().unwrap()}), None) {
             Apply::Done(result) => assert!(result.is_error && result.text.contains("refusing"), "{}", result.text),
             _ => panic!("export"),
         }
@@ -1282,14 +1380,14 @@ mod tests {
         assert!(seed.save(&b));
 
         let mut ed = editor();
-        match apply(&mut ed, "open", &serde_json::json!({"path": a.to_str().unwrap()})) {
+        match apply(&mut ed, "open", &serde_json::json!({"path": a.to_str().unwrap()}), None) {
             Apply::Done(r) => assert!(!r.is_error, "{}", r.text),
             _ => panic!("open a"),
         }
         // Dirty tab A, then ask the agent to open B: opens a second tab without prompting or discarding A.
-        apply(&mut ed, "add_primitive", &serde_json::json!({"kind": "cube"}));
+        apply(&mut ed, "add_primitive", &serde_json::json!({"kind": "cube"}), None);
         assert_eq!(ed.scene.pieces.len(), 2);
-        match apply(&mut ed, "open", &serde_json::json!({"path": b.to_str().unwrap()})) {
+        match apply(&mut ed, "open", &serde_json::json!({"path": b.to_str().unwrap()}), None) {
             Apply::Done(r) => assert!(!r.is_error, "{}", r.text),
             _ => panic!("open b"),
         }
@@ -1297,7 +1395,7 @@ mod tests {
         assert_eq!(ed.active_document, 1);
 
         // Opening A while on B focuses tab A without discarding A's unsaved edits.
-        match apply(&mut ed, "open", &serde_json::json!({"path": a.to_str().unwrap()})) {
+        match apply(&mut ed, "open", &serde_json::json!({"path": a.to_str().unwrap()}), None) {
             Apply::Done(r) => assert!(!r.is_error, "{}", r.text),
             _ => panic!("focus a"),
         }
@@ -1305,7 +1403,7 @@ mod tests {
         assert_eq!(ed.scene.pieces.len(), 2);
 
         // Re-opening A while already on dirty A still asks for discard: true.
-        match apply(&mut ed, "open", &serde_json::json!({"path": a.to_str().unwrap()})) {
+        match apply(&mut ed, "open", &serde_json::json!({"path": a.to_str().unwrap()}), None) {
             Apply::Done(r) => assert!(r.is_error && r.text.contains("discard"), "{}", r.text),
             _ => panic!("reopen dirty active a"),
         }
