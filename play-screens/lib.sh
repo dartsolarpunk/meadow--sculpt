@@ -7,7 +7,8 @@ drag() { adb shell input swipe "$1" "$2" "$3" "$4" "${5:-600}"; sleep "${6:-1}";
 key() { adb shell input keyevent "$1"; sleep 1; }
 boot() {
   emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu "${GPU:-swiftshader_indirect}" -memory 6144 -cores 4 -partition-size 6144 > "$OUT/emulator.log" 2>&1 &
-  adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+  for i in $(seq 90); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+  [ "$i" -lt 90 ] || { say "no boot"; exit 1; }
   adb root; sleep 3; adb wait-for-device
   adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
   adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put system accelerometer_rotation 0
