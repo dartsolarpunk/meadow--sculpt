@@ -127,6 +127,7 @@ fn draw_part_slot(ui: &mut egui::Ui, ed: &mut Editor, file: &str, slot_size: f32
 
 fn draw_part_tile(ui: &mut egui::Ui, name: &str, slot_size: f32) -> egui::Response {
     let (slot_rect, resp) = ui.allocate_exact_size(Vec2::splat(slot_size), Sense::click_and_drag());
+    crate::widgets::named(&resp, None, name);
     let p = ui.painter();
     let visuals = ui.visuals();
     let bg = if resp.hovered() { visuals.widgets.hovered.bg_fill } else { visuals.widgets.inactive.bg_fill };

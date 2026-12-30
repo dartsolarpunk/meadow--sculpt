@@ -167,7 +167,8 @@ impl oxy_app::dialogs::System for Java {
                 return Ok(());
             };
             let text = JString::new(env, &f.text)?;
-            let sig = jni_sig!((version: jint, text: JString, start: jint, end: jint, kind: jint, show: jboolean) -> void);
+            let sig =
+                jni_sig!((version: jint, text: JString, start: jint, end: jint, kind: jint, show: jboolean) -> void);
             let int = |n: usize| JValue::Int(i32::try_from(n).unwrap_or(i32::MAX));
             let args = [
                 JValue::Int(f.version),

@@ -8,7 +8,9 @@
 //! reachable by an agent with no change here. Parsing happens here (fails
 //! before anything is touched); the app executes.
 
-use crate::tools::{D, R, W, opt_f32, opt_string, opt_u32, opt_u64, opt_usize, opt_vec3, required_string, tool};
+use crate::tools::{
+    D, R, W, opt_bool, opt_f32, opt_string, opt_u32, opt_u64, opt_usize, opt_vec3, required_string, tool,
+};
 use serde_json::{Value, json};
 
 /// Which piece a call means. All empty: the active piece.
@@ -52,17 +54,66 @@ pub enum PhysicsOp {
     ClearCache,
 }
 
+/// One control on the screen and what to do with it. No `value` and no
+/// `drag`: press it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ControlUse {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub window: Option<String>,
+    pub value: Option<Value>,
+    /// From and to, as fractions of the control's width and height.
+    pub drag: Option<[[f32; 2]; 2]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GestureButton {
+    Primary,
+    Secondary,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlAction {
-    ListCommands { query: Option<String> },
-    RunCommand { id: String },
-    ListMenus { menu: Option<String> },
-    RunMenu { path: String },
+    ScreenControls {
+        window: Option<String>,
+        query: Option<String>,
+    },
+    UseControl(ControlUse),
+    /// Press and drag in the viewport with the tool in hand. `keys`: Shift, Ctrl, Alt.
+    ViewportGesture {
+        points: Vec<[f32; 2]>,
+        button: GestureButton,
+        keys: [bool; 3],
+        clicks: u32,
+    },
+    ListCommands {
+        query: Option<String>,
+    },
+    RunCommand {
+        id: String,
+    },
+    ListMenus {
+        menu: Option<String>,
+    },
+    RunMenu {
+        path: String,
+    },
     SceneSummary,
-    Activity { since: Option<u64>, limit: usize },
+    Activity {
+        since: Option<u64>,
+        limit: usize,
+    },
     ViewSnapshot,
-    TransformPiece { piece: PieceRef, translate: [f32; 3], rotate_deg: [f32; 3], scale: [f32; 3] },
-    PieceEdit { piece: PieceRef, op: PieceOp },
+    TransformPiece {
+        piece: PieceRef,
+        translate: [f32; 3],
+        rotate_deg: [f32; 3],
+        scale: [f32; 3],
+    },
+    PieceEdit {
+        piece: PieceRef,
+        op: PieceOp,
+    },
     Physics(PhysicsOp),
 }
 
@@ -70,11 +121,74 @@ pub enum ControlAction {
 pub const ACTIVITY_LIMIT: usize = 200;
 
 pub fn is_read_only(name: &str) -> bool {
-    matches!(name, "list_commands" | "list_menus" | "scene_summary" | "activity" | "view_snapshot" | "physics_get")
+    matches!(
+        name,
+        "list_commands"
+            | "list_menus"
+            | "scene_summary"
+            | "activity"
+            | "view_snapshot"
+            | "physics_get"
+            | "screen_controls"
+    )
 }
 
 fn piece_ref(args: &Value) -> Result<PieceRef, String> {
     Ok(PieceRef { id: opt_u64(args, "id")?, index: opt_usize(args, "index")?, name: opt_string(args, "name")? })
+}
+
+fn point(v: &Value) -> Option<[f32; 2]> {
+    let [x, y] = v.as_array()?.as_slice() else { return None };
+    let p = [x.as_f64()? as f32, y.as_f64()? as f32];
+    p.iter().all(|n| n.is_finite()).then_some(p)
+}
+
+fn control_use(args: &Value) -> Result<ControlUse, String> {
+    let call = ControlUse {
+        id: opt_string(args, "id")?,
+        name: opt_string(args, "name")?.filter(|n| !n.trim().is_empty()),
+        window: opt_string(args, "window")?,
+        value: args.get("value").filter(|v| !v.is_null()).cloned(),
+        drag: match args.get("drag").filter(|v| !v.is_null()) {
+            None => None,
+            Some(v) => {
+                let ends: Option<Vec<[f32; 2]>> = v.as_array().and_then(|a| a.iter().map(point).collect());
+                let ends = ends.and_then(|e| <[[f32; 2]; 2]>::try_from(e).ok());
+                Some(ends.ok_or("`drag` must be [[x, y], [x, y]], from and to, each 0 to 1")?)
+            }
+        },
+    };
+    if call.id.is_none() && call.name.is_none() {
+        return Err("use_control needs `id` or `name`".into());
+    }
+    if call.value.is_some() && call.drag.is_some() {
+        return Err("pass `value` or `drag`, not both".into());
+    }
+    Ok(call)
+}
+
+/// Most points one gesture follows.
+const MAX_GESTURE_POINTS: usize = 256;
+
+fn viewport_gesture(args: &Value) -> Result<ControlAction, String> {
+    let points: Option<Vec<[f32; 2]>> =
+        args.get("points").and_then(Value::as_array).and_then(|a| a.iter().map(point).collect());
+    let points = points.ok_or("`points` must be a list of [x, y] viewport pixels")?;
+    if points.is_empty() || points.len() > MAX_GESTURE_POINTS {
+        return Err(format!("`points` takes 1 to {MAX_GESTURE_POINTS} points"));
+    }
+    let button = match opt_string(args, "button")?.as_deref() {
+        None | Some("primary") => GestureButton::Primary,
+        Some("secondary") => GestureButton::Secondary,
+        Some(other) => return Err(format!("unknown button `{other}` (primary, secondary)")),
+    };
+    let key = |name| opt_bool(args, name).map(|b| b.unwrap_or(false));
+    Ok(ControlAction::ViewportGesture {
+        points,
+        button,
+        keys: [key("shift")?, key("ctrl")?, key("alt")?],
+        clicks: opt_u32(args, "clicks")?.unwrap_or(1).clamp(1, 3),
+    })
 }
 
 fn scale(args: &Value) -> Result<[f32; 3], String> {
@@ -96,6 +210,11 @@ pub fn parse(name: &str, args: &Value) -> Option<Result<ControlAction, String>> 
         "list_menus" => opt_string(args, "menu").map(|menu| ControlAction::ListMenus { menu }),
         "run_menu" => required_string(args, "path").map(|path| ControlAction::RunMenu { path }),
         "scene_summary" => Ok(ControlAction::SceneSummary),
+        "screen_controls" => (|| {
+            Ok(ControlAction::ScreenControls { window: opt_string(args, "window")?, query: opt_string(args, "query")? })
+        })(),
+        "use_control" => control_use(args).map(ControlAction::UseControl),
+        "viewport_gesture" => viewport_gesture(args),
         "activity" => (|| {
             let limit = opt_u32(args, "limit")?.map_or(50, |n| n as usize).clamp(1, ACTIVITY_LIMIT);
             Ok(ControlAction::Activity { since: opt_u64(args, "since")?, limit })
@@ -268,6 +387,42 @@ pub fn tool_defs() -> Vec<Value> {
             &["path"],
         ),
         tool(
+            "screen_controls",
+            "List controls on screen",
+            R,
+            true,
+            "The windows, panels and controls on the app's screen now, as JSON: each control's id, kind (button, checkbox, choice, slider, number, text, list, section, color, area), name, window, value, range and whether it is on. Every tool with settings has its own window or panel section, opened by run_command or run_menu: brushes and their settings, fur, Tessera, cloth filter, garments, hair and physics, retopology, tubes, plugins the user installed, materials, lights, cameras, rendering. `window` limits the list to one window (\"Main screen\" for the bars and side panels), `query` to controls with those words. A closed section or list shows its controls once it is pressed. `near` tells controls of one name apart.",
+            &json!({"window": {"type": "string"}, "query": {"type": "string"}}),
+            &[],
+        ),
+        tool(
+            "use_control",
+            "Use control on screen",
+            D,
+            false,
+            "Work a control from screen_controls as the user would, by id, or by name (with window when several share it). Without `value` it is pressed. `value`: a number for a slider or number, text for a text field, true or false for a checkbox or section. A list, menu or section opens when pressed, and the reply gives what appeared to press next. `drag` moves the pointer across the control, from and to as fractions of its size, for areas such as curve editors and for bars that start from zero wherever they are pressed (Deform and Color Filter: half the width is the full amount). The reply gives the control's new state, the status line and any windows that opened or closed. A control may change or remove the user's work; edits are undo steps labelled with the caller. The user's own controls (their Claude window, plugin installs, updates, file choosers, questions about unsaved work) are refused.",
+            &json!({
+                "id": {"type": "string"}, "name": {"type": "string"}, "window": {"type": "string"},
+                "value": {"type": ["number", "string", "boolean"]},
+                "drag": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}, "minItems": 2, "maxItems": 2}
+            }),
+            &[],
+        ),
+        tool(
+            "viewport_gesture",
+            "Press or drag in viewport",
+            D,
+            false,
+            "Press, drag along points and let go in the viewport with whatever tool is in hand, for tools worked by hand: the transform handles, selection shapes, cut lines, tube and curve points, fur combing, placing pieces, picking a piece. Points are viewport pixels (top-left origin), as in a snapshot. One point is a tap. For sculpting strokes, stroke is more exact. shift, ctrl and alt hold those keys; clicks 2 is a double tap; button secondary is the right button. The reply gives the status line.",
+            &json!({
+                "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+                "button": {"type": "string", "enum": ["primary", "secondary"]},
+                "shift": {"type": "boolean"}, "ctrl": {"type": "boolean"}, "alt": {"type": "boolean"},
+                "clicks": {"type": "integer"}
+            }),
+            &["points"],
+        ),
+        tool(
             "transform_piece",
             "Move, rotate or scale piece",
             D,
@@ -396,6 +551,9 @@ mod tests {
             "physics_playback",
             "physics_bake",
             "physics_apply_frame",
+            "screen_controls",
+            "use_control",
+            "viewport_gesture",
         ] {
             assert!(names.iter().any(|x| x == n), "{n} missing");
         }
@@ -471,6 +629,23 @@ mod tests {
         // The old mixed tool says where its ops went.
         assert!(parse("physics", &json!({"op": "get"})).unwrap().unwrap_err().contains("physics_get"));
         assert!(parse("not_a_tool", &json!({})).is_none());
+    }
+
+    #[test]
+    fn screen_tools_validate_their_arguments() {
+        assert!(parse("use_control", &json!({})).unwrap().is_err());
+        assert!(parse("use_control", &json!({"id": "1f", "value": 1, "drag": [[0, 0], [1, 1]]})).unwrap().is_err());
+        assert!(parse("use_control", &json!({"id": "1f", "drag": [[0, 0]]})).unwrap().is_err());
+        assert!(matches!(
+            parse("use_control", &json!({"name": "Strength", "window": "Fur", "value": 0.5})).unwrap(),
+            Ok(ControlAction::UseControl(ControlUse { value: Some(_), drag: None, .. }))
+        ));
+        assert!(parse("viewport_gesture", &json!({"points": []})).unwrap().is_err());
+        assert!(parse("viewport_gesture", &json!({"points": [[1]]})).unwrap().is_err());
+        assert!(matches!(
+            parse("viewport_gesture", &json!({"points": [[1, 2], [3, 4]], "shift": true})).unwrap(),
+            Ok(ControlAction::ViewportGesture { keys: [true, false, false], clicks: 1, .. })
+        ));
     }
 
     #[test]

@@ -1659,6 +1659,8 @@ pub struct Editor {
     pub(crate) claude: crate::claude_panel::ClaudeState,
     /// What the app did, for agents following along (`activity` tool).
     pub(crate) activity: crate::activity::Activity,
+    /// The app's own controls, as an agent works them.
+    pub(crate) screen: crate::agent_screen::Screen,
     pub(crate) cloth_brush: bool,
     pub(crate) cloth_dense: bool,
     pub deform: crate::deform_ui::DeformSettings,
@@ -2126,6 +2128,7 @@ impl Default for Editor {
             timeline: Default::default(),
             claude: Default::default(),
             activity: Default::default(),
+            screen: Default::default(),
             cloth_brush: false,
             cloth_dense: false,
             deform: Default::default(),

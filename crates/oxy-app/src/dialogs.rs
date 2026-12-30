@@ -11,6 +11,12 @@ pub use rfd::{AsyncFileDialog, FileHandle, MessageDialog};
 #[cfg(not(target_os = "android"))]
 pub fn ui(_ctx: &egui::Context) {}
 
+/// The in-app file chooser's title while it is open. The desktop's is not the app's.
+#[cfg(not(target_os = "android"))]
+pub(crate) fn chooser_title() -> Option<String> {
+    None
+}
+
 /// Whether [`clipboard_text`] can read what was copied in another app. On
 /// the desktop the keyboard's own paste does that.
 #[cfg(not(target_os = "android"))]
@@ -459,6 +465,10 @@ pub(crate) mod android {
         });
         req.problem = None;
         req.browsing = Some(rx);
+    }
+
+    pub(crate) fn chooser_title() -> Option<String> {
+        REQUEST.lock().ok()?.as_ref().map(|r| r.title.clone())
     }
 
     /// The chooser window. Called once per frame from the app's UI.

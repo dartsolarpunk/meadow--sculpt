@@ -5,6 +5,7 @@
 mod activity;
 mod agent;
 mod agent_control;
+mod agent_screen;
 mod alpha_library;
 mod app;
 mod blend_export;

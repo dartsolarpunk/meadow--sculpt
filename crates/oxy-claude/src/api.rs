@@ -105,6 +105,13 @@ as they start and finish, with their results and numbers).\n\
 - Everything in the menus and the command palette can be run with list_commands / run_command and \
 list_menus / run_menu. Prefer the typed tools (strokes, brushes, primitives, transform_piece, \
 piece_edit, delete_piece, the physics_ tools, camera, export) when one fits.\n\
+- The rest of the app is worked as the user works it: screen_controls lists the windows, panels and \
+controls on the screen, use_control presses or sets one, and viewport_gesture presses and drags in the \
+view with the tool in hand (handles, selection shapes, cut lines, tubes, combing fur). Open the tool's window or \
+section first, then list its controls. Where things are: fur is Materials > Fur in the side panel; the \
+Tessera remesh is Projection Remesh (Tessera) under Topology; Drape garment, Cloth Filter, hair and \
+Physics & animation are under Tools; installed plugins are in the Plugins menu.\n\
+- The user may attach pictures. A clip arrives as still frames from it, in order, without its sound.\n\
 - Every change you make is one undo step labelled \"Claude:\", so the user can undo it. Make small \
 changes, check the result, and say what you changed.\n\
 - view_snapshot shows you the viewport only while the user has switched on 'Let Claude see the model'. \

@@ -46,6 +46,8 @@ New **control tools** (`oxy-mcp/src/control.rs`, executed in
 | `scene_summary` | Tabs, files, pieces (bounds, levels, fur, parent, physics role), brush, symmetry, physics, running operation, recent undo steps, status, sharing state. |
 | `activity` | The live feed (below). |
 | `view_snapshot` | The viewport as PNG, **only while the user's Share view switch is on**. |
+| `screen_controls` / `use_control` | What is on the screen, read from the interface's AccessKit tree (`agent_screen.rs`), and pressing, setting or dragging one control. Covers everything inside panels and windows: fur, Tessera, cloth filter, garments, lights, plugin panels. |
+| `viewport_gesture` | The pointer in the viewport with the tool in hand: handles, selection shapes, cut lines, tubes, combing. |
 | `transform_piece` | Move / rotate / scale about the gizmo pivot (`apply_gizmo_transform`), one undo step. |
 | `piece_edit` / `delete_piece` | Rename, show, hide, solo, duplicate; delete is its own tool. |
 | `physics_get` / `physics_set` / `physics_playback` / `physics_bake` / `physics_apply_frame` | Read scene physics; set settings or a piece's role (cloth/hair/collider/none with options); play, pause, frame, stop a bake; bake or clear the cache; apply the shown frame. Split by read, write and destructive (see [connector-directory.md](../connector-directory.md)). |
@@ -60,7 +62,10 @@ or an operation runs (watching or stopping a bake still works); long work
 runs in the editor's background jobs. Commands that need a **file chooser**
 refuse and point to the path-based tools. Menu items that open web pages,
 the file manager or the clipboard, or run or install outside code (Python
-plugins, add-on install), are refused: those stay the user's.
+plugins, add-on install), are refused: those stay the user's. The same holds
+for a button that does one of these, wherever it is; and the Claude window, the
+Plugins, AI agent and Updates pages of Preferences, plugin install questions,
+file choosers and the unsaved-work prompts are not listed and can't be pressed.
 
 Not undoable, as in the UI itself: piece names and visibility (the Pieces
 list doesn't record them either), camera moves, playback position.
@@ -95,8 +100,9 @@ re-read `scene_summary`.
 ### 4. The in-app panel
 
 Tools > **Claude…** (also in the command palette). A chat with a text box
-(desktop keyboard, or the on-screen keyboard: focusing the box raises it on
-Android via the vendored winit's `show_soft_input`), Enter to send,
+(desktop keyboard, or the on-screen keyboard: on Android the focused box is
+mirrored into a real, invisible text field, so the keyboard's own voice typing,
+suggestions and corrections work), Enter to send,
 Shift+Enter for a new line, **Stop**, **New chat**, a model picker
 (default **Claude Opus 5.6**, `claude-opus-5-6`; also Sonnet 5.6, Haiku 5.5,
 Fable 5.2) and an effort picker (Quick / Balanced / Thorough → `low` /
@@ -132,8 +138,21 @@ the `claude` cargo feature (on in the Android build, `meadow-android`).
 Without the feature the panel still opens and says the build has no network
 access.
 
+#### Pictures and clips
+
+**Attach** takes pictures (JPEG, PNG, WebP, GIF, and on Android whatever the
+device decodes) and, on Android, video clips. Pictures are scaled to a long
+edge of 1568 px and sent as image blocks. The Messages API has no video or
+audio block and reads only the first frame of an animation, so a clip is sent
+as up to 16 still frames spread over it, with their times, and no sound; the
+panel says so. Files uploaded with an API key live in that key's Console
+workspace, and there is no documented way for an app to put media into a
+claude.ai account. So each attachment has a **Claude app** button that hands
+it to the Claude app through Android's share, where the user sends it.
+
 #### Accounts: API keys, not claude.ai sign-in
 
+The panel shows only whether a key is saved, never the key or part of it.
 The user pastes **their own API key from the Anthropic Console**
 (platform.claude.com → API keys). It is checked for shape, stored in
 `claude_api_key` beside the settings file (mode 0600 on Unix; the app's

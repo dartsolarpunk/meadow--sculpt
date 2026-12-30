@@ -606,9 +606,7 @@ fn attached_row(ui: &mut Ui, c: &mut ClaudeState) {
                     if ui.small_button("Remove").clicked() {
                         remove = Some(i);
                     }
-                    if a.source.is_some()
-                        && ui.small_button("Claude app").on_hover_text(TO_APP_TIP).clicked()
-                    {
+                    if a.source.is_some() && ui.small_button("Claude app").on_hover_text(TO_APP_TIP).clicked() {
                         to_app = a.source.clone();
                     }
                 });
@@ -673,7 +671,11 @@ fn options(ui: &mut Ui, c: &mut ClaudeState) {
     if c.usage != (0, 0) {
         note(
             ui,
-            format!("This chat has used {}k tokens in and {}k out.", c.usage.0.div_ceil(1000), c.usage.1.div_ceil(1000)),
+            format!(
+                "This chat has used {}k tokens in and {}k out.",
+                c.usage.0.div_ceil(1000),
+                c.usage.1.div_ceil(1000)
+            ),
         );
     }
 }
@@ -845,9 +847,12 @@ fn transcript_row(ui: &mut Ui, item: &Item) {
             // Set in from the left, so the two sides tell apart at a glance.
             let inset = (ui.available_width() * 0.12).min(48.0);
             let margin = egui::Margin { left: inset as i8, ..egui::Margin::ZERO };
-            egui::Frame::new().outer_margin(margin).fill(accent.gamma_multiply(0.25)).corner_radius(10).inner_margin(10).show(
-                ui,
-                |ui| {
+            egui::Frame::new()
+                .outer_margin(margin)
+                .fill(accent.gamma_multiply(0.25))
+                .corner_radius(10)
+                .inner_margin(10)
+                .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(RichText::new("You").small().strong());
                     if !text.is_empty() {
@@ -863,8 +868,7 @@ fn transcript_row(ui: &mut Ui, item: &Item) {
                     if *with_view {
                         ui.label(RichText::new("With a picture of the model").small().weak());
                     }
-                },
-            );
+                });
             ui.add_space(4.0);
         }
         Item::Assistant { text } => {

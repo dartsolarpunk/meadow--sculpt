@@ -84,7 +84,8 @@ fn load(path: &Path) -> Result<(Picture, image::RgbImage), String> {
     } else {
         let mut limits = image::Limits::default();
         limits.max_alloc = Some(1 << 30);
-        let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().map_err(|e| bad(&e))?;
+        let mut reader =
+            image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().map_err(|e| bad(&e))?;
         let kind = match reader.format() {
             Some(image::ImageFormat::Jpeg) => "image/jpeg",
             Some(image::ImageFormat::WebP) => "image/webp",

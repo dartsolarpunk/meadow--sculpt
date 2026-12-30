@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::touch_input::{Touches, ui_owns_press};
+use serde_json::json;
 use winit::event::TouchPhase;
 
 pub(super) const TABLET: egui::Vec2 = egui::vec2(1280.0, 800.0);
@@ -16,6 +17,8 @@ pub(super) struct Tablet {
     pub size: egui::Vec2,
     /// Draw Android's file chooser too.
     chooser: bool,
+    /// Pages and copied text the interface asked for.
+    pub commands: Vec<egui::OutputCommand>,
     touches: Touches,
     /// Named widgets of the last frame: label, rect.
     pub nodes: Vec<(String, egui::accesskit::Role, egui::Rect)>,
@@ -49,28 +52,39 @@ impl Tablet {
             0.0,
         );
         ctx.enable_accesskit();
-        let mut t =
-            Self { ed, ctx, size, chooser: false, touches: Touches::default(), nodes: Vec::new(), parents: Vec::new() };
+        let mut t = Self {
+            ed,
+            ctx,
+            size,
+            chooser: false,
+            commands: Vec::new(),
+            touches: Touches::default(),
+            nodes: Vec::new(),
+            parents: Vec::new(),
+        };
         t.settle();
         t
     }
 
-    pub fn frame(&mut self, events: Vec<egui::Event>) {
+    pub fn frame(&mut self, mut events: Vec<egui::Event>) {
+        crate::agent_screen::before(&self.ctx, &mut self.ed, &mut events);
         let raw = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.size)),
             events,
             ..Default::default()
         };
         let ed = &mut self.ed;
-        let mut canvas = egui::Rect::NOTHING;
+        let (mut action, mut canvas) = (None, egui::Rect::NOTHING);
         let chooser = self.chooser;
         let mut out = self.ctx.run_ui(raw, |ui| {
-            canvas = draw(ui, ed).1;
+            (action, canvas) = draw(ui, ed);
             if chooser {
                 crate::dialogs::android::ui(ui.ctx());
             }
         });
         out.textures_delta.clear();
+        crate::agent_screen::after(&self.ctx, &mut self.ed, &mut out.platform_output, &mut action);
+        self.commands.append(&mut out.platform_output.commands);
         let c = [canvas.min.x, canvas.min.y, canvas.width(), canvas.height()];
         self.ed.canvas_full = c;
         self.ed.canvas = c;
@@ -739,4 +753,150 @@ fn a_tap_that_fits_in_one_frame_works_everywhere() {
     let select = t.starts("Select ·").center();
     t.quick_tap(select);
     assert!(t.ed.select_tool);
+}
+
+/// Claude calls a tool that works the screen: the call goes on over frames.
+fn claude(t: &mut Tablet, tool: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
+    let mut inbox = crate::agent::Inbox::in_process("Claude: ", std::sync::Arc::new(|| {}));
+    let mut remote = inbox.client();
+    let name = tool.to_owned();
+    let call = std::thread::spawn(move || remote.call_tool(&name, &args));
+    let start = std::time::Instant::now();
+    while !call.is_finished() {
+        t.ed.poll_job();
+        inbox.poll_ctx(&mut t.ed, None, Some(&t.ctx.clone()));
+        t.frame(vec![]);
+        assert!(start.elapsed().as_secs() < 30, "{tool} did not finish");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let result = call.join().unwrap();
+    if result.is_error { Err(result.text) } else { Ok(serde_json::from_str(&result.text).unwrap_or_default()) }
+}
+
+/// The one control named `name` in `window`, by its listing.
+fn control(t: &mut Tablet, window: &str, name: &str) -> serde_json::Value {
+    let v = claude(t, "screen_controls", json!({"window": window})).unwrap();
+    let all = v["controls"].as_array().unwrap().clone();
+    all.iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no {name:?} in {window}: {all:#?}")).clone()
+}
+
+#[test]
+fn claude_works_the_tessera_window() {
+    let mut t = Tablet::new(TABLET);
+    // From the side panel, as the user gets there.
+    claude(&mut t, "use_control", json!({"name": "Topology", "value": true})).unwrap();
+    let open = claude(&mut t, "use_control", json!({"name": "Projection Remesh (Tessera)"})).unwrap();
+    assert_eq!(open["windows_opened"], json!(["Tessera"]), "{open}");
+    let slider = control(&mut t, "Tessera", "Resolution");
+    assert_eq!((slider["kind"].as_str(), slider["value"].as_str()), (Some("slider"), Some("x1.00")));
+    let set = claude(&mut t, "use_control", json!({"id": slider["id"], "value": 0.5})).unwrap();
+    assert_eq!(set["control"]["value"], "x0.50");
+    assert_eq!(t.ed.tessera.remesh.resolution, 0.5);
+    // A list opens, gives its choices, and one is pressed.
+    let open = claude(&mut t, "use_control", json!({"name": "Symmetry", "window": "Tessera"})).unwrap();
+    let choices: Vec<_> = open["appeared"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert!(choices.contains(&"Off") && choices.len() > 1, "{open}");
+    let other = open["appeared"].as_array().unwrap().iter().find(|c| c["name"] != "Off").unwrap().clone();
+    claude(&mut t, "use_control", json!({"id": other["id"]})).unwrap();
+    assert_eq!(control(&mut t, "Tessera", "Symmetry")["value"], other["name"]);
+    let box_ = json!({"name": "All quads", "window": "Tessera", "value": true});
+    assert_eq!(claude(&mut t, "use_control", box_.clone()).unwrap()["control"]["on"], true);
+    assert_eq!(claude(&mut t, "use_control", box_).unwrap()["control"]["on"], true, "set, not flipped");
+
+    let before = t.ed.scene.active().mesh.positions.len();
+    // The reply waits for the remesh itself.
+    claude(&mut t, "use_control", json!({"name": "Projection Remesh", "window": "Tessera"})).unwrap();
+    assert!(t.ed.job.is_none());
+    assert_ne!(t.ed.scene.active().mesh.positions.len(), before);
+    assert!(t.ed.history.undo_labels().last().unwrap().starts_with("Claude: "));
+    let closed = claude(&mut t, "use_control", json!({"name": "Close window", "window": "Tessera"})).unwrap();
+    assert_eq!(closed["windows_closed"], json!(["Tessera"]));
+}
+
+#[test]
+fn claude_grows_fur_from_the_side_panel() {
+    let mut t = Tablet::new(TABLET);
+    claude(&mut t, "use_control", json!({"name": "Materials", "value": true})).unwrap();
+    claude(&mut t, "use_control", json!({"name": "Fur", "window": "Main"})).unwrap();
+    claude(&mut t, "use_control", json!({"name": "Length", "value": 0.2})).unwrap();
+    let grown = claude(&mut t, "use_control", json!({"name": "Grow fur"})).unwrap();
+    assert!(t.ed.scene.active().fur.as_ref().is_some_and(|f| !f.roots.is_empty()), "{grown}");
+    assert!(t.ed.history.undo_labels().last().unwrap().starts_with("Claude: "));
+}
+
+#[test]
+fn claude_uses_the_hand_in_the_view() {
+    let mut t = Tablet::new(TABLET);
+    let [_, _, w, h] = t.ed.canvas_full;
+    let mid = [w / 2.0, h / 2.0];
+    // A stroke with the brush in hand.
+    let steps = t.ed.history.undo_labels().count();
+    claude(&mut t, "viewport_gesture", json!({"points": [mid, [mid[0] + 60.0, mid[1]]]})).unwrap();
+    assert_eq!(t.ed.history.undo_labels().count(), steps + 1);
+    assert!(t.ed.history.undo_labels().last().unwrap().starts_with("Claude: "));
+    // The move handle.
+    t.ed.toggle_gizmo(GizmoMode::Move);
+    t.settle();
+    let l = t.ed.gizmo_layout().unwrap();
+    let origin = t.canvas().min.to_vec2();
+    let (c, tip) = (t.on_screen(l.center) - origin, t.on_screen(l.axes[0].unwrap()) - origin);
+    let to = tip + (tip - c) * 0.8;
+    claude(&mut t, "viewport_gesture", json!({"points": [[tip.x, tip.y], [to.x, to.y]]})).unwrap();
+    let moved = t.centre_of_piece();
+    assert!(moved.x > 0.05 && moved.y.abs() < 0.05, "{moved:?}");
+    assert!(t.ed.history.undo_labels().last().unwrap().starts_with("Claude: "));
+    let outside = claude(&mut t, "viewport_gesture", json!({"points": [[w + 50.0, 10.0]]})).unwrap_err();
+    assert!(outside.contains("outside the viewport"), "{outside}");
+    // A window in the way is not worked by accident.
+    crate::tessera_ui::open(&mut t.ed);
+    t.settle();
+    let window = t.get("Projection Remesh").center() - t.canvas().min;
+    let covered = claude(&mut t, "viewport_gesture", json!({"points": [[window.x, window.y]]})).unwrap_err();
+    assert!(covered.contains("covers"), "{covered}");
+}
+
+#[test]
+fn what_stays_the_users_is_refused() {
+    let refuse =
+        |t: &mut Tablet, args: serde_json::Value| claude(t, "use_control", args.clone()).expect_err(&args.to_string());
+    let mut t = Tablet::new(TABLET);
+    crate::claude_panel::demo(&mut t.ed, "options");
+    t.settle();
+    let v = claude(&mut t, "screen_controls", json!({"window": "Claude"})).unwrap();
+    assert_eq!(v["count"], 0, "{v}");
+    assert!(refuse(&mut t, json!({"name": "Remove", "window": "Claude"})).contains("not yours"));
+
+    // Installing, running a script, and web pages.
+    let mut t = Tablet::new(TABLET);
+    (WINDOWS.iter().find(|w| w.0 == "install a plugin").unwrap().1)(&mut t.ed);
+    t.settle();
+    assert!(refuse(&mut t, json!({"name": "Install"})).contains("not yours"));
+    assert!(t.ed.addon_review.is_some());
+    let mut t = Tablet::new(TABLET);
+    t.ed.open_settings(crate::editor::SettingsTab::Plugins);
+    t.settle();
+    let v = claude(&mut t, "screen_controls", json!({"window": "Preferences"})).unwrap();
+    assert!(v["controls"].as_array().unwrap().iter().all(|c| c["name"] != "Install plugin…"), "{v}");
+    claude(&mut t, "use_control", json!({"name": "Appearance", "window": "Preferences"})).unwrap();
+    let mut t = Tablet::new(TABLET);
+    t.ed.show_about = true;
+    t.settle();
+    t.commands.clear();
+    let v = claude(&mut t, "screen_controls", json!({"window": "About"})).unwrap();
+    let link = v["controls"].as_array().unwrap().iter().find(|c| c["kind"] == "link").expect("a link").clone();
+    assert!(refuse(&mut t, json!({"id": link["id"]})).contains("web page"));
+    assert!(t.commands.iter().all(|c| !matches!(c, egui::OutputCommand::OpenUrl(_))));
+}
+
+#[test]
+fn every_control_in_every_window_has_a_name_claude_can_use() {
+    let mut bad = std::collections::BTreeSet::new();
+    for (name, open) in WINDOWS.iter().chain([("tessera", crate::tessera_ui::open as fn(&mut Editor))].iter()) {
+        let mut t = Tablet::new(TABLET);
+        open(&mut t.ed);
+        t.settle();
+        claude(&mut t, "screen_controls", json!({})).unwrap();
+        bad.extend(t.ed.screen.nameless().into_iter().map(|c| format!("{name}: {c}")));
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
 }

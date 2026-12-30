@@ -916,6 +916,7 @@ impl App {
         }
         self.editor.window_maximized = g.window.is_maximized();
         raw.screen_rect = screen_rect;
+        crate::agent_screen::before(&self.egui_ctx, &mut self.editor, &mut raw.events);
         if crate::dialogs::has_keyboard() {
             self.keyboard.before(&self.egui_ctx, &mut raw.events);
         }
@@ -930,6 +931,7 @@ impl App {
                 action = Some(a);
             }
         });
+        crate::agent_screen::after(&self.egui_ctx, ed, &mut out.platform_output, &mut action);
         if let Some(request) = ed.window_request.take() {
             use crate::title_bar::WindowRequest as W;
             match request {
