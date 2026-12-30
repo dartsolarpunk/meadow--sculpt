@@ -112,7 +112,7 @@ pub fn metrics(layout: UiLayout) -> Metrics {
             small: 11.0,
             heading: 15.0,
             shelf_width: 176.0,
-            inspector_width: 256.0,
+            inspector_width: 268.0,
             strip_width: 46.0,
         },
         UiLayout::Workstation => Metrics {
@@ -637,6 +637,9 @@ pub fn apply_theme(
             v.widgets.inactive.bg_fill = Color32::from_rgb(32, 43, 62);
             v.widgets.inactive.bg_stroke = EStroke::new(1.0, Color32::from_rgb(47, 62, 86));
             v.widgets.open.bg_stroke = EStroke::new(1.0, Color32::from_rgb(78, 99, 132));
+            // Window title bars and open menus.
+            v.widgets.open.weak_bg_fill = Color32::from_rgb(33, 45, 66);
+            v.widgets.open.bg_fill = Color32::from_rgb(33, 45, 66);
             // Selected and active: a deep gold (the accent over the navy).
             v.selection.bg_fill = accent_color.linear_multiply(0.42);
             v.weak_text_color = Some(Color32::from_rgb(146, 160, 180));
@@ -2872,7 +2875,8 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     egui::Grid::new("accent_swatches").spacing([10.0, 4.0]).show(ui, |ui| {
         for (k, a) in AccentPreset::ALL.into_iter().enumerate() {
             let [r, g, b] = a.rgb(ed.custom_accent);
-            ui.horizontal_wrapped(|ui| {
+            ui.horizontal(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
                 ui.painter().rect_filled(rect, widgets::rounding(3.0), Color32::from_rgb(r, g, b));
                 let label = ui.selectable_label(ed.accent == a, short_label(a.label())).on_hover_text(a.label());
@@ -13574,7 +13578,8 @@ mod tests {
             let kind = ed.brush_kind;
             touch_drag(&mut ed, &ctx, before.center(), before.center() - egui::vec2(0.0, 300.0));
             let after = widgets_labelled(&mut ed, &ctx, "Clay")[0];
-            assert!(after.top() < before.top() - 100.0, "folded {folded}: {before:?} -> {after:?}");
+            // As far as there is to go: the slim shelf nearly fits.
+            assert!(after.top() < before.top() - 50.0, "folded {folded}: {before:?} -> {after:?}");
             assert_eq!(ed.brush_kind, kind, "folded {folded}: a drag scrolls without picking a brush");
             // Everything can be reached: the last brush comes into the window.
             for _ in 0..6 {

@@ -142,7 +142,7 @@ fn compact_buttons(ui: &mut Ui) {
 
 fn cell_text(ui: &Ui) -> f32 {
     let body = TextStyle::Button.resolve(ui.style()).size;
-    if body > 15.0 { 14.5 } else { body }
+    if crate::widgets::touch_sized(ui) { body.min(12.5) } else { body }
 }
 
 /// How many columns (at most `max`) hold every one of `labels` in full.
@@ -153,7 +153,7 @@ pub(crate) fn columns_for(ui: &Ui, labels: &[&str], max: usize) -> usize {
         .iter()
         .map(|l| ui.painter().layout_no_wrap((*l).to_owned(), font.clone(), egui::Color32::WHITE).size().x)
         .fold(0.0, f32::max)
-        + 12.0;
+        + 10.0;
     let gap = cell_gap(ui);
     (((ui.available_width() + gap) / (widest + gap)).floor() as usize).clamp(1, max.max(1))
 }
