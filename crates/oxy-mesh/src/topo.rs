@@ -513,11 +513,7 @@ pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) ->
         }
     }
     let p = &data.positions;
-    let mut out = data.clone();
-    let mut mid: HashMap<(u32, u32), u32> = HashMap::new();
-    let mut ordered: Vec<(u32, u32)> = split.into_iter().collect();
-    ordered.sort_unstable();
-    for (a, b) in ordered {
+    let place = |(a, b): (u32, u32)| {
         let middle = (p[a as usize] + p[b as usize]) * 0.5;
         let butterfly = || -> Option<Vec3> {
             if on_edge(a, b).count() != 2 {
@@ -529,7 +525,53 @@ pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) ->
             let e: Vec3 = wings.iter().map(|&w| p[w as usize]).sum();
             Some(middle + (p[c as usize] + p[d as usize]) * 0.125 - e * 0.0625)
         };
-        let pos = if smooth { butterfly().unwrap_or(middle) } else { middle };
+        if smooth { butterfly().unwrap_or(middle) } else { middle }
+    };
+    Some(split_edges(data, split, place))
+}
+
+/// Split every edge longer than `longest` in the middle, again and again until none is left (or
+/// the mesh has `limit` triangles): the same surface with more points, where it needs them. The
+/// old points keep their places in the list; attributes are carried over as in
+/// [`subdivide_where`]. RETURNS: None if every edge is short enough already.
+pub fn split_long_edges(data: &crate::MeshData, longest: f32, limit: usize) -> Option<crate::MeshData> {
+    let mut out: Option<crate::MeshData> = None;
+    loop {
+        let now = out.as_ref().unwrap_or(data);
+        if now.triangles.len() >= limit {
+            break;
+        }
+        let p = &now.positions;
+        let long: std::collections::HashSet<(u32, u32)> = now
+            .triangles
+            .iter()
+            .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+            .map(|(a, b)| (a.min(b), a.max(b)))
+            .filter(|&(a, b)| p[a as usize].distance(p[b as usize]) > longest)
+            .collect();
+        if long.is_empty() {
+            break;
+        }
+        out = Some(split_edges(now, long, |(a, b)| (p[a as usize] + p[b as usize]) * 0.5));
+    }
+    out
+}
+
+/// Put a point at `place(edge)` on each edge of `split` (low index first) and cut the triangles
+/// there.
+fn split_edges(
+    data: &crate::MeshData,
+    split: std::collections::HashSet<(u32, u32)>,
+    place: impl Fn((u32, u32)) -> Vec3,
+) -> crate::MeshData {
+    let tris = &data.triangles;
+    let key = |a: u32, b: u32| (a.min(b), a.max(b));
+    let mut out = data.clone();
+    let mut mid: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut ordered: Vec<(u32, u32)> = split.into_iter().collect();
+    ordered.sort_unstable();
+    for (a, b) in ordered {
+        let pos = place((a, b));
         let v = out.positions.len() as u32;
         out.positions.push(pos);
         if !data.mask.is_empty() {
@@ -541,6 +583,15 @@ pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) ->
         mid.insert((a, b), v);
     }
     let m = |a: u32, b: u32| mid.get(&key(a, b)).copied();
+    // Triangle `[o, u, v]` with a point `ou` between `o` and `u`, and `ov` between `o` and `v`.
+    let corner = |p: &[Vec3], [o, u, v]: [u32; 3], ou: u32, ov: u32| -> Vec<[u32; 3]> {
+        let far = |a: u32, b: u32| p[a as usize].distance_squared(p[b as usize]);
+        if far(ou, v) <= far(u, ov) {
+            vec![[o, ou, ov], [ou, u, v], [ou, v, ov]]
+        } else {
+            vec![[o, ou, ov], [ou, u, ov], [u, v, ov]]
+        }
+    };
     let (mut triangles, mut groups, mut hidden, mut uv) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let has_uv = data.uv.len() == tris.len();
     for (t, &[a, b, c]) in tris.iter().enumerate() {
@@ -550,7 +601,10 @@ pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) ->
             (None, Some(bc), None) => vec![[a, b, bc], [a, bc, c]],
             (None, None, Some(ca)) => vec![[a, b, ca], [ca, b, c]],
             (None, None, None) => vec![[a, b, c]],
-            _ => unreachable!("a triangle with two split edges was made red"),
+            // Two edges: cut the corner between them off, then the rest along its shorter diagonal.
+            (Some(ab), Some(bc), None) => corner(&out.positions, [b, c, a], bc, ab),
+            (None, Some(bc), Some(ca)) => corner(&out.positions, [c, a, b], ca, bc),
+            (Some(ab), None, Some(ca)) => corner(&out.positions, [a, b, c], ab, ca),
         };
         for tri in new {
             triangles.push(tri);
@@ -580,7 +634,7 @@ pub fn subdivide_where(data: &crate::MeshData, chosen: &[bool], smooth: bool) ->
     if !data.hidden.is_empty() {
         out.hidden = hidden;
     }
-    Some(out)
+    out
 }
 
 /// Subdivide a mesh once, then apply `smooth_passes` of Laplacian smoothing
@@ -1479,6 +1533,36 @@ mod hole_tests {
         let mut p = small.positions.clone();
         let mut t = small.triangles.clone();
         assert_eq!(drop_specks(&mut p, &mut t, 0.05), 0);
+    }
+
+    #[test]
+    fn long_edges_split_until_none_is_left_and_the_surface_stays_whole() {
+        // A flat box: long faces, and a rim too low to need cutting across.
+        let mut m = crate::primitives::cube(1, 1.0);
+        let flat = m.positions.iter().map(|p| *p * Vec3::new(2.0, 0.08, 2.0)).collect();
+        m.replace_positions(flat);
+        let mut data = m.to_data();
+        data.uv = data.triangles.iter().map(|t| t.map(|i| data.positions[i as usize].truncate())).collect();
+        let out = split_long_edges(&data, 0.1, 100_000).unwrap();
+        assert_eq!(out.positions[..8], data.positions[..], "the old points stay first");
+        let mut uses: HashMap<(u32, u32), i32> = HashMap::new();
+        for (t, uv) in out.triangles.iter().zip(&out.uv) {
+            let p = t.map(|i| out.positions[i as usize]);
+            for k in 0..3 {
+                assert!(p[k].distance(p[(k + 1) % 3]) <= 0.1);
+                assert!((uv[k] - p[k].truncate()).length() < 1e-5, "UVs follow");
+                let (a, b) = (t[k], t[(k + 1) % 3]);
+                *uses.entry((a.min(b), a.max(b))).or_default() += if a < b { 1 } else { -1 };
+            }
+        }
+        assert!(uses.values().all(|n| *n == 0), "closed, with every face the same way out");
+        let area = |d: &crate::MeshData| -> f32 {
+            let p = |i: u32| d.positions[i as usize];
+            d.triangles.iter().map(|t| (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0])).length() * 0.5).sum()
+        };
+        assert!((area(&out) - area(&data)).abs() < 1e-3 * area(&data));
+        assert!(out.triangles.len() < 8000, "no needless slivers: {}", out.triangles.len());
+        assert!(split_long_edges(&out, 0.1, 100_000).is_none());
     }
 
     #[test]

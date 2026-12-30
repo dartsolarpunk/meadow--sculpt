@@ -125,7 +125,7 @@ pub(crate) fn finer(mesh: &Mesh, triangles: f32) -> Option<Mesh> {
         return None;
     }
     // The mesh's own vertex order, so the first ones stay the piece's.
-    let mut data = oxy_mesh::MeshData {
+    let data = oxy_mesh::MeshData {
         positions: mesh.positions.clone(),
         triangles: mesh.triangles.clone(),
         mask: mesh.mask.clone(),
@@ -134,21 +134,7 @@ pub(crate) fn finer(mesh: &Mesh, triangles: f32) -> Option<Mesh> {
         color: mesh.color.clone(),
         uv: mesh.uvs().to_vec(),
     };
-    let mut split = false;
-    while data.triangles.len() < REFINE_LIMIT {
-        let long: Vec<bool> = data
-            .triangles
-            .iter()
-            .map(|t| {
-                let [a, b, c] = t.map(|i| data.positions[i as usize]);
-                a.distance(b).max(b.distance(c)).max(c.distance(a)) > longest
-            })
-            .collect();
-        let Some(next) = oxy_mesh::topo::subdivide_where(&data, &long, false) else { break };
-        data = next;
-        split = true;
-    }
-    split.then(|| Mesh::from_data(data))
+    oxy_mesh::topo::split_long_edges(&data, longest, REFINE_LIMIT).map(Mesh::from_data)
 }
 
 /// How a body's collision mesh follows its piece.
