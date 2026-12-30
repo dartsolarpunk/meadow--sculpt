@@ -112,7 +112,7 @@ pub fn metrics(layout: UiLayout) -> Metrics {
             small: 11.0,
             heading: 15.0,
             shelf_width: 176.0,
-            inspector_width: 268.0,
+            inspector_width: 280.0,
             strip_width: 46.0,
         },
         UiLayout::Workstation => Metrics {
@@ -10333,7 +10333,7 @@ fn welcome_body(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, clo
             *action = Some(UiAction::Open);
             *close = true;
         }
-        if widgets::card(ui, card, Icon::Open, "Coral demo", "Fur, paint, headset", &Cmd::OpenDemo.tip()).clicked() {
+        if widgets::card(ui, card, Icon::Sculpt, "Coral demo", "Fur, paint, headset", &Cmd::OpenDemo.tip()).clicked() {
             ed.open_demo();
             *close = true;
         }

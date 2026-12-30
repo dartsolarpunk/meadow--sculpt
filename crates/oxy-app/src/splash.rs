@@ -590,7 +590,7 @@ fn new_column(ui: &mut Ui, ed: &Editor, width: f32, choice: &mut Option<Choice>)
 /// The demo project, then up to `rows` recent files.
 fn recent_column(ui: &mut Ui, ed: &Editor, width: f32, rows: usize, choice: &mut Option<Choice>) {
     heading(ui, "Learn from a finished sculpt");
-    if entry(ui, Some(Icon::Sphere), "Explore the Coral demo", width).clicked() {
+    if entry(ui, Some(Icon::Sculpt), "Explore the Coral demo", width).clicked() {
         *choice = Some(Choice::Demo);
     }
     ui.add_space(6.0);
