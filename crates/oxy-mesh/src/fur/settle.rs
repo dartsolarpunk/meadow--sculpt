@@ -62,7 +62,7 @@ impl Coat {
         };
         let mut hair = Hair::new(&strands, params);
         let scaled: Vec<Vec3> = mesh.positions.iter().map(|p| *p * scale).collect();
-        hair.add_collider(Collider::new(&scaled, &mesh.triangles, SIM_STRAND * 0.5));
+        hair.add_collider(Collider::new(&scaled, &mesh.triangles));
         hair.settle(1.0 / 60.0, 240, SIM_STRAND * 1e-4);
 
         let groom = self.groom.as_mut()?;

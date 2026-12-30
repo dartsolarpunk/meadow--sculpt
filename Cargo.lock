@@ -2198,6 +2198,7 @@ name = "meadow-sim"
 version = "6.0.0"
 dependencies = [
  "glam",
+ "rayon",
  "rustc-hash 2.1.3",
 ]
 
