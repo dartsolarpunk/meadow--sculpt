@@ -19,15 +19,9 @@ adb shell "printf 'sk-ant-api03-not-a-real-key-000000' > $C/claude_api_key; prin
 ime() { adb shell dumpsys input_method | grep -E "mInputShown|inputType=|initialSel|mCurMethodId|mServedView|fieldId" | head -12 | sed "s/^/$1: /" | tee -a "$OUT/log.txt"; }
 start 9; shot 01-start
 tap 1772 38 7; shot 02-claude
-tap 480 1016 9; shot 03-keyboard; ime box
-sys 973 572 2; sys 1031 519 3; sys 473 677 2; shot 04-screen-keys
-sys 1143 471 8; shot 05-mic
-taptext "While using" 6; shot 05b-mic-allowed; key KEYCODE_BACK; sleep 4
-shot 06-keyboard-down
-key KEYCODE_HOME; sleep 2; start 6; shot 07-back-again
 tap 208 1102 8; shot 08-picker
 adb shell input swipe 101 267 101 267 1200; sleep 3; sys 268 267 3; shot 09-two-picked
-taptext "Select" 10; shot 10-attached
+sys 1116 45 10; shot 10-attached
 adb shell uiautomator dump /sdcard/ui.xml; adb exec-out cat /sdcard/ui.xml > "$OUT/picker.xml"
 tap 216 906 8; shot 11-claude-app; key KEYCODE_BACK; sleep 3; shot 11b-back
 tap 708 1102 12; shot 12-sent
