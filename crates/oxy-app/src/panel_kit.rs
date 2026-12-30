@@ -165,6 +165,25 @@ pub(crate) fn cells<R>(ui: &mut Ui, cols: usize, add: impl FnOnce(&mut Cells<'_>
     .inner
 }
 
+/// `text` cut with "…" to fit a collapsing header in `ui`: headers never wrap
+/// or shorten their title themselves, so a long one widens its window.
+pub(crate) fn header_text(ui: &Ui, text: &str) -> String {
+    let font = TextStyle::Button.resolve(ui.style());
+    let room = ui.available_width() - ui.spacing().indent - 2.0 * ui.spacing().button_padding.x - 4.0;
+    let width = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), font.clone(), egui::Color32::WHITE).size().x;
+    if width(text) <= room {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut fits, mut too_long) = (0, chars.len());
+    while fits + 1 < too_long {
+        let n = (fits + too_long) / 2;
+        let cut: String = chars[..n].iter().collect::<String>() + "…";
+        if width(&cut) <= room { fits = n } else { too_long = n }
+    }
+    chars[..fits].iter().collect::<String>() + "…"
+}
+
 /// A small heading over a group of rows.
 pub(crate) fn caption(ui: &mut Ui, text: &str) {
     ui.add_space(4.0);

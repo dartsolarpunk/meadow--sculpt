@@ -887,11 +887,20 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
                             let area =
                                 egui::ScrollArea::vertical().id_salt("brush_shelf_scroll").auto_shrink([false, false]);
                             area.show(ui, |ui| {
-                                if shelf_pickers {
+                                // All four in one row across a tablet's shelf.
+                                let one_row = ed.layout == UiLayout::Touch && !ed.narrow_shelf;
+                                if shelf_pickers && one_row {
+                                    ui.horizontal_top(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 6.0;
+                                        let size = ((ui.available_width() - 18.0) / 4.0).floor().clamp(40.0, 66.0);
+                                        current_pickers(ui, ed, PickerLook::Small(size));
+                                        selection_control(ui, ed, PickerLook::Small(size));
+                                    });
+                                } else if shelf_pickers {
                                     current_pickers(ui, ed, PickerLook::Tile);
                                 }
                                 poly_mode_buttons(ui, ed, false);
-                                if shelf_pickers {
+                                if shelf_pickers && !one_row {
                                     selection_picker(ui, ed, PickerLook::Tile);
                                 }
                                 ui.add_space(4.0);
@@ -4006,7 +4015,13 @@ fn brush_shelf(ui: &mut Ui, ed: &mut Editor, form: ShelfForm) {
                     }
                     _ => (3, 8.0),
                 };
-                egui::Grid::new("brush_grid").spacing([gap, gap]).show(ui, |ui| {
+                // Spread across the shelf, so the same room is left on both sides.
+                let across = if layout == UiLayout::Touch {
+                    ((ui.available_width() - cols as f32 * 66.0) / (cols - 1) as f32).clamp(gap, 28.0)
+                } else {
+                    gap
+                };
+                egui::Grid::new("brush_grid").spacing([across, gap]).show(ui, |ui| {
                     for (i, k) in order.iter().enumerate() {
                         item(ui, named.is_none().then_some(i), *k, ed, true);
                         if i % cols == cols - 1 {
@@ -4844,6 +4859,8 @@ fn selection_control(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
 enum PickerLook {
     /// Tiles with a caption (the shelf).
     Tile,
+    /// Tiles with a caption, of this side.
+    Small(f32),
     /// Text buttons (the Atelier header).
     Text,
     /// Square icons of this side, no caption (the shelf's icon rail).
@@ -4859,6 +4876,7 @@ fn picker_button(
 ) -> egui::Response {
     match look {
         PickerLook::Tile => return widgets::tile(ui, preview, label, tip, CURRENT_TILE),
+        PickerLook::Small(size) => return widgets::tile(ui, preview, label, tip, size),
         // Named like the captioned tile; the hover also says what is current.
         PickerLook::Icon(size) => return widgets::tile_icon(ui, preview, tip, &format!("{label} — {tip}"), size),
         PickerLook::Text => {}
@@ -4878,7 +4896,7 @@ fn current_pickers(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
     // Side by side, or stacked in the narrow shelf and the side rail.
     let stacked = match look {
         PickerLook::Tile => ed.narrow_shelf && ed.shelf != ShelfPosition::Bottom,
-        PickerLook::Text => false,
+        PickerLook::Text | PickerLook::Small(_) => false,
         PickerLook::Icon(_) => ed.shelf != ShelfPosition::Bottom,
     };
     let layout = if stacked {

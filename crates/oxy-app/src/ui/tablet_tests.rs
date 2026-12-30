@@ -548,6 +548,7 @@ impl Tablet {
 type Open = (&'static str, fn(&mut Editor));
 
 const WINDOWS: &[Open] = &[
+    ("brush shelf", |e| e.shelf_collapsed = false),
     ("welcome", |e| e.show_welcome = true),
     ("shortcuts", |e| e.show_shortcuts = true),
     ("about", |e| e.show_about = true),
