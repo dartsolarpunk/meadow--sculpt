@@ -9,6 +9,7 @@
 
 use crate::editor::Editor;
 use crate::panel_kit::{cells, note, row};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, RichText, Ui, pos2, vec2};
 use oxy_claude::ChatEvent;
 use oxy_claude::Effort;
@@ -354,7 +355,7 @@ fn step(ui: &mut Ui, n: usize, done: bool, title: &str) {
 }
 
 fn share_view(ui: &mut Ui, c: &mut ClaudeState) {
-    let share = ui.checkbox(&mut c.share_view, "Let Claude see the model").on_hover_text(
+    let share = ui.switch(&mut c.share_view, "Let Claude see the model").on_hover_text(
         "Sends pictures of the viewport to Anthropic with your messages, and lets Claude look when it needs to. \
          Off at every launch.",
     );
@@ -385,7 +386,7 @@ fn first_setup(ui: &mut Ui, c: &mut ClaudeState) {
 
 fn internet_switch(ui: &mut Ui, c: &mut ClaudeState) {
     let was = c.enabled;
-    ui.checkbox(&mut c.enabled, "Let Claude use the internet").on_hover_text(
+    ui.switch(&mut c.enabled, "Let Claude use the internet").on_hover_text(
         "Off by default. When on, your messages, tool results and (only while sharing) viewport pictures \
          go to Anthropic (api.anthropic.com) with your own key. Nothing goes to Meadow Sculpt's servers.",
     );
@@ -544,7 +545,7 @@ fn my_claude(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
     }
     step(ui, 1, v.phase == RemotePhase::Online, "Turn it on");
     let was = r.on;
-    ui.checkbox(&mut r.on, "Let my Claude work in Meadow Sculpt").on_hover_text(
+    ui.switch(&mut r.on, "Let my Claude work in Meadow Sculpt").on_hover_text(
         "Off by default. When on, Meadow Sculpt connects out to its relay (it never listens for connections), \
          so only a Claude you pair with a code can use the same tools as this panel. Every change is an undo \
          step labelled Claude. Viewport pictures go only while \"Let Claude see the model\" is on.",

@@ -2,6 +2,7 @@
 //! viewport (RFC 0009).
 
 use crate::editor::{Drag, Editor};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, RichText, Stroke};
 use glam::Vec2;
 
@@ -68,11 +69,11 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                 ui.add(crate::widgets::Bar(egui::Slider::new(&mut tube.sides, 6..=64)));
                 ui.end_row();
                 ui.label("Ends");
-                ui.checkbox(&mut tube.caps, "Rounded caps");
+                ui.switch(&mut tube.caps, "Rounded caps");
                 ui.end_row();
                 shape_rows(ui, &mut tube.shape);
                 ui.label("Mirror");
-                ui.checkbox(&mut tube.mirror, "Also across the X mirror plane");
+                ui.switch(&mut tube.mirror, "Also across the X mirror plane");
                 ui.end_row();
                 if tube.replace.is_none()
                     && let Some(target) = ed_target_id
@@ -80,7 +81,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                     ui.label("Accept");
                     let mut into = tube.into.is_some();
                     let name = ed_target_name.clone().unwrap_or_else(|| "this piece".into());
-                    if ui.checkbox(&mut into, format!("Add to {name} (not a new piece)")).changed() {
+                    if ui.switch(&mut into, format!("Add to {name} (not a new piece)")).changed() {
                         tube.into = if into { Some(target) } else { None };
                     }
                     ui.end_row();
@@ -317,7 +318,7 @@ fn profile_editor(ui: &mut egui::Ui, tube: &mut crate::tube::TubeEdit) {
             profile.smooth = false;
             profile.sharp.clear();
         }
-        ui.checkbox(&mut tube.profile_mirror, "Mirror left and right")
+        ui.switch(&mut tube.profile_mirror, "Mirror left and right")
             .on_hover_text("Moving a point moves its partner on the other side too");
     });
     // The canvas: ±1.4 tube radii, so a point can go a little outside the
@@ -452,7 +453,7 @@ fn shape_rows(ui: &mut egui::Ui, shape: &mut oxy_mesh::primitives::TubeShape) {
     ui.end_row();
     ui.label("Spin").on_hover_text("Coil the tube around its path like a spring");
     let mut spin = shape.coil_size > 0.0;
-    if ui.checkbox(&mut spin, "Coil around the path").changed() {
+    if ui.switch(&mut spin, "Coil around the path").changed() {
         if spin {
             shape.coil_size = 2.0;
             if shape.coil_turns == 0.0 {

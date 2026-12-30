@@ -429,7 +429,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) -> Option<FileKind> {
             }
             let can_transform = draft.settings.surface.as_ref().is_none_or(|surface| surface.conform_to.is_none());
             ui.horizontal(|ui| {
-                ui.add_enabled(can_transform, egui::Checkbox::new(&mut draft.show_gizmo, "Transform gizmo"))
+                ui.add_enabled(can_transform, crate::widgets::Switch::new(&mut draft.show_gizmo, "Transform gizmo"))
                     .on_disabled_hover_text("Use Offset and Rotation on a conformed surface.");
                 if draft.settings.placement != Affine3A::IDENTITY && ui.button("Reset gizmo transform").clicked() {
                     draft.settings.placement = Affine3A::IDENTITY;

@@ -5,6 +5,7 @@ use crate::editor::{Editor, SelectShape};
 use crate::panel_kit::{caption, cells, columns_for, note};
 use crate::select_tool::SelectCombine;
 use crate::tips;
+use crate::widgets::SwitchExt as _;
 use egui::Ui;
 
 /// The pane: the shape, how shapes combine, and what to do with the selection.
@@ -46,10 +47,10 @@ pub(crate) fn pane(ui: &mut Ui, ed: &mut Editor) {
             }
         }
     });
-    ui.checkbox(&mut ed.select_through, "Through the model")
+    ui.switch(&mut ed.select_through, "Through the model")
         .on_hover_text("On: the far side is selected too. Off: only the surface you can see.");
     if ed.symmetry().transforms().len() > 1 {
-        ui.checkbox(&mut ed.select_mirror, "Both sides (Symmetry is on)")
+        ui.switch(&mut ed.select_mirror, "Both sides (Symmetry is on)")
             .on_hover_text("On: the mirrored part is selected too. Off: only where you draw.");
     }
 

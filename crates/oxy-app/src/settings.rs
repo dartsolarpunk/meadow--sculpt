@@ -519,7 +519,7 @@ pub struct Settings {
     pub ui_brightness: f32,
     pub brush_icon_color: BrushIconColor,
     pub brush_icon_custom: [u8; 3],
-    /// How the interface's icons are drawn: chrome and gold, or painted (flat
+    /// How the interface's icons are drawn: silver and gold, or painted (flat
     /// line icons and clay brush balls in `brush_icon_color`).
     pub icon_style: IconStyle,
     /// Maximum triangles allowed during subdivision (0 = unlimited).
@@ -817,9 +817,9 @@ pub enum ThemePreset {
     DarkMeadowSteel,
     /// Dark Meadow in warm smoked bronze.
     DarkMeadowBronze,
-    /// Meadow Sculpt's default: deep blue-purple-black panels with subtle
-    /// gradients, gold for what is active or selected, soft violet on hover,
-    /// chrome-and-gold icons and an indigo-black viewport.
+    /// Meadow Sculpt's default: deep navy panels with subtle gradients, gold
+    /// for what is active or selected, silver-blue on hover, silver-and-gold
+    /// icons and a navy viewport.
     MidnightMeadow,
 }
 
@@ -844,7 +844,7 @@ impl ThemePreset {
 
     pub fn label(self) -> &'static str {
         match self {
-            ThemePreset::MidnightMeadow => "Midnight Meadow (Indigo & Gold)",
+            ThemePreset::MidnightMeadow => "Midnight Meadow (Navy & Gold)",
             ThemePreset::DarkMeadow => "Dark Meadow (Aerospace Graphite)",
             ThemePreset::DarkMeadowSteel => "Meadow Steel (Brushed Blue-Grey)",
             ThemePreset::DarkMeadowBronze => "Meadow Bronze (Smoked Bronze)",
@@ -909,8 +909,8 @@ impl ThemePreset {
         match self {
             // A rich electric steel blue that reads on near-black panels.
             ThemePreset::DarkMeadow => Some([70, 132, 224]),
-            // Soft violet, the theme's hover color, for painted clay icons.
-            ThemePreset::MidnightMeadow => Some([150, 118, 232]),
+            // Soft silver-blue, near the theme's hover color, for painted clay icons.
+            ThemePreset::MidnightMeadow => Some([134, 162, 204]),
             // Cool ice blue-grey, like the steel it sits on.
             ThemePreset::DarkMeadowSteel => Some([132, 168, 206]),
             // Warm polished bronze.
@@ -1052,7 +1052,7 @@ pub enum AccentPreset {
     Cyan,
     /// Calming mint emerald #10B981.
     Emerald,
-    /// Warm golden amber #F59E0B.
+    /// Warm meadow gold #EBB050.
     Amber,
     /// Dynamic vivid ruby #F43F5E.
     Crimson,
@@ -1110,7 +1110,7 @@ impl AccentPreset {
             AccentPreset::Tangerine => [0xEC, 0x86, 0x3E],
             AccentPreset::Cyan => [0x38, 0xBD, 0xF8],
             AccentPreset::Emerald => [0x10, 0xB9, 0x81],
-            AccentPreset::Amber => [0xF5, 0x9E, 0x0B],
+            AccentPreset::Amber => [0xEB, 0xB0, 0x50],
             AccentPreset::Crimson => [0xF4, 0x3F, 0x5E],
             AccentPreset::Violet => [0xA8, 0x55, 0xF7],
             AccentPreset::Custom => custom,
@@ -1119,16 +1119,18 @@ impl AccentPreset {
 }
 
 /// The viewport background of Midnight Meadow (edge, centre; linear RGB):
-/// indigo-black, a little lighter and more violet in the middle.
-pub const MIDNIGHT_MEADOW_BACKGROUND: ([f64; 3], [f64; 3]) = ([0.0045, 0.0035, 0.0125], [0.034, 0.025, 0.072]);
+/// navy, a little lighter in the middle.
+pub const MIDNIGHT_MEADOW_BACKGROUND: ([f64; 3], [f64; 3]) = ([0.0035, 0.006, 0.013], [0.022, 0.034, 0.06]);
+/// The same before the silver-and-gold icon set: indigo-black, violet in the middle.
+const INDIGO_MEADOW_BACKGROUND: ([f64; 3], [f64; 3]) = ([0.0045, 0.0035, 0.0125], [0.034, 0.025, 0.072]);
 /// Dark Meadow's graphite viewport (the default before Midnight Meadow).
 pub const DARK_MEADOW_BACKGROUND: ([f64; 3], [f64; 3]) = ([0.006, 0.007, 0.009], [0.040, 0.043, 0.050]);
 
 /// How the interface's icons are drawn (Theme window > Colors > Icons).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum IconStyle {
-    /// Silver chrome with gold for what is active: metal line icons and
-    /// chrome brush balls with the brush's effect in gold.
+    /// Sculpted silver with gold details, all gold for what is active; each
+    /// brush shows what it does to a piece of clay.
     #[default]
     Chrome,
     /// The earlier painted icons: flat line icons and clay brush balls in the
@@ -1141,7 +1143,7 @@ impl IconStyle {
 
     pub fn label(self) -> &'static str {
         match self {
-            IconStyle::Chrome => "Chrome & gold",
+            IconStyle::Chrome => "Silver & gold",
             IconStyle::Painted => "Painted clay",
         }
     }
@@ -1720,6 +1722,7 @@ impl Settings {
                 })
                 .collect::<String>()
             + &format!("inspector_width = {:.0}\n", self.inspector_width)
+            + "slim_ui = true\n"
             + &format!("recipe_box = {}\n", self.recipe_box)
             + &format!("alpha_capture_size = {}\n", self.alpha_capture_size)
             + &format!("panel_drag_scroll = {}\n", self.panel_drag_scroll.key())
@@ -1794,6 +1797,8 @@ impl Settings {
             midnight_meadow_known: false,
             ..Settings::default()
         };
+        // Set by a file from since the interface got slimmer.
+        let mut slim_ui = false;
         for line in text.lines() {
             let line = line.trim();
             if line.starts_with('#') {
@@ -2154,6 +2159,7 @@ impl Settings {
                 "settings_panel" => s.settings_panel = v.parse().unwrap_or(s.settings_panel),
                 "shelf_collapsed" => s.shelf_collapsed = v.parse().unwrap_or(s.shelf_collapsed),
                 "shelf_rail" => s.shelf_rail_known = true,
+                "slim_ui" => slim_ui = true,
                 "quick_bar_collapsed" => s.quick_bar_collapsed = v.parse().unwrap_or(s.quick_bar_collapsed),
                 "dock_left" | "dock_right" => {
                     let side = if k == "dock_left" { PanelSide::Left } else { PanelSide::Right };
@@ -2230,6 +2236,16 @@ impl Settings {
                 (s.background, s.background_center) = MIDNIGHT_MEADOW_BACKGROUND;
             }
         }
+        if !slim_ui {
+            // A file from before the slimmer interface: the settings panel starts
+            // at its new, narrower width, and a viewport still on the default
+            // indigo turns navy with the panels. Once only: the file names
+            // `slim_ui` from the next save on.
+            s.inspector_width = 0.0;
+            if (s.background, s.background_center) == INDIGO_MEADOW_BACKGROUND {
+                (s.background, s.background_center) = MIDNIGHT_MEADOW_BACKGROUND;
+            }
+        }
         if !s.shelf_rail_known {
             // A file from before the icon rail: start with the shelf folded to the rail,
             // and open it as the wide shelf (the slim touch layout used to pick the narrow
@@ -2283,6 +2299,20 @@ mod tests {
     }
 
     #[test]
+    fn an_older_file_gets_the_slim_panel_and_the_navy_viewport_once() {
+        let old = "theme = midnight_meadow\nmidnight_meadow = true\ninspector_width = 330\n\
+                   background = 0.0045, 0.0035, 0.0125\nbackground_center = 0.034, 0.025, 0.072\n";
+        let s = Settings::from_text(old);
+        assert_eq!(s.inspector_width, 0.0, "the panel starts at its new width");
+        assert_eq!((s.background, s.background_center), MIDNIGHT_MEADOW_BACKGROUND);
+        // A viewport color of one's own stays, and so does a width chosen since.
+        let own = old.replace("0.034, 0.025, 0.072", "0.1, 0.1, 0.1");
+        assert_eq!(Settings::from_text(&own).background_center, [0.1; 3]);
+        let since = Settings { inspector_width: 330.0, ..s };
+        assert_eq!(Settings::from_text(&since.to_text()).inspector_width, 330.0);
+    }
+
+    #[test]
     fn a_file_on_the_old_dark_meadow_default_moves_to_midnight_meadow_once() {
         // Saved before Midnight Meadow, still on the previous default look and viewport.
         let old = "theme = dark_meadow\naccent = amber\nbackground = 0.006, 0.007, 0.009\n\
@@ -2291,7 +2321,7 @@ mod tests {
         assert!(!s.midnight_meadow_known);
         assert_eq!(s.theme, ThemePreset::MidnightMeadow, "moved to the new default look");
         assert_eq!((s.background, s.background_center), MIDNIGHT_MEADOW_BACKGROUND, "and its viewport");
-        assert_eq!(s.icon_style, IconStyle::Chrome, "with the chrome-and-gold icons");
+        assert_eq!(s.icon_style, IconStyle::Chrome, "with the silver-and-gold icons");
         // Once only: Dark Meadow chosen again after that is kept.
         let again = Settings { theme: ThemePreset::DarkMeadow, ..s };
         let text = again.to_text();

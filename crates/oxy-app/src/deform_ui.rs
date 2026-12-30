@@ -6,6 +6,7 @@
 use crate::editor::Editor;
 use crate::panel_kit::FitScreen;
 use crate::tips::{self, Cmd};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, Rect, RichText, Sense, Stroke, Ui, vec2};
 use glam::Vec3;
 use oxy_history::Step;
@@ -403,7 +404,7 @@ pub fn deform_window(ctx: &egui::Context, ed: &mut Editor) {
                 if tips::button_on(ui, last, "Repeat on other pieces", Cmd::DeformRepeatOthers).clicked() {
                     ed.deform_repeat_others();
                 }
-                tips::hover(ui.checkbox(&mut ed.deform.use_mask, "Use mask"), crate::tips::plain::DEFORM_USE_MASK);
+                tips::hover(ui.switch(&mut ed.deform.use_mask, "Use mask"), crate::tips::plain::DEFORM_USE_MASK);
             });
             if let Some(last) = ed.deform_last {
                 ui.label(

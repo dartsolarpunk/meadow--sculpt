@@ -4,6 +4,7 @@
 
 use crate::editor::{Editor, JobResult};
 use crate::panel_kit::FitScreen;
+use crate::widgets::SwitchExt as _;
 use egui::RichText;
 use oxy_doc::Piece;
 use oxy_mesh::{Mesh, primitives};
@@ -320,7 +321,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                         ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.rows, 1..=128).logarithmic(true)));
                         ui.end_row();
                         ui.label("Ends");
-                        ui.checkbox(&mut p.caps, if p.shape == Shape::Cone { "Closed base" } else { "Closed caps" });
+                        ui.switch(&mut p.caps, if p.shape == Shape::Cone { "Closed base" } else { "Closed caps" });
                         ui.end_row();
                     }
                     Shape::Disc => {
@@ -340,7 +341,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                             .on_hover_text("Faces around the circle (or around the slice).");
                         ui.end_row();
                         ui.label("Slice");
-                        ui.checkbox(&mut p.slice, "Only part of the circle").on_hover_text(
+                        ui.switch(&mut p.slice, "Only part of the circle").on_hover_text(
                             "Keep only the part between two angles, like a slice of pie (or of a ring).",
                         );
                         ui.end_row();
@@ -366,7 +367,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                     }
                 }
                 ui.label("Sculpting");
-                ui.checkbox(&mut p.remesh, "Even triangles (voxel remesh)").on_hover_text(
+                ui.switch(&mut p.remesh, "Even triangles (voxel remesh)").on_hover_text(
                     "Remesh into evenly sized triangles, ready to sculpt. Off keeps the clean, low-poly shape.",
                 );
                 ui.end_row();

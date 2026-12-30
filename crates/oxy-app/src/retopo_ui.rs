@@ -3,6 +3,7 @@
 use crate::editor::{Drag, Editor};
 use crate::panel_kit::FitScreen;
 use crate::retopo::{DrawMode, Hit, RetopoDrag};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, RichText, Stroke};
 use glam::Vec2;
 
@@ -72,7 +73,7 @@ pub(crate) fn draw_controls(ui: &mut egui::Ui, ed: &mut Editor) {
     match r.mode {
         DrawMode::Points => {}
         DrawMode::Slide => {
-            ui.checkbox(&mut r.slide_loop, "Slide edge loop")
+            ui.switch(&mut r.slide_loop, "Slide edge loop")
                 .on_hover_text("Slide the connected edge loop. Clear to slide just the edge under the cursor.");
         }
         DrawMode::Contour => {
@@ -134,7 +135,7 @@ pub(crate) fn draw_controls(ui: &mut egui::Ui, ed: &mut Editor) {
 
 pub(crate) fn mirror_control(ui: &mut egui::Ui, r: &mut crate::retopo::Retopo) {
     let changed = ui
-        .checkbox(&mut r.mirror, "Mirror across X")
+        .switch(&mut r.mirror, "Mirror across X")
         .on_hover_text(
             "Mirror retopology across the piece's X symmetry plane. Draw a cut on one side of a centered limb to share the Contour seam vertices.",
         )

@@ -5,6 +5,7 @@
 use crate::editor::Editor;
 use crate::panel_kit::FitScreen;
 use crate::tips;
+use crate::widgets::SwitchExt as _;
 use egui::RichText;
 use oxy_doc::Piece;
 use oxy_mesh::instances::{GradientAxis, Orient, Place, ScaleGradient, Settings, SizeMode, host_flow_direction};
@@ -459,7 +460,7 @@ pub fn scale_cover_window(ctx: &egui::Context, ed: &mut Editor) {
             ui.add_space(6.0);
 
             tips::hover(
-                ui.checkbox(&mut ed.scale_cover.multi_type, "Types by face group"),
+                ui.switch(&mut ed.scale_cover.multi_type, "Types by face group"),
                 "Apply one plate type per face group in a single step (belly vs back, etc.).",
             );
             if ed.scale_cover.multi_type {
@@ -501,7 +502,7 @@ pub fn scale_cover_window(ctx: &egui::Context, ed: &mut Editor) {
                     }
                 });
                 tips::hover(
-                    ui.checkbox(&mut ed.scale_cover.use_active_piece, "Use active piece as plate"),
+                    ui.switch(&mut ed.scale_cover.use_active_piece, "Use active piece as plate"),
                     "When on, Apply uses another piece as the source (Duplicate a sculpted plate first). \
                      Built-in types are ignored.",
                 );
@@ -590,7 +591,7 @@ pub fn scale_cover_window(ctx: &egui::Context, ed: &mut Editor) {
                 ed.scale_cover.place,
                 CoverPlace::Scatter | CoverPlace::ScatterMask | CoverPlace::ScatterGroup
             );
-            ui.checkbox(&mut ed.scale_cover.use_gradient, "Vary along axis");
+            ui.switch(&mut ed.scale_cover.use_gradient, "Vary along axis");
             if ed.scale_cover.use_gradient {
                 let g = &mut ed.scale_cover.gradient;
                 ui.horizontal(|ui| {

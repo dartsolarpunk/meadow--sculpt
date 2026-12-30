@@ -3,6 +3,7 @@
 
 use crate::editor::{Drag, Editor};
 use crate::oxyspheres::{SphereAxis, SphereMode};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, Stroke};
 use glam::Vec2;
 
@@ -80,14 +81,14 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                     }
                 } else {
                     ui.label("");
-                    ui.checkbox(&mut e.follow, "Spheres below follow")
+                    ui.switch(&mut e.follow, "Spheres below follow")
                         .on_hover_text("Moving a sphere moves the spheres hanging from it too");
                 }
                 ui.end_row();
                 ui.label("");
                 let mut on = e.armature.mirror.is_some();
                 if ui
-                    .checkbox(&mut on, "Mirror across X")
+                    .switch(&mut on, "Mirror across X")
                     .on_hover_text(
                         "Add, move, rotate, resize and delete spheres on both sides, across the plane through the first sphere",
                     )
@@ -148,7 +149,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
                     ui.add(crate::widgets::Bar(egui::Slider::new(&mut e.blend, 0.0..=1.0)));
                     ui.end_row();
                     ui.label("");
-                    ui.checkbox(&mut e.show_skin, "Show the mesh")
+                    ui.switch(&mut e.show_skin, "Show the mesh")
                         .on_hover_text("Show a quick, coarser version of the mesh instead of the spheres");
                     ui.end_row();
                 }

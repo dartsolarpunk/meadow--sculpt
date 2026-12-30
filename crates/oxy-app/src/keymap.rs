@@ -14,6 +14,7 @@
 
 use crate::editor::Editor;
 use crate::panel_kit::FitScreen;
+use crate::widgets::SwitchExt as _;
 use std::path::{Path, PathBuf};
 
 /// File format this build writes. Higher versions are still read: known
@@ -1853,12 +1854,12 @@ fn navigation_section(ui: &mut egui::Ui, ed: &mut Editor) {
     if ui.button("Add mouse binding").clicked() {
         ed.keymap.nav.push(rule(NavButton::Middle, ModMatch::No, ModMatch::No, ModMatch::No, NavAction::Orbit));
     }
-    ui.checkbox(&mut ed.keymap.wheel_zoom, "Mouse wheel zooms");
+    ui.switch(&mut ed.keymap.wheel_zoom, "Mouse wheel zooms");
     ui.label(egui::RichText::new("Zoom direction").strong());
-    ui.checkbox(&mut ed.keymap.zoom_drag_down_in, "Invert zoom drag: drag down to zoom in (as in ZBrush)");
+    ui.switch(&mut ed.keymap.zoom_drag_down_in, "Invert zoom drag: drag down to zoom in (as in ZBrush)");
     ui.add_enabled(
         ed.keymap.wheel_zoom,
-        egui::Checkbox::new(&mut ed.keymap.invert_wheel_zoom, "Invert mouse wheel zoom"),
+        crate::widgets::Switch::new(&mut ed.keymap.invert_wheel_zoom, "Invert mouse wheel zoom"),
     );
     ui.horizontal_wrapped(|ui| {
         ui.label("Snap orbit to 45° while holding");
@@ -1904,7 +1905,7 @@ fn gesture_section(ui: &mut egui::Ui, ed: &mut Editor) {
         modkey_combo(ui, "role_invert", "Invert", &mut ed.keymap.invert);
     });
     let mut clear = ed.keymap.mask_empty == MaskEmpty::Clear;
-    ui.checkbox(&mut clear, "Mask key on empty space: click inverts the mask, drag clears it").on_hover_text(
+    ui.switch(&mut clear, "Mask key on empty space: click inverts the mask, drag clears it").on_hover_text(
         "Off: the mask key drags a box (or lasso) on empty space, and a click blurs the mask. \
              On: a click on empty space inverts the mask and a drag clears it.",
     );

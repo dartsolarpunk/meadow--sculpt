@@ -1,4 +1,4 @@
-<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a chrome DART Meadow M with a gold leaf over a sculpted night meadow of teal and emerald hills, a winding path and purple and orange flowers, under an indigo-violet sky"></p>
+<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: the DART Meadow M in brushed silver with a gold leaf, over a sculpted meadow of green hills, purple and gold flowers and a winding path under a teal and violet sky"></p>
 <h1 align="center">Meadow Sculpt</h1>
 <p align="center">Digital sculpting for Android, Windows, macOS and Linux, by DART Meadow.<br>Built on <a href="https://github.com/crisprintsstuff/OxyBrush">OxyBrush</a>.</p>
 
@@ -14,17 +14,22 @@ What Meadow Sculpt adds:
 - **Built for a finger.** The right side has **Tools** (Transform, Select) apart from **View** (Turn, Slide, Zoom, Fit),
   each with its name. Transform and Select open their settings as a pane in the right sidebar. Panels and windows fit
   the screen and scroll only up and down.
-- **The Midnight Meadow look (default).** Deep blue-purple-black panels with soft gradients, gold for whatever is
-  active or selected, soft violet on hover and an indigo-black viewport, with a chrome-and-gold icon set: silver
-  metal icons with gold accents, the brushes as chrome balls with their effect picked out in gold, and the play bar
-  transport and Live switch to match. **Settings > Appearance > Colors > Icons** switches back to the painted icons
-  (flat line icons and the clay brush balls). Dark Meadow, Meadow Steel, Meadow Bronze, Meadow Navy and the other
-  OxyBrush looks are all still there (Theme window > Looks); an install still on the old Dark Meadow default moves to
-  Midnight Meadow once.
-- **The Midnight Meadow icon.** The chrome logo M with a gold leaf over a sculpted meadow, on the desktop, the Android
-  launcher (adaptive, with a themed monochrome layer) and the launch splash, plus a wordmark
-  (`packaging/meadow/meadow-sculpt-wordmark.png`). All of it is rendered procedurally by
-  `python3 packaging/meadow/make-icon.py` (numpy and Pillow, no external renderer).
+- **The Midnight Meadow look (default).** Deep navy panels with soft gradients, gold for whatever is active or
+  selected, silver-blue on hover and a navy viewport, with its own icon set: sculpted silver with gold details for
+  the tools, shapes, workspace and play bar, and every brush shown as what it does to a piece of clay. Chosen buttons
+  are polished gold, on/off settings are switches, and sliders have a slim gold track with a sculpted handle.
+  **Settings > Appearance > Colors > Icons** switches back to the painted icons (flat line icons and clay brush
+  balls). Dark Meadow, Meadow Steel, Meadow Bronze, Meadow Navy and the other OxyBrush looks are all still there
+  (Theme window > Looks); an install still on the old Dark Meadow default moves to Midnight Meadow once.
+- **Slim on a tablet.** In the Touch layout the top bar, side strips, buttons and rows are about a third smaller than
+  they were, so the model gets the room; a tap just beside a small control still counts. Settings > Appearance >
+  Interface scale makes everything bigger or smaller together.
+- **The app icon.** The DART Meadow M in brushed silver with its gold leaf, over a sculpted flower meadow, on the
+  desktop, the Android launcher (adaptive, with a one-color layer for themed icons) and the launch splash, plus a wordmark
+  (`packaging/meadow/meadow-sculpt-wordmark.png`). It is drawn as vectors by
+  `python3 packaging/meadow/make-icon.py`; the icons inside the app come from
+  `python3 packaging/meadow/make-icons.py` (numpy, Pillow and librsvg; no other renderer). The two figures in the set
+  are renders of Blender's Human Base Meshes (CC0), which the app also ships as starting shapes.
 - **A night-meadow welcome.** Tapping the icon opens on the Midnight Meadow backdrop with the icon in the middle (no white
   flash), then goes straight into the app with a start splash over it: a card where the icon's meadow, tree,
   mantis, hummingbird (its wings beating in a fast figure-eight blur, like the studio site's) and butterflies come

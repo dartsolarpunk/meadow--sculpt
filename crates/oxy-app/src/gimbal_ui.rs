@@ -4,6 +4,7 @@
 use crate::editor::Editor;
 use crate::panel_kit::{caption, cells, note, row};
 use crate::transform_ui::xyz;
+use crate::widgets::SwitchExt as _;
 use egui::Ui;
 
 /// The three steps, each with an on/off switch and common values, and the
@@ -16,7 +17,7 @@ pub(crate) fn snap_rows(ui: &mut Ui, ed: &mut Editor) {
         ("Scale by", "Scale step as a factor: 0.1 snaps to 1.0, 1.1, 1.2…", &[0.05, 0.1, 0.25, 0.5], ""),
     ];
     for (k, (label, tip, presets, suffix)) in kinds.into_iter().enumerate() {
-        ui.checkbox(&mut ed.gizmo_snap_kinds[k], label).on_hover_text(tip);
+        ui.switch(&mut ed.gizmo_snap_kinds[k], label).on_hover_text(tip);
         ui.push_id(k, |ui| {
             let s = &mut ed.gizmo_snap_steps;
             let mut value = match k {
@@ -87,7 +88,7 @@ pub(crate) fn multi_numeric_row(ui: &mut Ui, ed: &mut Editor) {
             }
         });
     }
-    ui.checkbox(&mut ed.gizmo_numeric.uniform, "Keep proportions").on_hover_text("Scale all three axes together");
+    ui.switch(&mut ed.gizmo_numeric.uniform, "Keep proportions").on_hover_text("Scale all three axes together");
     cells(ui, 2, |c| {
         apply |= c.button(true, "Apply", "Move, turn and scale the picked pieces by these values (one undo step)");
         if c.button(true, "Clear", "Back to no change") {

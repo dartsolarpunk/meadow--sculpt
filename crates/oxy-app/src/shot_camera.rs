@@ -2,6 +2,7 @@
 
 use crate::editor::{Drag, Editor};
 use crate::keymap::NavAction;
+use crate::widgets::SwitchExt as _;
 use glam::Vec2;
 use oxy_doc::cameras::{MAX_OUTPUT_SIDE, MAX_SHOTS, Shot};
 use oxy_history::Step;
@@ -312,7 +313,7 @@ fn controls(ui: &mut egui::Ui, ed: &mut Editor) {
     if ed.viewing_shot().is_some() {
         let mut unlocked = ed.shot_unlocked();
         if ui
-            .checkbox(&mut unlocked, "Move camera")
+            .switch(&mut unlocked, "Move camera")
             .on_hover_text("Orbit, pan or zoom this saved camera with your viewport controls")
             .changed()
         {
@@ -375,7 +376,7 @@ fn controls(ui: &mut egui::Ui, ed: &mut Editor) {
         ed.shot_focus_pick = true;
         ed.status = "Click a visible surface in the camera frame".into();
     }
-    ui.add_enabled(!shot.orthographic, egui::Checkbox::new(&mut shot.depth_of_field, "Depth of field"));
+    ui.add_enabled(!shot.orthographic, crate::widgets::Switch::new(&mut shot.depth_of_field, "Depth of field"));
     if shot.depth_of_field && !shot.orthographic {
         number(ui, "Aperture f-number", &mut shot.f_number, 0.5..=64.0, 0.07);
     }

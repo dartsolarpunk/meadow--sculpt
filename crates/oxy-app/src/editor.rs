@@ -1948,7 +1948,7 @@ pub struct Editor {
     /// What color the brush icons' clay is, and the custom one.
     pub brush_icon_color: crate::settings::BrushIconColor,
     pub brush_icon_custom: [u8; 3],
-    /// Chrome-and-gold icons or the painted ones (Theme window > Colors > Icons).
+    /// Silver-and-gold icons or the painted ones (Theme window > Colors > Icons).
     pub icon_style: crate::settings::IconStyle,
     /// Maximum triangles allowed during subdivision (0 = unlimited).
     pub max_triangles: usize,

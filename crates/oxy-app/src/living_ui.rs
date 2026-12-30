@@ -5,6 +5,7 @@
 
 use crate::editor::Editor;
 use crate::living::{StrokeSetting, stroke_brush_editable};
+use crate::widgets::SwitchExt as _;
 use egui::RichText;
 use oxy_sculpt::{BrushKind, Falloff};
 use std::sync::Arc;
@@ -354,7 +355,7 @@ fn edit_section(ui: &mut egui::Ui, ed: &mut Editor) {
         if let Some(stamp) = &recipe.alpha {
             ui.label("Invert alpha");
             let mut invert = stamp.invert;
-            if ui.checkbox(&mut invert, "").clicked() {
+            if ui.switch(&mut invert, "").clicked() {
                 ed.living_edit_setting(StrokeSetting::AlphaInvert(invert), false);
             }
             ui.end_row();
@@ -410,7 +411,7 @@ pub(crate) fn groups(ui: &mut egui::Ui, ed: &mut Editor, pid: u64) {
         ui.horizontal(|ui| {
             let mut shown = *visible;
             if ui
-                .checkbox(&mut shown, "")
+                .switch(&mut shown, "")
                 .on_hover_text(if *visible { "Hide this group's strokes" } else { "Show this group's strokes" })
                 .changed()
             {

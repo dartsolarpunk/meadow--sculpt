@@ -5,6 +5,7 @@
 
 use crate::editor::Editor;
 use crate::tips;
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, Rect, RichText, Sense, Stroke, Ui, vec2};
 use glam::Vec3;
 use oxy_mesh::color_filter::ColorFilter;
@@ -147,7 +148,7 @@ pub fn color_filter_window(ctx: &egui::Context, ed: &mut Editor) {
             });
             ui.separator();
             tips::hover(
-                ui.checkbox(&mut ed.color_filter_use_mask, "Use mask"),
+                ui.switch(&mut ed.color_filter_use_mask, "Use mask"),
                 "When on, masked vertices keep their color. Turn off to filter the whole piece.",
             );
         });

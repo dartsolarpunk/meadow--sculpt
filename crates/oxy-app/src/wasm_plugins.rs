@@ -2,6 +2,7 @@
 //! background jobs, applying their edits through undo, panels and overlays.
 
 use crate::editor::{Editor, JobResult};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, RichText, Stroke, Ui};
 use glam::Vec3;
 use oxy_mesh::{Mesh, MeshData};
@@ -942,7 +943,7 @@ fn param_widget(ui: &mut Ui, param: &oxy_plugin::Param, value: &mut f32, color: 
         }
         ParamKind::Toggle => {
             let mut on = *value >= 0.5;
-            let r = ui.checkbox(&mut on, "");
+            let r = ui.switch(&mut on, "");
             *value = on as u8 as f32;
             r
         }

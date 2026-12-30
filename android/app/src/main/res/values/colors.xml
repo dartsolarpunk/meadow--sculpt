@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Midnight Meadow's backdrop (indigo-black); the app's viewport starts from the same colour. -->
-    <color name="meadow_splash_background">#0B0918</color>
+    <!-- Midnight Meadow's backdrop (navy); the app's viewport starts from the same colour. -->
+    <color name="meadow_splash_background">#0B111D</color>
 </resources>
