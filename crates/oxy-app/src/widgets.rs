@@ -1166,7 +1166,7 @@ impl egui::Widget for Switch<'_> {
             response.mark_changed();
         }
         let enabled = ui.is_enabled();
-        response.widget_info(|| egui::WidgetInfo::selected(Role::CheckBox, enabled, *on, label));
+        response.widget_info(|| egui::WidgetInfo::selected(Role::CheckBox, enabled, *on, &label));
         if ui.is_rect_visible(rect) {
             let at = ui.ctx().animate_bool_responsive(response.id, *on);
             let v = ui.visuals();
