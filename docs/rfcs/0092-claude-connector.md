@@ -197,7 +197,7 @@ Not yet deployed anywhere; see [Deploying the relay](#deploying-the-relay).
 
 Goal: people use Meadow Sculpt from **their own** Claude, with their own
 Claude account and plan: claude.ai on the web, the Claude desktop and mobile
-apps (Settings › Connectors › Add custom connector), and Claude Code
+apps (Customize › Connectors › Add custom connector), and Claude Code
 (`claude mcp add --transport http …`). The same connector works in all of
 them, because they share one connector system.
 
@@ -386,7 +386,7 @@ relay writes no logs of its own.
 
 #### Adding it in Claude
 
-- **claude.ai, Claude desktop or mobile**: Settings › Connectors › **Add
+- **claude.ai, Claude desktop or mobile**: Customize › Connectors › **Add
   custom connector** (on Team/Enterprise an owner may have to allow custom
   connectors). Name: Meadow Sculpt. URL: `https://<relay>/mcp`. Leave the
   OAuth client fields empty (Claude registers itself). Click **Connect**: a

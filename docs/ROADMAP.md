@@ -6,6 +6,8 @@
 > Effort is part-time weeks for one experienced contributor and is an
 > estimate, not a promise.
 >
+> Meadow Sculpt: tablet pass: Transform and Select as strip buttons with panes in the right sidebar, all five selection shapes by finger, every panel and window fitted to the screen (tests in `ui/tablet_tests.rs`), plugin install with a plain-words question, Android file picker / open with / share / clipboard through `MeadowActivity`, Claude in the main menu with a page for each way. Not yet tried with a pen. Last updated 2026-12-30.
+>
 > Meadow Sculpt: licensing: Meadow Sculpt's own code is proprietary ([LICENSE-MEADOW](../LICENSE-MEADOW), draft for a lawyer's review), OxyBrush's stays MIT OR Apache-2.0; [docs/LICENSING.md](LICENSING.md) classifies every file (`scripts/license_record.py`); Help > **Licenses & credits** shows every license offline, including each crate in the Android build (`scripts/third_party_notices.py`, checked by a test); the remote connector says "Spinning things up…" with a spinner until the relay answers. Last updated 2026-12-29.
 >
 > Meadow Sculpt: [Connect to Claude (remote)](rfcs/0092-claude-connector.md#6-remote-connector-meadow-sculpt-in-the-claude-apps-connector-list): drive the app from your own Claude (claude.ai, desktop, mobile, Claude Code) as a custom connector, paired with a code the app shows; the relay in `relay/` (Cloudflare Workers Free plan, OAuth 2.1 + MCP Streamable HTTP, stores only token hashes) and the app side in `oxy-connector` (`connector` feature, on in the Android build, off by default at runtime, viewport badge with Disconnect, same tools and `Claude:` undo labels as the panel). Tested locally end to end; not yet deployed. Last updated 2026-12-29.
