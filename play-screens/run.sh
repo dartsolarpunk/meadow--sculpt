@@ -18,3 +18,4 @@ m physics_set '{"settings":{"end":45,"floor":false}}' full
 m physics_bake '{"op":"bake"}' full; sleep 15; full physics_get '{}' phys.json
 m physics_playback '{"op":"frame","frame":38}'; m set_camera '{"yaw_deg":30,"pitch_deg":18,"frame":true}'; sleep 6; shot h3-cloth
 stop; adb shell "sed -i -e '/^show_splash/d' $D/config/oxybrush/settings.txt"; own; start 14; shot h4-splash
+# 10
