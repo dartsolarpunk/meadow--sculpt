@@ -14,6 +14,8 @@ pub(super) struct Tablet {
     pub ed: Editor,
     pub ctx: egui::Context,
     pub size: egui::Vec2,
+    /// Draw Android's file chooser too.
+    chooser: bool,
     touches: Touches,
     /// Named widgets of the last frame: label, rect.
     pub nodes: Vec<(String, egui::accesskit::Role, egui::Rect)>,
@@ -47,7 +49,8 @@ impl Tablet {
             0.0,
         );
         ctx.enable_accesskit();
-        let mut t = Self { ed, ctx, size, touches: Touches::default(), nodes: Vec::new(), parents: Vec::new() };
+        let mut t =
+            Self { ed, ctx, size, chooser: false, touches: Touches::default(), nodes: Vec::new(), parents: Vec::new() };
         t.settle();
         t
     }
@@ -60,7 +63,13 @@ impl Tablet {
         };
         let ed = &mut self.ed;
         let mut canvas = egui::Rect::NOTHING;
-        let mut out = self.ctx.run_ui(raw, |ui| canvas = draw(ui, ed).1);
+        let chooser = self.chooser;
+        let mut out = self.ctx.run_ui(raw, |ui| {
+            canvas = draw(ui, ed).1;
+            if chooser {
+                crate::dialogs::android::ui(ui.ctx());
+            }
+        });
         out.textures_delta.clear();
         let c = [canvas.min.x, canvas.min.y, canvas.width(), canvas.height()];
         self.ed.canvas_full = c;
@@ -548,6 +557,27 @@ impl Tablet {
 type Open = (&'static str, fn(&mut Editor));
 
 const WINDOWS: &[Open] = &[
+    ("install a plugin", |e| {
+        let capabilities = oxy_plugin::Capabilities {
+            read_mesh: true,
+            edit_mesh: true,
+            edit_topology: true,
+            read_scene: true,
+            overlay: true,
+            viewport_image: true,
+            ..Default::default()
+        };
+        let info = oxy_plugin::addon::AddonInfo {
+            id: "x".into(),
+            name: "A plugin with quite a long name".into(),
+            version: "1.0".into(),
+            description: "It does one thing, and this sentence about it is long enough to need another line.".into(),
+            kind: oxy_plugin::addon::AddonKind::Wasm,
+            entry: None,
+            capabilities,
+        };
+        e.addon_review = Some(crate::plugins_ui::Review::Ask { path: "x.oxyaddon".into(), info, update: false });
+    }),
     ("brush shelf", |e| e.shelf_collapsed = false),
     ("welcome", |e| e.show_welcome = true),
     ("shortcuts", |e| e.show_shortcuts = true),
@@ -619,4 +649,50 @@ fn every_window_fits_the_screen_and_its_contents_fit_the_window() {
     bad.sort();
     bad.dedup();
     assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Android's file picker, standing in for the real one: the first pick is a photo, the next a model.
+struct Picker(std::sync::Mutex<Vec<&'static str>>);
+impl crate::dialogs::android::System for Picker {
+    fn pick(&self, _many: bool) -> Result<Vec<std::path::PathBuf>, String> {
+        Ok(self.0.lock().unwrap().pop().map(|p| vec![p.into()]).unwrap_or_default())
+    }
+    fn next_opened(&self) -> Result<Vec<std::path::PathBuf>, String> {
+        Err("no".into())
+    }
+    fn clipboard_text(&self) -> Option<String> {
+        None
+    }
+    fn set_clipboard_text(&self, _text: &str) {}
+}
+
+#[test]
+fn a_file_anywhere_on_the_tablet_can_be_picked() {
+    use crate::dialogs::android::{AsyncFileDialog, set_system};
+    set_system(Picker(std::sync::Mutex::new(vec!["/data/Opened/1/head.stl", "/data/Opened/1/photo.jpg"])));
+    for size in [TABLET, egui::vec2(700.0, 420.0)] {
+        let mut t = Tablet::new(size);
+        t.chooser = true;
+        let _waiting = AsyncFileDialog::new().set_title("Save as").add_filter("P", &["oxb"]).save_file();
+        t.settle();
+        assert_eq!(t.window_faults(), Vec::<String>::new());
+        let _waiting = AsyncFileDialog::new().set_title("Import").add_filter("3D models", &["obj", "stl"]).pick_file();
+        t.settle();
+        assert_eq!(t.window_faults(), Vec::<String>::new());
+    }
+    let mut t = Tablet::new(TABLET);
+    t.chooser = true;
+    let picked = AsyncFileDialog::new().add_filter("3D models", &["obj", "stl"]).pick_file();
+    t.settle();
+    let browse = |t: &mut Tablet| {
+        t.tap_on("Browse this device…");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        t.settle();
+    };
+    browse(&mut t);
+    // A wrong file says so.
+    t.starts("photo.jpg can't be opened here. This takes .obj, .stl");
+    browse(&mut t);
+    let picked = pollster::block_on(picked).expect("a file");
+    assert_eq!(picked.path(), std::path::Path::new("/data/Opened/1/head.stl"));
 }

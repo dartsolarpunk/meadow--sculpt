@@ -1035,6 +1035,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::physics_ui::show(ui.ctx(), ed);
     crate::claude_panel::show(ui.ctx(), ed);
     crate::licenses::window(ui.ctx(), ed);
+    crate::plugins_ui::review_window(ui.ctx(), ed);
     if crate::surface_noise_ui::surface_noise_window(ui.ctx(), ed) {
         action = Some(UiAction::LoadSurfaceNoiseAlpha);
     }
@@ -1863,7 +1864,7 @@ fn settings_window(ctx: &egui::Context, ed: &mut Editor) {
                                 crate::editor::SettingsTab::General => settings_general_tab(ui, ed),
                                 crate::editor::SettingsTab::Pen => settings_pen_tab(ui, ed),
                                 crate::editor::SettingsTab::Interface => settings_interface_tab(ui, ed),
-                                crate::editor::SettingsTab::Plugins => settings_plugins_tab(ui, ed),
+                                crate::editor::SettingsTab::Plugins => crate::plugins_ui::settings_tab(ui, ed),
                                 crate::editor::SettingsTab::Keymap => settings_keymap_tab(ui, ed),
                                 crate::editor::SettingsTab::Agent => settings_agent_tab(ui, ed),
                                 crate::editor::SettingsTab::Updates => settings_updates_tab(ui, ed),
@@ -2504,81 +2505,6 @@ fn settings_interface_tab(ui: &mut Ui, ed: &mut Editor) {
             }
         });
     });
-}
-
-fn settings_plugins_tab(ui: &mut Ui, ed: &mut Editor) {
-    let mut remove = None;
-    ui.heading("Plugins");
-    ui.label(RichText::new("Extend Meadow Sculpt with custom Python scripts and add-ons.").weak().small());
-    ui.add_space(6.0);
-
-    if let Some(dir) = crate::plugins::plugins_dir() {
-        ui.label(RichText::new(format!("Plugins folder: {}", dir.display())).small().weak());
-    }
-
-    ui.horizontal_wrapped(|ui| {
-        if tips::hover(ui.button("Run Python script…"), plain::RUN_SCRIPT).clicked() {
-            ed.request_run_script = true;
-        }
-        if tips::hover(ui.button("Open plugins folder…"), plain::OPEN_PLUGINS_DIR).clicked() {
-            ed.request_open_plugins_dir = true;
-        }
-        if tips::hover(ui.button("Reload plugins"), plain::RELOAD_PLUGINS).clicked() {
-            ed.request_reload_plugins = true;
-        }
-        if ui
-            .button("Install add-on…")
-            .on_hover_text("Install an .oxyaddon file: an in-app (WebAssembly) or Python plugin in one file.")
-            .clicked()
-        {
-            ed.request_install_addon = true;
-        }
-    });
-    ui.add_space(8.0);
-
-    ui.separator();
-    ui.label(RichText::new("Installed plugins").strong());
-    if ed.plugins.is_empty() {
-        ui.label("No plugins found in the plugins directory.");
-        ui.label(
-            RichText::new("Save .py scripts with a manifest or docstring into the plugins folder to see them here.")
-                .weak()
-                .small(),
-        );
-    } else {
-        for plugin in &ed.plugins.clone() {
-            egui::Frame::group(ui.style()).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(&plugin.name).strong());
-                        if !plugin.description.is_empty() {
-                            ui.label(RichText::new(&plugin.description).weak().small());
-                        }
-                        ui.label(RichText::new(plugin.path.display().to_string()).weak().small().monospace());
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        crate::wasm_plugins::remove_button(
-                            ui,
-                            &mut ed.confirm_remove_plugin,
-                            &mut remove,
-                            &plugin.path,
-                            false,
-                        );
-                        if ui.button("Run").clicked() {
-                            ed.request_run_plugin = Some(plugin.path.clone());
-                        }
-                    });
-                });
-            });
-            ui.add_space(4.0);
-        }
-    }
-    if let Some(path) = remove {
-        ed.remove_plugin(&path);
-    }
-    ui.add_space(8.0);
-    ui.separator();
-    crate::wasm_plugins::settings_section(ui, ed);
 }
 
 fn settings_keymap_tab(ui: &mut Ui, ed: &mut Editor) {

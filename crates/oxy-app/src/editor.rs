@@ -1887,6 +1887,8 @@ pub struct Editor {
     pub request_run_script: bool,
     /// Set by the UI to ask for an `.oxyaddon` file to install.
     pub request_install_addon: bool,
+    /// A plugin file waiting for a yes (see `plugins_ui`).
+    pub(crate) addon_review: Option<crate::plugins_ui::Review>,
     /// A plugin whose Remove was clicked once (click again to confirm).
     pub confirm_remove_plugin: Option<PathBuf>,
     /// Set by the UI to run a specific discovered plugin script.
@@ -2251,6 +2253,7 @@ impl Default for Editor {
             plugins: crate::plugins::discover_plugins(),
             request_run_script: false,
             request_install_addon: false,
+            addon_review: None,
             confirm_remove_plugin: None,
             request_run_plugin: None,
             request_open_plugins_dir: false,
@@ -3158,15 +3161,6 @@ impl Editor {
             self.brush_looks.insert(brush.kind, brush.clone());
         }
         self.look_kind = Some(self.brush_kind);
-    }
-
-    /// Install an `.oxyaddon` into the plugins folder and reload plugins.
-    pub fn install_addon(&mut self, path: &Path) {
-        let Some(dir) = crate::plugins::plugins_dir() else {
-            self.status = "No plugins folder on this system".into();
-            return;
-        };
-        self.install_addon_into(path, &dir);
     }
 
     pub(crate) fn install_addon_into(&mut self, path: &Path, dir: &Path) {
@@ -7354,9 +7348,9 @@ impl Editor {
     pub fn open(&mut self, path: &Path) {
         self.show_welcome = false;
         let is_project = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(format::EXTENSION));
-        let is_addon = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(oxy_plugin::addon::EXTENSION));
+        let is_addon = crate::plugins_ui::is_plugin_file(path);
         if is_addon {
-            self.install_addon(path);
+            self.review_addon(path);
         } else if crate::bridge::is_manifest(path) {
             self.open_link(path);
         } else if is_project {
@@ -12770,7 +12764,7 @@ fn aabb_span(b: oxy_mesh::Aabb) -> f32 {
 /// imports as mesh pieces.
 fn opens_as_document(path: &Path) -> bool {
     let ext = |e: &str| path.extension().is_some_and(|x| x.eq_ignore_ascii_case(e));
-    ext(format::EXTENSION) || ext(oxy_plugin::addon::EXTENSION) || crate::bridge::is_manifest(path)
+    ext(format::EXTENSION) || crate::plugins_ui::is_plugin_file(path) || crate::bridge::is_manifest(path)
 }
 
 pub(crate) fn import_unit_scale(imported: f32, scene: f32) -> Option<f32> {

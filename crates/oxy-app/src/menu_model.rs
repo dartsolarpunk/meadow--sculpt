@@ -735,7 +735,7 @@ fn plugins_menu(ed: &Editor, busy: bool) -> Vec<Node> {
         v.push(Node::Separator);
     }
     v.extend([
-        item(MenuId::InstallAddon, "Install add-on…"),
+        item(MenuId::InstallAddon, "Install plugin…"),
         cmd(Cmd::RunScript, "Run Python script…"),
         item(MenuId::OpenPluginsFolder, "Open plugins folder"),
         item(MenuId::ReloadPlugins, "Reload plugins"),

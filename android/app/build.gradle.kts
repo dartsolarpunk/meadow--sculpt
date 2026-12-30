@@ -1,5 +1,6 @@
-// Meadow Sculpt for Android: a NativeActivity app. All code is the Rust library libmeadow_sculpt.so,
-// built by cargo-ndk into src/main/jniLibs before this runs (see .github/workflows/android.yml).
+// Meadow Sculpt for Android. The app is the Rust library libmeadow_sculpt.so, built by cargo-ndk into
+// src/main/jniLibs before this runs (see .github/workflows/android.yml), in a small NativeActivity of our
+// own that asks Android for the file picker, opened files and the clipboard.
 plugins { id("com.android.application") }
 
 val versionNameProp = (project.findProperty("meadowVersion") as String?) ?: "6.0.0"
@@ -15,6 +16,10 @@ android {
         targetSdk = 36
         versionCode = versionCodeProp
         versionName = versionNameProp
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     signingConfigs {
         create("meadow") {

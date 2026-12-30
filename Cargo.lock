@@ -2187,6 +2187,7 @@ name = "meadow-android"
 version = "6.0.0"
 dependencies = [
  "android_logger",
+ "jni",
  "log",
  "oxy-app",
  "winit",

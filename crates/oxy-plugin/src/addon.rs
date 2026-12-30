@@ -47,6 +47,8 @@ pub struct AddonInfo {
     pub kind: AddonKind,
     /// Python: the script to run, relative to the add-on folder.
     pub entry: Option<String>,
+    /// WebAssembly: what the manifest asks to do. Nothing else is possible.
+    pub capabilities: crate::Capabilities,
 }
 
 /// The kind and Python entry script named by a `plugin.json` (also used
@@ -246,6 +248,7 @@ pub fn inspect(bytes: &[u8]) -> Result<(AddonInfo, Files), String> {
         return Err("plugin.json: missing \"name\"".into());
     }
     let has = |f: &str| files.iter().any(|(n, _)| n == f);
+    let mut capabilities = crate::Capabilities::default();
     match kind {
         AddonKind::Wasm => {
             // Check it the way it will be loaded.
@@ -253,7 +256,7 @@ pub fn inspect(bytes: &[u8]) -> Result<(AddonInfo, Files), String> {
                 .iter()
                 .find(|(n, _)| n == "plugin.wasm" || n == "plugin.wat")
                 .ok_or("a WebAssembly add-on needs plugin.wasm or plugin.wat")?;
-            crate::Plugin::from_parts(text, &module.1, Path::new("."))?;
+            capabilities = crate::Plugin::from_parts(text, &module.1, Path::new("."))?.manifest.capabilities;
         }
         AddonKind::Python => {
             let entry = entry.as_deref().unwrap_or("main.py");
@@ -263,7 +266,7 @@ pub fn inspect(bytes: &[u8]) -> Result<(AddonInfo, Files), String> {
         }
     }
     let id = safe_id(&if s("id").is_empty() { name.clone() } else { s("id") });
-    Ok((AddonInfo { id, name, version: s("version"), description: s("description"), kind, entry }, files))
+    Ok((AddonInfo { id, name, version: s("version"), description: s("description"), kind, entry, capabilities }, files))
 }
 
 /// Install an add-on into `plugins_dir/<id>/`, replacing an older install

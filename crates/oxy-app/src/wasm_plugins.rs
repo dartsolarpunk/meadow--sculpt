@@ -762,60 +762,6 @@ impl Editor {
     }
 }
 
-/// The in-app plugins section of Settings > Plugins.
-pub fn settings_section(ui: &mut Ui, ed: &mut Editor) {
-    if !ed.wasm_loaded {
-        ed.load_wasm_plugins();
-    }
-    ui.label(RichText::new("In-app plugins (WebAssembly)").strong());
-    ui.label(
-        RichText::new(
-            "Run inside OxyBrush in a sandbox: no files, no network, only what each plugin declares. A folder with plugin.json and plugin.wasm (or .wat) in the plugins folder.",
-        )
-        .weak()
-        .small(),
-    );
-    if ed.wasm_plugins.is_empty() {
-        ui.label("No in-app plugins found.");
-    }
-    let busy = ed.job.is_some();
-    let mut remove = None;
-    for i in 0..ed.wasm_plugins.len() {
-        let dir = ed.wasm_plugins[i].plugin.as_ref().map(|pl| pl.dir.clone());
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let p = &ed.wasm_plugins[i];
-                ui.vertical(|ui| {
-                    ui.label(RichText::new(&p.name).strong());
-                    if !p.description.is_empty() {
-                        ui.label(RichText::new(&p.description).weak().small());
-                    }
-                    if let Some(pl) = &p.plugin {
-                        ui.label(RichText::new(capability_text(pl)).weak().small());
-                    }
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(dir) = &dir {
-                        remove_button(ui, &mut ed.confirm_remove_plugin, &mut remove, dir, busy);
-                    }
-                    let p = &mut ed.wasm_plugins[i];
-                    let label = if p.show_panel { "Hide panel" } else { "Open panel" };
-                    if ui.add_enabled(!busy || p.show_panel, egui::Button::new(label)).clicked() {
-                        p.show_panel = !p.show_panel;
-                    }
-                });
-            });
-        });
-        ui.add_space(4.0);
-    }
-    for e in &ed.wasm_plugin_errors {
-        ui.label(RichText::new(format!("Not loaded: {e}")).small().color(Color32::from_rgb(230, 140, 90)));
-    }
-    if let Some(path) = remove {
-        ed.remove_plugin(&path);
-    }
-}
-
 /// "Remove", then "Remove for good?" on a second click. Plugins that ship
 /// with OxyBrush have none (they would come back).
 pub fn remove_button(
@@ -862,7 +808,7 @@ pub fn plugins_menu(ui: &mut Ui, ed: &mut Editor) {
     let mut run = None;
     let mut stop = None;
     if ed.wasm_plugins.is_empty() {
-        ui.label(RichText::new("No in-app plugins").weak());
+        ui.label(RichText::new("No plugins installed").weak());
     }
     for i in 0..ed.wasm_plugins.len() {
         let p = &mut ed.wasm_plugins[i];
@@ -907,7 +853,7 @@ pub fn plugins_menu(ui: &mut Ui, ed: &mut Editor) {
         });
         r.response.on_hover_text(description);
     }
-    if !ed.plugins.is_empty() {
+    if crate::plugins::PYTHON && !ed.plugins.is_empty() {
         ui.separator();
         ui.label(RichText::new("Python scripts").weak().small());
         for plugin in &ed.plugins {
@@ -924,29 +870,28 @@ pub fn plugins_menu(ui: &mut Ui, ed: &mut Editor) {
         }
     }
     ui.separator();
-    if ui
-        .button("Install add-on…")
-        .on_hover_text("Install an .oxyaddon file: an in-app or Python plugin in one file")
-        .clicked()
-    {
+    if ui.button("Install plugin…").on_hover_text(crate::plugins_ui::INSTALL_TIP).clicked() {
         ed.request_install_addon = true;
         ui.close();
     }
-    if ui.button("Run Python script…").clicked() {
-        ed.request_run_script = true;
-        ui.close();
-    }
-    if ui.button("Open plugins folder").clicked() {
-        ed.request_open_plugins_dir = true;
-        ui.close();
-    }
-    if ui.button("Reload plugins").clicked() {
-        ed.request_reload_plugins = true;
-        ui.close();
-    }
-    if ui.button("Manage plugins…").clicked() {
+    if ui.button("Manage plugins…").on_hover_text("See what each plugin can do, open its panel or remove it").clicked()
+    {
         ed.open_settings(crate::editor::SettingsTab::Plugins);
         ui.close();
+    }
+    if crate::plugins::PYTHON {
+        if ui.button("Run Python script…").clicked() {
+            ed.request_run_script = true;
+            ui.close();
+        }
+        if ui.button("Open plugins folder").clicked() {
+            ed.request_open_plugins_dir = true;
+            ui.close();
+        }
+        if ui.button("Reload plugins").clicked() {
+            ed.request_reload_plugins = true;
+            ui.close();
+        }
     }
     if let Some((i, k)) = run {
         ed.run_wasm_plugin(i, k);
@@ -956,31 +901,21 @@ pub fn plugins_menu(ui: &mut Ui, ed: &mut Editor) {
     }
 }
 
-fn capability_text(p: &Plugin) -> String {
-    let c = p.manifest.capabilities;
-    let mut v = Vec::new();
-    if c.read_mesh {
-        v.push("reads meshes");
-    }
-    if c.edit_mesh {
-        v.push("edits meshes");
-    }
-    if c.read_scene {
-        v.push("reads the scene");
-    }
-    if c.overlay {
-        v.push("draws in the viewport");
-    }
-    if c.viewport_image {
-        v.push("displays viewport images");
-    }
-    if c.add_pieces {
-        v.push("adds pieces");
-    }
-    if c.edit_topology {
-        v.push("changes topology");
-    }
-    if v.is_empty() { "No capabilities".into() } else { format!("Can: {}", v.join(", ")) }
+/// What a plugin's manifest lets it do, in plain words.
+pub(crate) fn capability_list(c: oxy_plugin::Capabilities) -> Vec<&'static str> {
+    [
+        (c.read_mesh, "Read the shape of your pieces"),
+        (c.edit_mesh, "Change the shape, color, mask and groups of your pieces"),
+        (c.edit_topology, "Rebuild a piece's triangles"),
+        (c.add_pieces, "Add new pieces"),
+        (c.read_scene, "See the list of pieces and where they are"),
+        (c.edit_strokes, "Change living strokes"),
+        (c.overlay, "Draw lines over the view"),
+        (c.viewport_image, "Read the picture in the view and show one over it"),
+    ]
+    .into_iter()
+    .filter_map(|(on, text)| on.then_some(text))
+    .collect()
 }
 
 /// What a panel asks for this frame.

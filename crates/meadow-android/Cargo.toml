@@ -19,6 +19,7 @@ path = "src/lib.rs"
 oxy-app = { path = "../oxy-app", default-features = false, features = ["claude", "connector"] }
 winit = { workspace = true, features = ["android-native-activity"] }
 android_logger = "0.15"
+jni = "0.22"
 log.workspace = true
 
 # Not the workspace lints: `android_main` must be exported by name, which needs an unsafe attribute,
