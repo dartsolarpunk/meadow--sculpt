@@ -1,0 +1,151 @@
+[07:28:41] booted: 16 sdk 36
+[07:28:42] release v6.0.0-build.36
+Performing Streamed Install
+Success
+Starting: Intent { cmp=com.dartmeadow.sculpt/.MeadowActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.dartmeadow.sculpt/.MeadowActivity
+TotalTime: 2704
+WaitTime: 2727
+Complete
+Starting: Intent { cmp=com.dartmeadow.sculpt/.MeadowActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.dartmeadow.sculpt/.MeadowActivity
+TotalTime: 1099
+WaitTime: 1149
+Complete
+> connect 
+ports [38025]
+regions 110
+candidates 1
+connected
+> open {"path":"/data/data/com.dartmeadow.sculpt/files/projects/Coral.obj","discard":true}
+Imported /data/data/com.dartmeadow.sculpt/files/projects/Coral.obj (111106 triangles, 4 pieces). 2 pieces have topology warnings. See Inspect import.
+> delete_piece {"name":"Sphere"}
+Deleted Sphere
+> select_piece {"name":"Coral"}
+Active piece: Coral (id 2)
+> set_camera {"yaw_deg":40,"pitch_deg":8,"frame":true}
+camera: yaw 40.0°, pitch 8.0°, distance 18.42
+> set_camera {"distance":12.5}
+camera: yaw 40.0°, pitch 8.0°, distance 12.50
+> run_menu {"path":"View > Materials panel"}
+View > Materials panel: camera: yaw 40.0°, pitch 8.0°, distance 12.50
+[07:30:41] shot z1-grown
+> save {"path":"/data/data/com.dartmeadow.sculpt/files/projects/CoralFur.oxb"}
+Saved /data/data/com.dartmeadow.sculpt/files/projects/CoralFur.oxb
+[07:30:45] shot z2-saved
+total 6548
+drwxrwxrwx 2 u0_a216 u0_a216    4096 2026-12-30 07:30 .
+drwxrwx--x 5 u0_a216 u0_a216    4096 2026-12-30 07:29 ..
+-rw-r--r-- 1 u0_a216 u0_a216  174695 2026-12-30 07:26 Cloth.obj
+-rw-r--r-- 1 u0_a216 u0_a216 4850658 2026-12-30 07:26 Coral.obj
+-rw------- 1 u0_a216 u0_a216 1645883 2026-12-30 07:30 CoralFur.oxb
+Starting: Intent { cmp=com.dartmeadow.sculpt/.MeadowActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.dartmeadow.sculpt/.MeadowActivity
+TotalTime: 884
+WaitTime: 979
+Complete
+> connect 
+ports [36811]
+regions 111
+candidates 1
+connected
+> open {"path":"/data/data/com.dartmeadow.sculpt/files/projects/CoralFur.oxb","discard":true}
+Opened /data/data/com.dartmeadow.sculpt/files/projects/CoralFur.oxb (4 pieces)
+> set_camera {"yaw_deg":40,"pitch_deg":8,"distance":12.5}
+camera: yaw 40.0°, pitch 8.0°, distance 12.50
+[07:31:40] shot k4-fur-tab10
+[07:31:54] shot k4-fur-tab7
+[07:32:03] shot k4-fur-phone
+> set_camera {"yaw_deg":62,"pitch_deg":6,"distance":7}
+camera: yaw 62.0°, pitch 6.0°, distance 7.00
+[07:32:24] shot z3-furclose
+Starting: Intent { cmp=com.dartmeadow.sculpt/.MeadowActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.dartmeadow.sculpt/.MeadowActivity
+TotalTime: 871
+WaitTime: 876
+Complete
+> connect 
+ports [41767]
+regions 109
+candidates 1
+connected
+> open {"path":"/data/data/com.dartmeadow.sculpt/files/projects/Coral.obj","discard":true}
+Imported /data/data/com.dartmeadow.sculpt/files/projects/Coral.obj (111106 triangles, 4 pieces). 2 pieces have topology warnings. See Inspect import.
+> delete_piece {"name":"Sphere"}
+Deleted Sphere
+> select_piece {"name":"Coral"}
+Active piece: Coral (id 2)
+> set_camera {"yaw_deg":40,"pitch_deg":8,"frame":true}
+camera: yaw 40.0°, pitch 8.0°, distance 18.42
+> set_camera {"distance":12.5}
+camera: yaw 40.0°, pitch 8.0°, distance 12.50
+> run_menu {"path":"Tools > Transform > All"}
+Tools > Transform > All: Drag the handles to move, turn or scale the piece
+> set_camera {"distance":21}
+camera: yaw 40.0°, pitch 8.0°, distance 21.00
+[07:33:30] shot k2-transform-tab7
+[07:33:39] shot k2-transform-phone
+Starting: Intent { cmp=com.dartmeadow.sculpt/.MeadowActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.dartmeadow.sculpt/.MeadowActivity
+TotalTime: 1197
+WaitTime: 1199
+Complete
+> connect 
+ports [42847]
+regions 109
+candidates 1
+connected
+> open {"path":"/data/data/com.dartmeadow.sculpt/files/projects/Cloth.obj","discard":true}
+Imported /data/data/com.dartmeadow.sculpt/files/projects/Cloth.obj (8192 triangles). 1 piece has topology warnings. See Inspect import.
+> transform_piece {"name":"Cloth","translate":[0,1.12,0]}
+Agent: Move Cloth: bounds now [-1.65, 1.12, -1.65] .. [1.65, 1.12, 1.65]
+> run_menu {"path":"View > Material > Jade"}
+View > Material > Jade: Agent: Move Cloth
+> physics_set {"name":"Cloth","role":"cloth","options":{"preset":0,"self_collision":true}}
+Cloth is now Cloth
+> physics_set {"name":"Sphere","role":"collider"}
+Sphere is now Collider
+> physics_set {"settings":{"end":36,"floor":false,"wind":false}}
+Physics settings changed
+> set_camera {"yaw_deg":28,"pitch_deg":14,"distance":8.5}
+camera: yaw 28.0°, pitch 14.0°, distance 8.50
+> physics_bake {"op":"bake"}
+Bake started in the background; activity and physics_get show its progress.
+[07:36:38] bake wait 24
+> physics_playback {"op":"frame","frame":32}
+Traceback (most recent call last):
+  File "/home/runner/work/meadow--sculpt/meadow--sculpt/play-screens/mcp.py", line 33, in <module>
+    p, t = json.load(open(ST)); s, b = post(p, t, sys.argv[1], json.loads(sys.argv[2]) if len(sys.argv) > 2 else {})
+                                       ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/meadow--sculpt/meadow--sculpt/play-screens/mcp.py", line 9, in post
+    r = c.getresponse(); return r.status, r.read().decode()
+  File "/usr/lib/python3.14/http/client.py", line 1459, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/http/client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/http/client.py", line 297, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/socket.py", line 725, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+TimeoutError: timed out
+> run_menu {"path":"View > Show settings panel"}
+View > Show settings panel: Settings panel hidden: Shift+Tab or the view strip's top button shows it
+[07:38:29] shot z4-cloth
+> set_camera {"distance":9.5}
+camera: yaw 28.0°, pitch 14.0°, distance 9.50
+[07:38:43] shot k3-cloth-tab7
+[07:38:52] shot k3-cloth-phone
