@@ -24,9 +24,9 @@ means for those copies.
 
 | Class | Files |
 |---|---:|
-| OxyBrush | 707 |
+| OxyBrush | 705 |
 | Meadow | 174 |
-| Mixed | 76 |
+| Mixed | 78 |
 | **All** | 957 |
 
 ## Crates
@@ -48,9 +48,9 @@ LICENSE-MEADOW (and are not published).
 | `oxy-io` | Mixed | `license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"` | yes |
 | `oxy-mcp` | Mixed | `license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"` | yes |
 | `oxy-mesh` | Mixed | `license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"` | yes |
-| `oxy-plugin` | Mixed | `license.workspace = true` | NO: expected `license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"` |
+| `oxy-plugin` | Mixed | `license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"` | yes |
 | `oxy-relay` | Meadow | `license-file = "../../LICENSE-MEADOW"` | yes |
-| `oxy-render` | Mixed | `license.workspace = true` | NO: expected `license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"` |
+| `oxy-render` | Mixed | `license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"` | yes |
 | `oxy-sculpt` | OxyBrush | `license.workspace = true` | yes |
 | `oxy-topo` | Mixed | `license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"` | yes |
 | `oxy-update` | OxyBrush | `license.workspace = true` | yes |
@@ -114,7 +114,7 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-app/src/surface_noise_ui.rs` | +2 / -0 lines |
 | `crates/oxy-app/src/tips.rs` | +55 / -26 lines |
 | `crates/oxy-app/src/title_bar.rs` | +37 / -1 lines |
-| `crates/oxy-app/src/ui.rs` | +2611 / -1579 lines |
+| `crates/oxy-app/src/ui.rs` | +2609 / -1579 lines |
 | `crates/oxy-app/src/wasm_plugins.rs` | +34 / -99 lines |
 | `crates/oxy-app/src/widgets.rs` | +634 / -49 lines |
 | `crates/oxy-cli/Cargo.toml` | +2 / -1 lines |
@@ -139,7 +139,9 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-mcp/src/tools.rs` | +323 / -54 lines |
 | `crates/oxy-mesh/Cargo.toml` | +3 / -1 lines |
 | `crates/oxy-mesh/src/fur.rs` | +3 / -0 lines |
+| `crates/oxy-plugin/Cargo.toml` | +1 / -1 lines |
 | `crates/oxy-plugin/src/addon.rs` | +5 / -2 lines |
+| `crates/oxy-render/Cargo.toml` | +1 / -1 lines |
 | `crates/oxy-render/src/lib.rs` | +10 / -1 lines |
 | `crates/oxy-topo/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-topo/src/lib.rs` | +4 / -0 lines |
@@ -209,7 +211,7 @@ LICENSE-MEADOW (and are not published).
 
 ## OxyBrush files, unchanged (MIT OR Apache-2.0)
 
-707 files, by folder.
+705 files, by folder.
 
 - **`./`** (9): `CLAUDE.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `LICENSE-APACHE`, `LICENSE-MIT`, `index.html`, `performance_notes.md`, `rust-toolchain.toml`, `rustfmt.toml`
 - **`.github/ISSUE_TEMPLATE/`** (4): `bug_report.yml`, `config.yml`, `feature_request.yml`, `feedback.yml`
@@ -237,7 +239,6 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-mesh/src/fur/`** (2): `locks.rs`, `styles.rs`
 - **`crates/oxy-mesh/src/multires/`** (1): `rebuild.rs`
 - **`crates/oxy-mesh/src/topo/`** (1): `import_repair.rs`
-- **`crates/oxy-plugin/`** (1): `Cargo.toml`
 - **`crates/oxy-plugin/plugins/array/`** (2): `plugin.json`, `plugin.wat`
 - **`crates/oxy-plugin/plugins/color_group/`** (2): `plugin.json`, `plugin.wat`
 - **`crates/oxy-plugin/plugins/color_ramp/`** (2): `plugin.json`, `plugin.wat`
@@ -252,7 +253,6 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-plugin/plugins/simplify/`** (2): `plugin.json`, `plugin.wat`
 - **`crates/oxy-plugin/plugins/squash/`** (2): `plugin.json`, `plugin.wat`
 - **`crates/oxy-plugin/src/`** (2): `lib.rs`, `tests.rs`
-- **`crates/oxy-render/`** (1): `Cargo.toml`
 - **`crates/oxy-render/examples/`** (2): `mesh_capacity.rs`, `shading_timing.rs`
 - **`crates/oxy-render/examples/mesh_capacity/`** (1): `lifecycle.rs`
 - **`crates/oxy-render/src/`** (16): `camera.rs`, `diagnostics.rs`, `glass.rs`, `lighting.rs`, `matcap.rs`, `modeling.rs`, `path_trace.rs`, `reference.rs`, `reference.wgsl`, `residency.rs`, `shader.wgsl`, `shading.wgsl`, `shadow.wgsl`, `vertex_pages.rs`, `vertex_pages_tests.rs`, `wireframe.wgsl`

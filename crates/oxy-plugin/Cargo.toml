@@ -3,7 +3,7 @@ name = "oxy-plugin"
 description = "In-process WebAssembly plugins: manifest, sandboxed runtime and host API (RFC 0011)"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "(MIT OR Apache-2.0) AND LicenseRef-Meadow-Sculpt"
 repository.workspace = true
 rust-version.workspace = true
 

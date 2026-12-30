@@ -7559,9 +7559,7 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
         ui.spacing_mut().item_spacing.x = gap;
         let btn_w = widgets::small_icon_side(ui);
         let num_buttons = if ed.piece_filter.is_empty() { 3.0 } else { 4.0 };
-        // The text box's own side padding comes on top of its width.
-        let padding = 2.0 * ui.spacing().button_padding.x.max(4.0);
-        let search_w = (ui.available_width() - num_buttons * (btn_w + gap) - padding).max(40.0);
+        let search_w = (ui.available_width() - num_buttons * (btn_w + gap)).max(40.0);
         let resp = ui
             .add(egui::TextEdit::singleline(&mut ed.piece_filter).hint_text("Filter pieces…").desired_width(search_w));
         tips::hover(resp, "Filter pieces by name");
