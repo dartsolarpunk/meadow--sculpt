@@ -25,7 +25,7 @@ def connect():
     for p in ports:
         for t in toks:
             try:
-                if post(p, t, None, {}, "tools/list")[0] == 200: post(p, t, None, {}, "initialize"); json.dump([p, t], open(ST, "w")); print("connected", file=sys.stderr); return
+                if post(p, t, None, {}, "tools/list")[0] == 200: post(p, t, None, {}, "initialize"); post(p, t, None, {}, "initialized"); json.dump([p, t], open(ST, "w")); print("connected", file=sys.stderr); return
             except Exception as e: print(e, file=sys.stderr)
     sys.exit("no connection")
 if __name__ == "__main__":

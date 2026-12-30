@@ -16,3 +16,4 @@ tap 2505 152 2; shot g3-right
 m run_command '{"id":"new_sphere"}'; m add_primitive '{"kind":"plane"}'; sleep 1
 m run_menu '{"path":"Tools > Drape garment"}'; sleep 3; shot g4-drape
 full scene_summary '{}' summary.json
+# run 8
