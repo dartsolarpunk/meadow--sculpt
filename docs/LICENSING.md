@@ -25,9 +25,9 @@ means for those copies.
 | Class | Files |
 |---|---:|
 | OxyBrush | 720 |
-| Meadow | 165 |
+| Meadow | 167 |
 | Mixed | 63 |
-| **All** | 948 |
+| **All** | 950 |
 
 ## Crates
 
@@ -79,10 +79,10 @@ LICENSE-MEADOW (and are not published).
 | `.github/workflows/release.yml` | +3 / -1 lines |
 | `.gitignore` | +6 / -0 lines |
 | `AGENTS.md` | +41 / -5 lines |
-| `CHANGELOG.md` | +16 / -0 lines |
+| `CHANGELOG.md` | +19 / -0 lines |
 | `Cargo.lock` | +108 / -1 lines |
 | `Cargo.toml` | +5 / -0 lines |
-| `README.md` | +269 / -449 lines |
+| `README.md` | +273 / -449 lines |
 | `crates/oxy-app/Cargo.toml` | +20 / -4 lines |
 | `crates/oxy-app/build.rs` | +6 / -3 lines |
 | `crates/oxy-app/src/agent.rs` | +125 / -27 lines |
@@ -96,15 +96,15 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-app/src/lib.rs` | split off OxyBrush's crates/oxy-app/src/main.rs in 117fc64 (90% alike), changed since |
 | `crates/oxy-app/src/live_boolean_ui.rs` | +1 / -0 lines |
 | `crates/oxy-app/src/main.rs` | +2 / -335 lines |
-| `crates/oxy-app/src/menu_model.rs` | +15 / -2 lines |
+| `crates/oxy-app/src/menu_model.rs` | +18 / -2 lines |
 | `crates/oxy-app/src/native_menu.rs` | +4 / -4 lines |
 | `crates/oxy-app/src/palette.rs` | +7 / -0 lines |
 | `crates/oxy-app/src/pieces_ops.rs` | +79 / -2 lines |
 | `crates/oxy-app/src/settings.rs` | +318 / -19 lines |
-| `crates/oxy-app/src/support.rs` | +6 / -3 lines |
-| `crates/oxy-app/src/tips.rs` | +16 / -13 lines |
+| `crates/oxy-app/src/support.rs` | +9 / -3 lines |
+| `crates/oxy-app/src/tips.rs` | +18 / -13 lines |
 | `crates/oxy-app/src/title_bar.rs` | +37 / -1 lines |
-| `crates/oxy-app/src/ui.rs` | +1529 / -488 lines |
+| `crates/oxy-app/src/ui.rs` | +1527 / -483 lines |
 | `crates/oxy-app/src/widgets.rs` | +516 / -38 lines |
 | `crates/oxy-cli/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-cli/examples/base_mesh.rs` | +3 / -0 lines |
@@ -141,7 +141,7 @@ LICENSE-MEADOW (and are not published).
 
 ## Meadow Sculpt's own files (LICENSE-MEADOW)
 
-165 files, by folder.
+167 files, by folder.
 
 - **`./`** (2): `LICENSE-MEADOW`, `NOTICE`
 - **`.github/workflows/`** (2): `android.yml`, `relay.yml`
@@ -158,6 +158,7 @@ LICENSE-MEADOW (and are not published).
 - **`android/app/src/main/res/mipmap-xxxhdpi/`** (5): `ic_launcher.png`, `ic_launcher_background.png`, `ic_launcher_foreground.png`, `ic_launcher_monochrome.png`, `ic_launcher_round.png`
 - **`android/app/src/main/res/values/`** (3): `colors.xml`, `strings.xml`, `themes.xml`
 - **`android/app/src/main/res/values-v31/`** (1): `themes.xml`
+- **`android/app/src/main/res/xml/`** (2): `backup_rules.xml`, `data_extraction_rules.xml`
 - **`crates/meadow-android/`** (1): `Cargo.toml`
 - **`crates/meadow-android/src/`** (1): `lib.rs`
 - **`crates/meadow-sim/`** (1): `Cargo.toml`

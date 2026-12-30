@@ -513,6 +513,12 @@ describe("public pages", () => {
       "Cloudflare",
       "Anthropic",
       "https://github.com/dartsolarpunk/meadow--sculpt/issues",
+      // The whole app, not only the relay (Google Play links here).
+      "your sculpts stay",
+      "no ads",
+      "Let Claude use the internet",
+      "Anthropic API key",
+      "Android's backup",
     ]) {
       expect(html, s).toContain(s);
     }

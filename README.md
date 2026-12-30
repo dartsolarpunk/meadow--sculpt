@@ -253,6 +253,10 @@ The `.github/workflows/android.yml` workflow builds the APK on every push. To si
 install over old ones), add the repository secrets `MEADOW_KEYSTORE_B64` (the keystore, base64) and
 `MEADOW_KEYSTORE_PASSWORD`; without them it's signed with a debug key.
 
+The same run also builds the **Google Play bundle** (`MeadowSculpt-google-play-bundle`, an `.aab`), signed with the same
+key, which is then the *upload key* in Play Console. It is only on the run's page, not on the public release. A bundle
+signed with the debug key is refused by Google Play, so the two secrets are needed.
+
 ## Credits and license
 
 Meadow Sculpt is © 2026 Radical Deepscale LLC (DART Meadow). **Meadow Sculpt's own code is not open source**: it is

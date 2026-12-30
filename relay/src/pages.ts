@@ -12,7 +12,7 @@ import { ICON_PNG_BASE64, ICON_SVG } from "./icon";
 import { pageHeaders, pageHtml } from "./page";
 import { escapeHtml } from "./util";
 
-export const PRIVACY_UPDATED = "29 December 2026";
+export const PRIVACY_UPDATED = "30 December 2026";
 export const ISSUES_URL = "https://github.com/dartsolarpunk/meadow--sculpt/issues";
 export const SOURCE_URL = "https://github.com/dartsolarpunk/meadow--sculpt/tree/main/relay";
 
@@ -114,13 +114,44 @@ ${days(REFRESH_TTL_MS)} days. Connect again with a new code.</li>
 
 export function privacyPage(base: string): Response {
   return page(
-    "Meadow Sculpt connector: privacy policy",
-    `${BRAND("Privacy policy")}
-<p><small>Meadow Sculpt connector relay at <code>${escapeHtml(base)}</code>. Last updated ${PRIVACY_UPDATED}.</small></p>
-<p>This relay connects Meadow Sculpt on your device to the Claude app you choose. It is run by DART Meadow
-(Radical Deepscale LLC), which makes Meadow Sculpt. It has no user accounts, sets no cookies, runs no analytics
-or trackers, shows no ads, and keeps no logs. Its source code is <a href="${SOURCE_URL}">public</a>, so you can
-check everything below.</p>
+    "Meadow Sculpt: privacy policy",
+    `${BRAND("Meadow Sculpt privacy policy")}
+<p><small>For the Meadow Sculpt app and its Claude connector at <code>${escapeHtml(base)}</code>. Last updated
+${PRIVACY_UPDATED}.</small></p>
+<p>Meadow Sculpt is made by DART Meadow (Radical Deepscale LLC). You don't need an account, and your sculpts stay
+on your device. The app shows no ads and has no analytics, no trackers and no automatic crash reports. It uses the
+internet only for the two optional Claude features below, which are off until you turn them on, and for web pages
+you choose to open from its menus.</p>
+
+<h2>What stays on your device</h2>
+<ul>
+<li><b>Your work:</b> projects and exports, in the Meadow Sculpt folder in Documents or in the app's own storage.
+We never receive them. They are yours to copy or delete; files in Documents stay when you uninstall.</li>
+<li><b>Settings, recovery files and a log</b>, in the app's own storage. Uninstalling deletes them. If you use
+Android's backup, Google may keep a copy of this storage in your Google account under Google's privacy policy; your
+Anthropic API key and the connector's secret token are left out of that backup.</li>
+<li><b>Your Anthropic API key</b>, if you save one, in its own file that other apps can't read. <b>Remove</b> in the
+Claude panel deletes it.</li>
+</ul>
+
+<h2>The Claude panel (optional)</h2>
+<p>If you tick <b>Let Claude use the internet</b> and save your own Anthropic API key, the app sends your messages to
+Anthropic over an encrypted connection, with what Claude needs to help: a description of the scene (such as piece
+names, settings and recent steps), the results of what it does in the app, and a picture of the viewport only while
+<b>Share view with Claude</b> is on. This goes straight from your device to Anthropic under your own Anthropic account
+and Anthropic's privacy policy. It doesn't pass through us. Untick the box to stop.</p>
+
+<h2>Reporting a bug or buying the app</h2>
+<p><b>Report a bug</b> and <b>Send feedback</b> open a public GitHub form in your browser with the app version filled in
+(and, for a bug, your system and graphics chip). Nothing is sent unless you submit it. If you buy the app on Google
+Play, Google handles the payment under its own privacy policy; we see order records such as the order number, price and
+country, not your card.</p>
+
+<h2>The Claude connector (optional)</h2>
+<p>If you turn on <b>Let my Claude app control Meadow Sculpt</b>, the app connects to our relay, which passes messages
+between Meadow Sculpt on your device and the Claude app you pair. The relay has no user accounts, sets no cookies, runs
+no analytics or trackers, and keeps no logs. Its source code is <a href="${SOURCE_URL}">public</a>, so you can check
+what follows. The rest of this page is about the relay.</p>
 
 <h2>What passes through but is never kept</h2>
 <p>Claude's tool calls and Meadow Sculpt's answers: the instructions Claude sends, scene descriptions, file paths,
@@ -165,7 +196,7 @@ policy and your Claude settings. The relay is not run by Anthropic.</li>
 
 <h2>Your choices and deleting your data</h2>
 <ul>
-<li>The connection is off until you turn it on in Meadow Sculpt, and you can untick it at any time.</li>
+<li>Both Claude features are off until you turn them on in Meadow Sculpt, and you can untick them at any time.</li>
 <li><b>Disconnect all Claude apps</b> (Meadow Sculpt &rsaquo; Claude &rsaquo; Claude app) deletes every pairing
 record for your device at once.</li>
 <li><b>Forget this device</b> deletes everything the relay holds for your device: its record, pairings, codes.
@@ -178,7 +209,7 @@ records your device can identify, so the options in the app are the quickest way
 </ul>
 
 <h2>Children</h2>
-<p>The relay collects no personal details beyond the technical records above and is not aimed at children.</p>
+<p>Meadow Sculpt is a tool for artists and is not aimed at children under 13.</p>
 
 <h2>Changes</h2>
 <p>If this policy changes, this page will show the new date.</p>

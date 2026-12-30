@@ -1021,6 +1021,8 @@ pub mod plain {
     pub const SPLASH: &str = "Open the start splash: the night meadow, new sculpt shapes, recent files and help links.";
     pub const ABOUT: &str = "Version, license, and the computer Meadow Sculpt is running on.";
     pub const LICENSES: &str = "Meadow Sculpt's license, OxyBrush's licenses and notice, and the licenses of the fonts, assets and libraries in the app. Works offline.";
+    pub const PRIVACY: &str =
+        "What Meadow Sculpt keeps, what leaves this device and when, and how to delete it. Opens a web page.";
     pub const CHECK_NOW: &str = "Look for a new version now.";
     pub const SKIP_VERSION: &str = "Do not offer this version again.";
     pub const INSTALL: &str = "Install the downloaded version and restart.";

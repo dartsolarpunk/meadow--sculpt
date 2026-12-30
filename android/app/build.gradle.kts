@@ -7,11 +7,12 @@ val versionCodeProp = ((project.findProperty("meadowBuild") as String?) ?: "1").
 
 android {
     namespace = "com.dartmeadow.sculpt"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.dartmeadow.sculpt"
         minSdk = 26
-        targetSdk = 35
+        // Google Play takes new apps only at API 36 or higher (since August 31, 2026).
+        targetSdk = 36
         versionCode = versionCodeProp
         versionName = versionNameProp
     }
