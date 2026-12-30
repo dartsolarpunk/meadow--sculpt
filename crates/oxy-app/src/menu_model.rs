@@ -562,18 +562,23 @@ fn tools_menu(ed: &Editor, busy: bool) -> Vec<Node> {
         }
     }
     vec![
-        cmd(Cmd::ClaudePanel, "Claude…"),
-        Node::Separator,
-        cmd(Cmd::Measure, "Measure…"),
+        cmd(Cmd::SelectTool, "Select…"),
+        sub("Transform", gizmo),
         cmd(Cmd::DeformWindow, "Deform…"),
-        cmd(Cmd::ClothFilter, "Cloth Filter…"),
-        cmd(Cmd::DrapeGarment, "Drape garment…"),
-        cmd_check(Cmd::ClothBrush, "Cloth Brush", ed.cloth_brush),
-        cmd_check(Cmd::DenseCloth, "Allow dense cloth meshes", ed.cloth_dense),
+        cmd(Cmd::Measure, "Measure…"),
+        Node::Separator,
+        sub(
+            "Cloth",
+            vec![
+                cmd(Cmd::ClothFilter, "Cloth Filter…"),
+                cmd(Cmd::DrapeGarment, "Drape garment…"),
+                cmd_check(Cmd::ClothBrush, "Cloth Brush", ed.cloth_brush),
+                cmd_check(Cmd::DenseCloth, "Allow dense cloth meshes", ed.cloth_dense),
+            ],
+        ),
         cmd(Cmd::SurfaceNoiseWindow, "Surface Noise…"),
         cmd(Cmd::OxyMorph, "OxyMorph (Beta)…"),
         cmd(Cmd::ScaleCoverWindow, "Scale cover…"),
-        sub("Transform", gizmo),
         cmd(Cmd::RadialSymmetry, "Radial symmetry…"),
         sub("Symmetrize", symmetrize),
         Node::Separator,
@@ -735,6 +740,8 @@ fn plugins_menu(ed: &Editor, busy: bool) -> Vec<Node> {
         item(MenuId::OpenPluginsFolder, "Open plugins folder"),
         item(MenuId::ReloadPlugins, "Reload plugins"),
         item(MenuId::ManagePlugins, "Manage plugins…"),
+        Node::Separator,
+        cmd(Cmd::ClaudePanel, "Claude…"),
     ]);
     v
 }

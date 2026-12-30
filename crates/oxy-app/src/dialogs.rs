@@ -9,6 +9,16 @@ pub use rfd::{AsyncFileDialog, FileHandle, MessageDialog};
 #[cfg(not(target_os = "android"))]
 pub fn ui(_ctx: &egui::Context) {}
 
+/// Whether [`clipboard_text`] can read what was copied in another app. On
+/// the desktop the keyboard's own paste does that.
+#[cfg(not(target_os = "android"))]
+pub const CAN_PASTE: bool = false;
+
+#[cfg(not(target_os = "android"))]
+pub fn clipboard_text() -> Option<String> {
+    None
+}
+
 #[cfg(target_os = "android")]
 pub use android::*;
 

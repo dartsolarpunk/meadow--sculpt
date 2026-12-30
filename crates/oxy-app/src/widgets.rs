@@ -1118,6 +1118,29 @@ pub fn fold_chevron(ui: &mut Ui, open: bool, tooltip: &str) -> Response {
     crate::tips::hover(response, tooltip)
 }
 
+/// Small arrows over the top and bottom of a scrolled area while there is
+/// more that way, so a cut-off list doesn't look like the end of it.
+pub fn more_arrows<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>) {
+    let offset = out.state.clamped_offset().y;
+    let below = out.content_size.y - out.inner_rect.height() - offset;
+    for (more, edge, icon) in [
+        (offset, out.inner_rect.top() + 8.0, Icon::ChevronUp),
+        (below, out.inner_rect.bottom() - 8.0, Icon::ChevronDown),
+    ] {
+        if more > 8.0 {
+            let center = pos2(out.inner_rect.center().x, edge);
+            let pill = Rect::from_center_size(center, vec2(34.0, 16.0));
+            ui.painter().rect_filled(pill, 8.0, ui.visuals().widgets.inactive.weak_bg_fill.gamma_multiply(0.95));
+            paint_icon(
+                ui.painter(),
+                Rect::from_center_size(center, Vec2::splat(12.0)),
+                icon,
+                ui.visuals().text_color(),
+            );
+        }
+    }
+}
+
 /// A text toggle chip (e.g. the X/Y/Z symmetry axes).
 pub fn chip(ui: &mut Ui, on: &mut bool, text: &str, tooltip: &str) -> Response {
     // Big enough to hit easily, with a pen too.

@@ -1,5 +1,6 @@
 //! OxyMorph (RFC 0056): sculpt and mix two editable variants.
 
+use crate::panel_kit::FitScreen;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
@@ -1148,6 +1149,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor, ui_action: &mut Optio
         .open(&mut open)
         .default_pos([ctx.content_rect().right() - offset, 120.0])
         .default_width(285.0)
+        .fit_screen(ctx)
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label("A");

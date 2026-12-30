@@ -3,6 +3,7 @@
 //! and multi-type covers from face groups in one Apply.
 
 use crate::editor::Editor;
+use crate::panel_kit::FitScreen;
 use crate::tips;
 use egui::RichText;
 use oxy_doc::Piece;
@@ -445,6 +446,7 @@ pub fn scale_cover_window(ctx: &egui::Context, ed: &mut Editor) {
         .default_pos([ctx.content_rect().right() - 440.0, 140.0])
         .default_width(340.0)
         .resizable(true)
+        .fit_screen(ctx)
         .show(ctx, |ui| {
             ui.label(
                 RichText::new(

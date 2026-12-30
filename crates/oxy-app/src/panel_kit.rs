@@ -9,6 +9,20 @@
 
 use egui::{Align, Direction, Layout, RichText, TextStyle, TextWrapMode, Ui, UiBuilder, WidgetText, vec2};
 
+/// Keep a floating window on the screen: never wider or taller than there is
+/// room for, its contents scrolling up and down past that.
+pub(crate) trait FitScreen {
+    fn fit_screen(self, ctx: &egui::Context) -> Self;
+}
+
+impl FitScreen for egui::Window<'_> {
+    fn fit_screen(self, ctx: &egui::Context) -> Self {
+        let screen = ctx.content_rect().size();
+        // Room for the title bar and the window's own margins.
+        self.max_width((screen.x - 40.0).max(200.0)).max_height((screen.y - 84.0).max(120.0)).vscroll(true)
+    }
+}
+
 /// Share of a form row taken by its label.
 const LABEL_SHARE: f32 = 0.34;
 /// Asked for as the slider width inside a form: "all there is" (see `widgets::Bar`).
@@ -65,6 +79,10 @@ pub(crate) struct Cells<'a> {
 }
 
 impl Cells<'_> {
+    pub(crate) fn ui(&self) -> &Ui {
+        self.ui
+    }
+
     /// The next cell. A button added in it fills it.
     pub(crate) fn cell<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
         let gap = cell_gap(self.ui);

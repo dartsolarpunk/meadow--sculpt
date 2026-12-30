@@ -3,6 +3,7 @@
 //! one undo step. Closing without Apply restores the snapshot.
 
 use crate::editor::Editor;
+use crate::panel_kit::FitScreen;
 use crate::tips;
 use egui::RichText;
 use glam::{Mat2, Vec2, Vec3};
@@ -287,6 +288,7 @@ pub fn surface_noise_window(ctx: &egui::Context, ed: &mut Editor) -> bool {
         .default_pos([ctx.content_rect().right() - 420.0, 160.0])
         .default_width(300.0)
         .resizable(true)
+        .fit_screen(ctx)
         .show(ctx, |ui| {
             ui.label(
                 RichText::new(

@@ -17,6 +17,8 @@ pub(super) struct Tablet {
     touches: Touches,
     /// Named widgets of the last frame: label, rect.
     pub nodes: Vec<(String, egui::accesskit::Role, egui::Rect)>,
+    /// Which node of `nodes` each one is inside (its parents), as indices.
+    parents: Vec<Option<usize>>,
 }
 
 impl Tablet {
@@ -45,7 +47,7 @@ impl Tablet {
             0.0,
         );
         ctx.enable_accesskit();
-        let mut t = Self { ed, ctx, size, touches: Touches::default(), nodes: Vec::new() };
+        let mut t = Self { ed, ctx, size, touches: Touches::default(), nodes: Vec::new(), parents: Vec::new() };
         t.settle();
         t
     }
@@ -64,17 +66,27 @@ impl Tablet {
         self.ed.canvas_full = c;
         self.ed.canvas = c;
         if let Some(update) = out.platform_output.accesskit_update {
+            let index: std::collections::HashMap<_, _> =
+                update.nodes.iter().enumerate().map(|(i, (id, _))| (*id, i)).collect();
+            self.parents = vec![None; update.nodes.len()];
+            for (i, (_, n)) in update.nodes.iter().enumerate() {
+                for child in n.children() {
+                    if let Some(&c) = index.get(child) {
+                        self.parents[c] = Some(i);
+                    }
+                }
+            }
             self.nodes = update
                 .nodes
                 .iter()
-                .filter_map(|(_, n)| {
-                    let b = n.bounds()?;
-                    let rect = egui::Rect::from_min_max(
-                        egui::pos2(b.x0 as f32, b.y0 as f32),
-                        egui::pos2(b.x1 as f32, b.y1 as f32),
-                    );
-                    let name = n.label().or(n.value()).unwrap_or_default().to_owned();
-                    Some((name, n.role(), rect))
+                .map(|(_, n)| {
+                    let rect = n.bounds().map_or(egui::Rect::NOTHING, |b| {
+                        egui::Rect::from_min_max(
+                            egui::pos2(b.x0 as f32, b.y0 as f32),
+                            egui::pos2(b.x1 as f32, b.y1 as f32),
+                        )
+                    });
+                    (n.label().or(n.value()).unwrap_or_default().to_owned(), n.role(), rect)
                 })
                 .collect();
         }
@@ -495,4 +507,115 @@ fn picking_a_shape_on_the_shelf_starts_selecting_and_picking_a_brush_stops() {
     t.ed.brush_kind = BrushKind::Smooth;
     t.settle();
     assert!(!t.ed.select_tool);
+}
+
+impl Tablet {
+    /// What is wrong with the open windows' layout: off the screen, or
+    /// something in one wider than the window.
+    fn window_faults(&self) -> Vec<String> {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, self.size).expand(1.0);
+        let mut out = Vec::new();
+        for (i, (name, role, rect)) in self.nodes.iter().enumerate() {
+            if name.starts_with("Resize window") {
+                continue;
+            }
+            // The app's own window is the root, without bounds.
+            if *role == egui::accesskit::Role::Window && rect.is_positive() && !screen.contains_rect(*rect) {
+                out.push(format!("window {name:?} {rect:?} is off the screen"));
+            }
+            let mut up = self.parents[i];
+            while let Some(p) = up {
+                let (window, role, around) = &self.nodes[p];
+                if *role == egui::accesskit::Role::Window {
+                    if around.is_positive()
+                        && rect.is_positive()
+                        && (rect.min.x < around.min.x - 1.0 || rect.max.x > around.max.x + 1.0)
+                    {
+                        out.push(format!(
+                            "{name:?} {:.0}..{:.0} in {window:?} {:.0}..{:.0}",
+                            rect.min.x, rect.max.x, around.min.x, around.max.x
+                        ));
+                    }
+                    break;
+                }
+                up = self.parents[p];
+            }
+        }
+        out
+    }
+}
+
+type Open = (&'static str, fn(&mut Editor));
+
+const WINDOWS: &[Open] = &[
+    ("welcome", |e| e.show_welcome = true),
+    ("shortcuts", |e| e.show_shortcuts = true),
+    ("about", |e| e.show_about = true),
+    ("deform", |e| e.show_deform = true),
+    ("color filter", |e| e.show_color_filter = true),
+    ("surface noise", |e| {
+        e.surface_noise_open();
+    }),
+    ("scale cover", |e| {
+        e.scale_cover_open();
+    }),
+    ("wireframe", |e| e.show_wireframe = true),
+    ("lights", |e| e.show_lights = true),
+    ("shading", |e| e.show_shading = true),
+    ("symmetry", |e| e.show_symmetry = true),
+    ("references", |e| e.show_references = true),
+    ("keymap", |e| e.show_keymap = true),
+    ("focal length", |e| e.show_focal_length = true),
+    ("3D print", |e| e.show_print_dialog = true),
+    ("diagnostics", |e| e.show_diagnostics = true),
+    ("recipe box", |e| e.show_parts_bin = true),
+    ("cloth", |e| e.cloth_open()),
+    ("drape", |e| e.drape_open()),
+    ("physics", |e| e.physics_open()),
+    ("measure", crate::measure_ui::open),
+    ("guide", |e| e.guide.open = true),
+    ("licenses", |e| e.licenses.open = true),
+    ("extract", |e| {
+        e.fill_mask();
+        e.begin_extract();
+    }),
+    ("screenshot", |e| e.open_screenshot_export()),
+    ("saved cameras", |e| e.show_saved_cameras = true),
+    ("updates", |e| e.updater.show_window = true),
+    ("poly edit", |e| e.start_poly_edit()),
+    ("retopology", |e| e.start_retopo()),
+    ("primitive", |e| e.open_primitive("torus")),
+    ("OxyMorph", |e| e.oxymorph_open()),
+    ("command palette", |e| {
+        e.palette = Some(crate::palette::Palette::new(crate::palette::PaletteMode::Everything));
+    }),
+    ("settings: general", |e| e.open_settings(crate::editor::SettingsTab::General)),
+    ("settings: interface", |e| e.open_settings(crate::editor::SettingsTab::Interface)),
+    ("settings: plugins", |e| e.open_settings(crate::editor::SettingsTab::Plugins)),
+    ("settings: pen", |e| e.open_settings(crate::editor::SettingsTab::Pen)),
+    ("theme: themes", |e| e.open_theme(crate::editor::ThemeTab::Themes)),
+    ("theme: colors", |e| e.open_theme(crate::editor::ThemeTab::Colors)),
+    ("theme: layout", |e| e.open_theme(crate::editor::ThemeTab::LayoutScale)),
+    ("Claude: start", |e| crate::claude_panel::demo(e, "start")),
+    ("Claude: setup", |e| crate::claude_panel::demo(e, "setup")),
+    ("Claude: chat", |e| crate::claude_panel::demo(e, "chat")),
+    ("Claude: pairing", |e| crate::claude_panel::demo(e, "pairing")),
+    ("Claude: connected", |e| crate::claude_panel::demo(e, "remote")),
+];
+
+#[test]
+fn every_window_fits_the_screen_and_its_contents_fit_the_window() {
+    let mut bad = Vec::new();
+    for size in [TABLET, egui::vec2(800.0, 1280.0), egui::vec2(700.0, 420.0)] {
+        for (name, open) in WINDOWS {
+            let mut t = Tablet::new(size);
+            open(&mut t.ed);
+            t.settle();
+            t.settle();
+            bad.extend(t.window_faults().into_iter().map(|f| format!("{:.0}x{:.0} {name}: {f}", size.x, size.y)));
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
 }

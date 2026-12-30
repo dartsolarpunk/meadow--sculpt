@@ -1,6 +1,7 @@
 //! The Poly Edit window and the polygons drawn over the viewport (RFC 0018).
 
 use crate::editor::{Drag, Editor};
+use crate::panel_kit::FitScreen;
 use crate::polyedit::{EdgeAction, ElementMode, FaceAction, Pending, PointAction, PolyAreaTool, outline_edges};
 use egui::{Color32, RichText, Stroke};
 use glam::{Vec2, Vec3};
@@ -43,6 +44,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
         .collapsible(true)
         .resizable(true)
         .default_width(320.0)
+        .fit_screen(ctx)
         .pivot(egui::Align2::RIGHT_BOTTOM)
         .default_pos(egui::pos2(screen.right() - 340.0, screen.bottom() - 40.0))
         .show(ctx, |ui| {

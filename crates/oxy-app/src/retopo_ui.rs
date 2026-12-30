@@ -1,6 +1,7 @@
 //! The Retopology window and the cage drawn over the viewport (RFC 0012).
 
 use crate::editor::{Drag, Editor};
+use crate::panel_kit::FitScreen;
 use crate::retopo::{DrawMode, Hit, RetopoDrag};
 use egui::{Color32, RichText, Stroke};
 use glam::Vec2;
@@ -32,6 +33,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
         .pivot(egui::Align2::RIGHT_BOTTOM)
         .default_pos(egui::pos2(screen.right() - 340.0, screen.bottom() - 40.0))
         .default_open(true)
+        .fit_screen(ctx)
         .show(ctx, |ui| {
             ui.set_max_width(340.0);
             controls(ui, ed, true);

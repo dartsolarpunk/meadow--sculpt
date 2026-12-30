@@ -3,6 +3,7 @@
 //! voxel-remeshed for even triangles.
 
 use crate::editor::{Editor, JobResult};
+use crate::panel_kit::FitScreen;
 use egui::RichText;
 use oxy_doc::Piece;
 use oxy_mesh::{Mesh, primitives};
@@ -251,6 +252,7 @@ pub fn window(ctx: &egui::Context, ed: &mut Editor) {
         .resizable(false)
         .pivot(egui::Align2::LEFT_BOTTOM)
         .default_pos(egui::pos2(screen.left() + 150.0, screen.bottom() - 48.0))
+        .fit_screen(ctx)
         .show(ctx, |ui| {
             egui::Grid::new("primitive_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                 let slider_f = |ui: &mut egui::Ui, label: &str, v: &mut f32, max: f32| {

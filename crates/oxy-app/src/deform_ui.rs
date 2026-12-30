@@ -4,6 +4,7 @@
 //! zero, so another drag adds more. The math is in `oxy_mesh::deform`.
 
 use crate::editor::Editor;
+use crate::panel_kit::FitScreen;
 use crate::tips::{self, Cmd};
 use egui::{Color32, Rect, RichText, Sense, Stroke, Ui, vec2};
 use glam::Vec3;
@@ -350,6 +351,7 @@ pub fn deform_window(ctx: &egui::Context, ed: &mut Editor) {
         .default_pos([ctx.content_rect().right() - 720.0, 120.0])
         .default_width(380.0)
         .resizable(true)
+        .fit_screen(ctx)
         .show(ctx, |ui| {
             ui.label(
                 RichText::new(
@@ -431,8 +433,14 @@ fn axes_text(axes: [bool; 3]) -> String {
 /// One deformer: a bar to drag and its axis toggles.
 fn deform_row(ui: &mut Ui, ed: &mut Editor, kind: Deformer) {
     ui.horizontal(|ui| {
-        let axis_w = 3.0 * (AXIS_SIZE.x + ui.spacing().item_spacing.x);
-        let width = (ui.available_width() - axis_w).max(140.0);
+        // What the three axis buttons really take: a tablet's are wider than
+        // their smallest size (a bar that took their room made the window
+        // grow with every frame).
+        let gap = ui.spacing().item_spacing.x.min(6.0);
+        ui.spacing_mut().item_spacing.x = gap;
+        ui.spacing_mut().button_padding.x = ui.spacing().button_padding.x.min(6.0);
+        let axis_w = 3.0 * (AXIS_SIZE.x + gap) + 1.0;
+        let width = (ui.available_width() - axis_w).max(120.0);
         let dragging = ed.deform_drag.as_ref().filter(|d| d.kind == kind).map(|d| d.amount);
         let (rect, resp) = ui.allocate_exact_size(vec2(width, AXIS_SIZE.y), Sense::click_and_drag());
         let resp = tips::hover(resp, kind.help());

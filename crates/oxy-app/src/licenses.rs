@@ -208,7 +208,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) -> bool {
         .open(&mut open)
         .default_pos(pos)
         .default_size(size)
-        .max_width(screen.width() - 16.0)
+        .max_width(screen.width() - 40.0)
         .max_height(height.max(240.0))
         .resizable(true)
         .collapsible(false)
@@ -242,7 +242,7 @@ fn contents(ui: &mut Ui, w: &mut LicensesWindow, touch: bool) {
             if !w.filter.is_empty() && ui.button("Clear").clicked() {
                 w.filter.clear();
             }
-            let width = ui.available_width();
+            let width = (ui.available_width() - 2.0 * ui.spacing().button_padding.x - 4.0).max(60.0);
             ui.add(egui::TextEdit::singleline(&mut w.filter).hint_text("crate, license or text").desired_width(width));
         });
     });

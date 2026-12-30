@@ -110,6 +110,7 @@ commands! {
     DrapeGarment => "Drape garment…", "", "Simulate the active piece as cloth (Tessera solver) falling onto the other visible pieces, baked onto the timeline: fabric presets, pins from the mask, a height or a face group, wind. Play or scrub it on the play bar, Apply a frame as one undo step; change a setting and Rebake.";
     ClothBrush => "Cloth Brush", "", "Toggle the Cloth Brush. Drag on the mesh to pull local folds.";
     DenseCloth => "Allow dense cloth meshes", "", "Raise the cloth mesh limit from 24,000 to 250,000 triangles for this session. Dense cloth can take longer to preview.";
+    SelectTool => "Select…", "", "Draw a box, a loop, a circle, an ellipse or a line to select part of the active piece, then sculpt, move, hide, split or delete just that part.";
     ClaudePanel => "Claude…", "", "Chat with Claude, who can run the app for you: menus, brushes, pieces, physics and strokes, each step undoable. Uses your own Anthropic API key; off until you turn it on.";
     SurfaceNoiseWindow => "Surface Noise…", "", "Open Surface Noise: displace the whole piece along its normals with procedural noise (scale, strength, octaves, seed, pattern). Preview live; Apply bakes one undo step. Masked parts stay put.";
     OxyMorph => "OxyMorph (Beta)…", "", "Sculpt matched variants side by side, paint the live blend, and create a new piece from the mix.";
@@ -456,16 +457,28 @@ pub fn check_plain(ui: &mut Ui, on: &mut bool, label: &str, tip: &str) -> Respon
 pub fn menu(ui: &mut Ui, title: &str, tip: &str, add: impl FnOnce(&mut Ui)) {
     // Menus never grow past the window: a long one scrolls instead of
     // running off the screen.
-    let max_height = (ui.ctx().content_rect().height() - 48.0).max(160.0);
-    let inner = ui.menu_button(title, |ui| {
-        egui::ScrollArea::vertical()
-            .id_salt(("menu_scroll", title))
-            .max_height(max_height)
-            // Grow to fit the menu up to the window height before scrolling.
-            .min_scrolled_height(max_height)
-            .show(ui, add);
-    });
+    let max_height = menu_height(ui.ctx());
+    let inner = ui.menu_button(title, |ui| scroll_menu(ui, title, max_height, add));
     hover(inner.response, tip);
+}
+
+/// The most a menu's contents may be tall: the window, less the menu's own
+/// frame and a little air above and below it.
+pub fn menu_height(ctx: &egui::Context) -> f32 {
+    (ctx.content_rect().height() - 40.0).max(160.0)
+}
+
+/// A menu's rows, close together so more of them fit, scrolling when they
+/// still don't, with an arrow at the edge that has more.
+pub fn scroll_menu(ui: &mut Ui, id: &str, max_height: f32, add: impl FnOnce(&mut Ui)) {
+    ui.spacing_mut().item_spacing.y = ui.spacing().item_spacing.y.min(3.0);
+    let out = egui::ScrollArea::vertical()
+        .id_salt(("menu_scroll", id))
+        .max_height(max_height)
+        // Grow to fit the menu up to the window height before scrolling.
+        .min_scrolled_height(max_height)
+        .show(ui, add);
+    crate::widgets::more_arrows(ui, &out);
 }
 
 /// Attach the standard tooltip.
@@ -751,6 +764,9 @@ pub mod plain {
     pub const SYMMETRIZE: &str = "Make this piece symmetric: keep one half, replace the other with its mirror image, and weld them along the middle. The axis gizmo's colored ends are the + sides.";
     pub const SYMMETRIZE_AXIS: &str =
         "Keep the first half named and mirror it onto the second, across the piece's symmetry centre. One undo step.";
+    pub const CLOTH_MENU: &str =
+        "Make cloth: simulate folds on a piece, drape a garment over the model, or brush folds in.";
+    pub const CLAUDE_BUTTON: &str = "Claude · Connect your own Claude account so Claude can work in Meadow Sculpt for you, or chat with Claude right here.";
     pub const TRANSFORM_MENU: &str = "Move, rotate or scale the active piece.";
     pub const ARRANGE: &str = "Where the brush shelf, the settings and the size bar sit.";
     pub const UPDATES: &str = "Whether Meadow Sculpt looks for new versions. Off unless you turn it on.";
@@ -818,7 +834,7 @@ pub mod plain {
     pub const GIZMO_CENTRE: &str = "Where the middle of what the gizmo moves is, in world coordinates. Type a value and press Enter to move it exactly there.";
     pub const GIZMO_CANCEL: &str =
         "Put back everything changed with the gizmo since it opened or since the last Apply. Redo brings it back.";
-    pub const PLUGINS_MENU: &str = "Run installed plugins, install add-ons and manage plugins.";
+    pub const PLUGINS_MENU: &str = "Run installed plugins, install new ones from a file and manage them.";
     pub const GIZMO_MASKED: &str = "Masked parts stay put. A soft mask edge bends instead of tearing.";
     pub const PIECE_HIDE: &str =
         "Hide this piece. Hidden pieces are not sculpted or exported. Alt-click isolates this piece.";
@@ -1224,6 +1240,8 @@ pub mod plain {
         FOCAL_SLIDER,
         FOCAL_RESET,
         LENS_STRIP,
+        CLOTH_MENU,
+        CLAUDE_BUTTON,
         STRIP_TRANSFORM,
         STRIP_SELECT,
         DISCARD_RECOVERY,

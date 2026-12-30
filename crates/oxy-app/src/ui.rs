@@ -3,7 +3,7 @@
 use crate::editor::{Drag, Editor, Pending, StrokeMode};
 use crate::keymap::{self, CommandId};
 use crate::menu_dock::{self, DockMenu};
-use crate::panel_kit::{self, row};
+use crate::panel_kit::{self, FitScreen, row};
 use crate::pose::{GizmoMode, Handle};
 use crate::settings::{
     AccentPreset, Choice, CornerStyle, PanelSide, QuickBar, ShelfPosition, SliderSize, ThemePreset, UiLayout,
@@ -1314,6 +1314,10 @@ fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy:
         });
     }
     tips::menu(ui, "Plugins", plain::PLUGINS_MENU, |ui| crate::wasm_plugins::plugins_menu(ui, ed));
+    if tips::button(ui, "Claude…", Cmd::ClaudePanel).clicked() {
+        ed.claude_open();
+        ui.close();
+    }
     ui.menu_button("Custom", |ui| {
         for node in crate::menu_model::custom_menu(ed) {
             draw_menu_node(ui, ed, node, action);
@@ -1772,6 +1776,9 @@ fn settings_window(ctx: &egui::Context, ed: &mut Editor) {
     }
     let mut open = true;
     let window_id = egui::Id::unique("oxy_preferences");
+    let screen = ctx.content_rect().size();
+    let narrow = screen.x < 780.0;
+    let room = egui::vec2(screen.x - 40.0, screen.y - 84.0);
     let mut window = egui::Window::new("Preferences").id(window_id);
     // After the interface scale changed, keep the window where it was on
     // the screen: its position is stored in points, which just changed size.
@@ -1785,42 +1792,63 @@ fn settings_window(ctx: &egui::Context, ed: &mut Editor) {
         .open(&mut open)
         .resizable(true)
         .collapsible(false)
-        .default_size(egui::vec2(780.0, 520.0))
-        .min_size(egui::vec2(600.0, 400.0))
+        .default_size(egui::vec2(780.0, 520.0).min(room))
+        .min_size(egui::vec2(600.0, 400.0).min(room))
+        .max_size(room)
         .show(ctx, |ui| {
-            ui.horizontal_top(|ui| {
-                // Left category navigation
-                ui.vertical(|ui| {
-                    ui.set_width(140.0);
-                    ui.add_space(4.0);
-                    for tab in crate::editor::SettingsTab::ALL {
-                        let selected = ed.settings_tab == tab;
-                        let text = tab.label();
-                        let tip = match tab {
-                            crate::editor::SettingsTab::General => plain::SETTINGS,
-                            crate::editor::SettingsTab::Pen => plain::PEN_SETTINGS,
-                            crate::editor::SettingsTab::Interface => {
-                                "Theme, colors, layout presets, UI scaling and shelf options"
-                            }
-                            crate::editor::SettingsTab::Plugins => plain::PLUGINS,
-                            crate::editor::SettingsTab::Keymap => plain::KEYMAP_SETTINGS,
-                            crate::editor::SettingsTab::Agent => plain::AGENT_ENABLED,
-                            crate::editor::SettingsTab::Updates => plain::UPDATES,
-                        };
-                        let btn = ui
-                            .add_sized([130.0, 28.0], egui::Button::selectable(selected, RichText::new(text).strong()));
-                        if tips::hover(btn, tip).clicked() {
-                            ed.settings_tab = tab;
+            // The tabs down the left side, or over the page where the window
+            // is too narrow for both.
+            let layout = if narrow {
+                egui::Layout::top_down(egui::Align::Min)
+            } else {
+                egui::Layout::left_to_right(egui::Align::Min)
+            };
+            ui.with_layout(layout, |ui| {
+                let nav = if narrow {
+                    egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.allocate_ui_with_layout(
+                    egui::vec2(if narrow { ui.available_width() } else { 140.0 }, 0.0),
+                    nav,
+                    |ui| {
+                        if !narrow {
+                            ui.set_width(140.0);
                         }
-                    }
-                });
+                        ui.add_space(4.0);
+                        for tab in crate::editor::SettingsTab::ALL {
+                            let selected = ed.settings_tab == tab;
+                            let text = tab.label();
+                            let tip = match tab {
+                                crate::editor::SettingsTab::General => plain::SETTINGS,
+                                crate::editor::SettingsTab::Pen => plain::PEN_SETTINGS,
+                                crate::editor::SettingsTab::Interface => {
+                                    "Theme, colors, layout presets, UI scaling and shelf options"
+                                }
+                                crate::editor::SettingsTab::Plugins => plain::PLUGINS,
+                                crate::editor::SettingsTab::Keymap => plain::KEYMAP_SETTINGS,
+                                crate::editor::SettingsTab::Agent => plain::AGENT_ENABLED,
+                                crate::editor::SettingsTab::Updates => plain::UPDATES,
+                            };
+                            let btn = ui.add_sized(
+                                [if narrow { 96.0 } else { 130.0 }, 28.0],
+                                egui::Button::selectable(selected, RichText::new(text).strong()),
+                            );
+                            if tips::hover(btn, tip).clicked() {
+                                ed.settings_tab = tab;
+                            }
+                        }
+                    },
+                );
                 ui.separator();
                 // Right content panel - explicitly vertical
                 ui.vertical(|ui| {
                     egui::ScrollArea::vertical().id_salt("preferences_tab_content").auto_shrink([false, false]).show(
                         ui,
                         |ui| {
-                            ui.set_min_width(520.0);
+                            // Clear of the scroll bar.
+                            ui.set_max_width(ui.available_width() - 8.0);
                             ui.add_space(4.0);
                             match ed.settings_tab {
                                 crate::editor::SettingsTab::General => settings_general_tab(ui, ed),
@@ -1845,152 +1873,158 @@ fn print_tools_dialog(ctx: &egui::Context, ed: &mut Editor) {
         return;
     }
     let mut open = ed.show_print_dialog;
-    egui::Window::new("3D print").open(&mut open).default_width(360.0).resizable(true).show(ctx, |ui| {
-        let (good, warn) = (good_color(ui), ui.visuals().warn_fg_color);
-        let busy = ed.job.is_some();
-        ui.label(RichText::new("Size").strong());
-        egui::Grid::new("print_size").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-            ui.label("Scale");
-            if tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_scale_mm_per_unit, 0.1..=100.0).suffix(" mm per unit"),
-                )),
-                plain::PRINT_SCALE,
-            )
-            .changed()
-            {
+    egui::Window::new("3D print").open(&mut open).default_width(360.0).resizable(true).fit_screen(ctx).show(
+        ctx,
+        |ui| {
+            let (good, warn) = (good_color(ui), ui.visuals().warn_fg_color);
+            let busy = ed.job.is_some();
+            ui.label(RichText::new("Size").strong());
+            egui::Grid::new("print_size").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                ui.label("Scale");
+                if tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_scale_mm_per_unit, 0.1..=100.0).suffix(" mm per unit"),
+                    )),
+                    plain::PRINT_SCALE,
+                )
+                .changed()
+                {
+                    ed.update_print_dimensions();
+                }
+                ui.end_row();
+            });
+            if ed.print_dimensions_cache.is_none() {
                 ed.update_print_dimensions();
             }
-            ui.end_row();
-        });
-        if ed.print_dimensions_cache.is_none() {
-            ed.update_print_dimensions();
-        }
-        if let Some(dims) = &ed.print_dimensions_cache {
-            ui.label(format!("{:.1} × {:.1} × {:.1} mm", dims.size_mm.x, dims.size_mm.y, dims.size_mm.z));
-            ui.label(
-                RichText::new(format!(
-                    "Volume {:.2} cm³ · surface {:.1} cm² · about {:.1} g of resin or {:.1} g of PLA",
-                    dims.volume_cm3, dims.surface_area_cm2, dims.resin_weight_grams, dims.pla_weight_grams
-                ))
-                .weak()
-                .small(),
-            );
-            if dims.is_watertight {
-                ui.colored_label(good, "Closed surface: ready to print");
-            } else {
-                ui.colored_label(warn, "Open edges or non-manifold edges: close holes before printing");
-            }
-        }
-        if tips::hover(ui.small_button("Measure again"), plain::PRINT_MEASURE).clicked() {
-            ed.update_print_dimensions();
-        }
-
-        ui.separator();
-        ui.label(RichText::new("Wall thickness check").strong());
-        egui::Grid::new("print_walls").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-            ui.label("Thinnest wall");
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_wall_thickness_mm, 0.5..=10.0).suffix(" mm"),
-                )),
-                plain::PRINT_MIN_WALL,
-            );
-            ui.end_row();
-        });
-        if tips::hover(ui.add_enabled(!busy, egui::Button::new("Check walls")), plain::PRINT_CHECK_WALLS).clicked() {
-            ed.analyze_print_wall_thickness();
-        }
-        if let Some(rep) = &ed.wall_thickness_report {
-            if rep.thin_ratio > 0.0 {
-                ui.colored_label(
-                    warn,
-                    format!(
-                        "{:.1}% of the surface is thinner than {:.1} mm (thinnest {:.2} mm)",
-                        rep.thin_ratio * 100.0,
-                        ed.print_wall_thickness_mm,
-                        rep.min_thickness_mm
-                    ),
+            if let Some(dims) = &ed.print_dimensions_cache {
+                ui.label(format!("{:.1} × {:.1} × {:.1} mm", dims.size_mm.x, dims.size_mm.y, dims.size_mm.z));
+                ui.label(
+                    RichText::new(format!(
+                        "Volume {:.2} cm³ · surface {:.1} cm² · about {:.1} g of resin or {:.1} g of PLA",
+                        dims.volume_cm3, dims.surface_area_cm2, dims.resin_weight_grams, dims.pla_weight_grams
+                    ))
+                    .weak()
+                    .small(),
                 );
-            } else {
-                ui.colored_label(good, format!("Every wall is at least {:.1} mm", ed.print_wall_thickness_mm));
+                if dims.is_watertight {
+                    ui.colored_label(good, "Closed surface: ready to print");
+                } else {
+                    ui.colored_label(warn, "Open edges or non-manifold edges: close holes before printing");
+                }
             }
-        }
+            if tips::hover(ui.small_button("Measure again"), plain::PRINT_MEASURE).clicked() {
+                ed.update_print_dimensions();
+            }
 
-        ui.separator();
-        ui.label(RichText::new("Hollow").strong());
-        egui::Grid::new("print_hollow").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-            ui.label("Wall");
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_hollow_thickness_mm, 1.0..=8.0).suffix(" mm"),
-                )),
-                plain::PRINT_HOLLOW_WALL,
-            );
-            ui.end_row();
-            ui.label("Drain holes");
-            tips::hover(
-                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_drain_hole_count, 0..=4))),
-                plain::PRINT_DRAIN_COUNT,
-            );
-            ui.end_row();
-            ui.label("Hole radius");
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_drain_hole_radius_mm, 1.0..=10.0).suffix(" mm"),
-                )),
-                plain::PRINT_DRAIN_RADIUS,
-            );
-            ui.end_row();
-        });
-        if tips::hover(ui.add_enabled(!busy, egui::Button::new("Hollow")), plain::PRINT_HOLLOW).clicked() {
-            ed.hollow_active_piece();
-        }
-
-        ui.separator();
-        ui.label(RichText::new("Split with alignment pins").strong());
-        let Some(bounds) = ed.scene.try_active().map(|p| p.mesh.bounds()) else {
-            ui.label(RichText::new(Editor::NEED_PIECE).weak().small());
-            return;
-        };
-        let (min_val, max_val) = match ed.print_split_axis {
-            oxy_topo::SplitAxis::X => (bounds.min.x, bounds.max.x),
-            oxy_topo::SplitAxis::Y => (bounds.min.y, bounds.max.y),
-            oxy_topo::SplitAxis::Z => (bounds.min.z, bounds.max.z),
-        };
-        egui::Grid::new("print_split").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-            ui.label("Cut across");
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::X, "X");
-                ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::Y, "Y");
-                ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::Z, "Z");
+            ui.separator();
+            ui.label(RichText::new("Wall thickness check").strong());
+            egui::Grid::new("print_walls").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                ui.label("Thinnest wall");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_wall_thickness_mm, 0.5..=10.0).suffix(" mm"),
+                    )),
+                    plain::PRINT_MIN_WALL,
+                );
+                ui.end_row();
             });
-            ui.end_row();
-            ui.label("Cut at");
-            tips::hover(
-                ui.add(crate::widgets::Bar(
-                    egui::Slider::new(&mut ed.print_split_offset, min_val..=max_val).max_decimals(2),
-                )),
-                plain::PRINT_CUT_AT,
-            );
-            ui.end_row();
-            ui.label("Pin radius");
-            ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_pin_radius_mm, 1.0..=10.0).suffix(" mm")));
-            ui.end_row();
-            ui.label("Pin height");
-            ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_pin_height_mm, 2.0..=20.0).suffix(" mm")));
-            ui.end_row();
-            ui.label("Clearance");
-            tips::hover(
-                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_clearance_mm, 0.05..=1.0).suffix(" mm"))),
-                plain::PRINT_CLEARANCE,
-            );
-            ui.end_row();
-        });
-        if tips::hover(ui.add_enabled(!busy, egui::Button::new("Split")), plain::PRINT_SPLIT).clicked() {
-            ed.split_active_piece_with_keys();
-        }
-    });
+            if tips::hover(ui.add_enabled(!busy, egui::Button::new("Check walls")), plain::PRINT_CHECK_WALLS).clicked()
+            {
+                ed.analyze_print_wall_thickness();
+            }
+            if let Some(rep) = &ed.wall_thickness_report {
+                if rep.thin_ratio > 0.0 {
+                    ui.colored_label(
+                        warn,
+                        format!(
+                            "{:.1}% of the surface is thinner than {:.1} mm (thinnest {:.2} mm)",
+                            rep.thin_ratio * 100.0,
+                            ed.print_wall_thickness_mm,
+                            rep.min_thickness_mm
+                        ),
+                    );
+                } else {
+                    ui.colored_label(good, format!("Every wall is at least {:.1} mm", ed.print_wall_thickness_mm));
+                }
+            }
+
+            ui.separator();
+            ui.label(RichText::new("Hollow").strong());
+            egui::Grid::new("print_hollow").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                ui.label("Wall");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_hollow_thickness_mm, 1.0..=8.0).suffix(" mm"),
+                    )),
+                    plain::PRINT_HOLLOW_WALL,
+                );
+                ui.end_row();
+                ui.label("Drain holes");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_drain_hole_count, 0..=4))),
+                    plain::PRINT_DRAIN_COUNT,
+                );
+                ui.end_row();
+                ui.label("Hole radius");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_drain_hole_radius_mm, 1.0..=10.0).suffix(" mm"),
+                    )),
+                    plain::PRINT_DRAIN_RADIUS,
+                );
+                ui.end_row();
+            });
+            if tips::hover(ui.add_enabled(!busy, egui::Button::new("Hollow")), plain::PRINT_HOLLOW).clicked() {
+                ed.hollow_active_piece();
+            }
+
+            ui.separator();
+            ui.label(RichText::new("Split with alignment pins").strong());
+            let Some(bounds) = ed.scene.try_active().map(|p| p.mesh.bounds()) else {
+                ui.label(RichText::new(Editor::NEED_PIECE).weak().small());
+                return;
+            };
+            let (min_val, max_val) = match ed.print_split_axis {
+                oxy_topo::SplitAxis::X => (bounds.min.x, bounds.max.x),
+                oxy_topo::SplitAxis::Y => (bounds.min.y, bounds.max.y),
+                oxy_topo::SplitAxis::Z => (bounds.min.z, bounds.max.z),
+            };
+            egui::Grid::new("print_split").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                ui.label("Cut across");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::X, "X");
+                    ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::Y, "Y");
+                    ui.selectable_value(&mut ed.print_split_axis, oxy_topo::SplitAxis::Z, "Z");
+                });
+                ui.end_row();
+                ui.label("Cut at");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_split_offset, min_val..=max_val).max_decimals(2),
+                    )),
+                    plain::PRINT_CUT_AT,
+                );
+                ui.end_row();
+                ui.label("Pin radius");
+                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_pin_radius_mm, 1.0..=10.0).suffix(" mm")));
+                ui.end_row();
+                ui.label("Pin height");
+                ui.add(crate::widgets::Bar(egui::Slider::new(&mut ed.print_pin_height_mm, 2.0..=20.0).suffix(" mm")));
+                ui.end_row();
+                ui.label("Clearance");
+                tips::hover(
+                    ui.add(crate::widgets::Bar(
+                        egui::Slider::new(&mut ed.print_clearance_mm, 0.05..=1.0).suffix(" mm"),
+                    )),
+                    plain::PRINT_CLEARANCE,
+                );
+                ui.end_row();
+            });
+            if tips::hover(ui.add_enabled(!busy, egui::Button::new("Split")), plain::PRINT_SPLIT).clicked() {
+                ed.split_active_piece_with_keys();
+            }
+        },
+    );
     ed.show_print_dialog = open;
 }
 
@@ -2473,7 +2507,7 @@ fn settings_plugins_tab(ui: &mut Ui, ed: &mut Editor) {
         ui.label(RichText::new(format!("Plugins folder: {}", dir.display())).small().weak());
     }
 
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if tips::hover(ui.button("Run Python script…"), plain::RUN_SCRIPT).clicked() {
             ed.request_run_script = true;
         }
@@ -2888,10 +2922,12 @@ fn theme_mix_controls(ui: &mut Ui, ed: &mut Editor) {
 fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     ui.label(RichText::new("Accent color").strong());
     ui.label(RichText::new("Highlights what is selected or active.").weak().small());
+    // Fewer to a row where there is less room.
+    let cols = ((ui.available_width() / 150.0) as usize).clamp(1, 4);
     egui::Grid::new("accent_swatches").spacing([10.0, 4.0]).show(ui, |ui| {
         for (k, a) in AccentPreset::ALL.into_iter().enumerate() {
             let [r, g, b] = a.rgb(ed.custom_accent);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
                 ui.painter().rect_filled(rect, widgets::rounding(3.0), Color32::from_rgb(r, g, b));
                 let label = ui.selectable_label(ed.accent == a, short_label(a.label())).on_hover_text(a.label());
@@ -2899,13 +2935,13 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
                     ed.accent = a;
                 }
             });
-            if k % 4 == 3 {
+            if k % cols == cols - 1 {
                 ui.end_row();
             }
         }
     });
     if ed.accent == AccentPreset::Custom {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Custom color:");
             let mut rgb = ed.custom_accent.map(|c| c as f32 / 255.0);
             if ui.color_edit_button_rgb(&mut rgb).changed() {
@@ -2918,7 +2954,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     ui.label(RichText::new("Color tint and brightness intensity for panels, windows and chrome.").weak().small());
 
     // Hue slider
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Color hue:");
         let mut hue = ed.ui_tint_hue;
         let slider = egui::Slider::new(&mut hue, 0.0..=360.0).suffix("°").show_value(true);
@@ -2940,7 +2976,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     });
 
     // Color intensity slider
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Color intensity:");
         let mut intensity_pct = (ed.ui_tint_intensity * 100.0).round();
         let slider = egui::Slider::new(&mut intensity_pct, 0.0..=100.0).suffix("%").show_value(true);
@@ -2953,7 +2989,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     });
 
     // UI brightness intensity slider
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("UI brightness:");
         let mut brightness_pct = (ed.ui_brightness * 100.0).round();
         let slider = egui::Slider::new(&mut brightness_pct, -50.0..=50.0).suffix("%").show_value(true);
@@ -2963,7 +2999,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     });
 
     // Quick swatches and custom color picker + Reset button
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (name, maybe_rgb) in [
             ("Neutral", None),
             ("Slate", Some([80, 120, 180])),
@@ -3011,7 +3047,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
     });
     ui.add_space(8.0);
     ui.label(RichText::new("Buttons").strong());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let mut custom = ed.button_color.is_some();
         if tips::hover(ui.checkbox(&mut custom, "Custom button color"), plain::BUTTON_COLOR).changed() {
             // Start from the theme's own button fill.
@@ -3068,7 +3104,7 @@ fn theme_tab_colors(ui: &mut Ui, ed: &mut Editor) {
         }
     });
     // A row of icons in the chosen color.
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let ctx = ui.ctx().clone();
         widgets::set_brush_clay(ed.brush_icon_rgb());
         widgets::set_chrome_icons(ed.icon_style == crate::settings::IconStyle::Chrome && !ed.high_contrast);
@@ -3681,6 +3717,14 @@ fn scene_status(ui: &mut Ui, ed: &mut Editor) {
     if widgets::icon_button(ui, Icon::Help, ed.show_shortcuts, true, &Cmd::Shortcuts.tip_in(&ed.keymap)).clicked() {
         ed.show_shortcuts = !ed.show_shortcuts;
     }
+    // Claude is in the ☰ menu too, for a bar too narrow for this.
+    if ed.layout == UiLayout::Touch && ui.available_width() > 100.0 {
+        let connected = ed.claude.remote.view.connected();
+        let button = egui::Button::new(if connected { "Claude on" } else { "Claude" }).selected(ed.claude.open);
+        if tips::hover(ui.add(button), plain::CLAUDE_BUTTON).clicked() {
+            if ed.claude.open { ed.claude.open = false } else { ed.claude_open() }
+        }
+    }
     ui.separator();
     if let Some(app) = ed.bridge.as_ref().map(|b| b.app().to_owned()) {
         let badge = egui::Button::new(RichText::new(format!("Linked to {app}")).small())
@@ -3746,14 +3790,16 @@ fn toolbar(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy: bo
                     ui.painter()
                         .line_segment([egui::pos2(rect.min.x + 11.0, y), egui::pos2(rect.max.x - 11.0, y)], stroke);
                 }
-                let response = response
-                    .on_hover_text("Menus: File, Edit, Pieces, Mesh, Tools, Groups, Mask, View, Plugins and Help");
+                let response = response.on_hover_text(
+                    "Menus: File, Edit, Pieces, Mesh, Tools, Groups, Mask, View, Plugins, Claude and Help",
+                );
                 // egui's default: a command closes the whole menu, a submenu
                 // opens on tap. (Close-on-click-outside would be inherited by
                 // every submenu, leaving the menu open after each command.)
                 egui::Popup::menu(&response).id(egui::Id::unique("slim_main_menu")).show(|ui| {
                     ui.set_min_width(200.0);
-                    main_menus(ui, ed, action, busy);
+                    let height = tips::menu_height(ui.ctx()) - rect.bottom();
+                    tips::scroll_menu(ui, "main", height, |ui| main_menus(ui, ed, action, busy));
                 });
                 ui.separator();
             }
@@ -5712,6 +5758,7 @@ fn shading_window(ctx: &egui::Context, ed: &mut Editor) {
         .default_width(300.0)
         .pivot(egui::Align2::RIGHT_TOP)
         .default_pos(screen.right_top() + egui::vec2(-64.0, 48.0))
+        .fit_screen(ctx)
         .show(ctx, |ui| shading_controls(ui, ed));
     ed.show_shading = open;
 }
@@ -5878,17 +5925,7 @@ fn view_strip(ui: &mut Ui, ed: &mut Editor) {
                 }
                 view_strip_toggles(ui, ed)
             });
-        // A small arrow while there is more below.
-        let below = out.content_size.y - out.inner_rect.height() - out.state.clamped_offset().y;
-        if below > 8.0 {
-            let at = egui::Rect::from_center_size(
-                out.inner_rect.center_bottom() - egui::vec2(0.0, 8.0),
-                egui::vec2(m.strip_width - 4.0, 16.0),
-            );
-            ui.painter().rect_filled(at, 4.0, ui.visuals().panel_fill.gamma_multiply(0.85));
-            let icon = egui::Rect::from_center_size(at.center(), egui::Vec2::splat(12.0));
-            widgets::paint_icon(ui.painter(), icon, Icon::ChevronDown, ui.visuals().text_color());
-        }
+        widgets::more_arrows(ui, &out);
     });
 }
 
@@ -6790,41 +6827,9 @@ fn mesh_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
 /// The Tools menu: the tools that shape a piece, or a part of it, as a
 /// whole (the Mesh menu has resolution, topology and repair).
 fn tool_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
-    if tips::button(ui, "Measure…", Cmd::Measure).clicked() {
-        crate::measure_ui::open(ed);
-    }
-    if tips::button(ui, "Deform…", Cmd::DeformWindow).clicked() {
-        ed.show_deform = true;
-    }
-    if tips::button(ui, "Cloth Filter…", Cmd::ClothFilter).clicked() {
-        ed.cloth_open();
-    }
-    if tips::button(ui, "Drape garment…", Cmd::DrapeGarment).clicked() {
-        ed.drape_open();
-    }
-    if ui
-        .button("Physics & animation…")
-        .on_hover_text("Wind, gravity and a timeline: bake cloth and fur, then play")
-        .clicked()
-    {
-        ed.physics_open();
-    }
-    if tips::hover(ui.selectable_label(ed.cloth_brush, "Cloth Brush"), Cmd::ClothBrush.tip_in(&ed.keymap)).clicked() {
-        ed.cloth_toggle_brush();
-    }
-    if tips::hover(ui.selectable_label(ed.cloth_dense, "Allow dense cloth meshes"), Cmd::DenseCloth.tip_in(&ed.keymap))
-        .clicked()
-    {
-        ed.cloth_toggle_dense();
-    }
-    if tips::button(ui, "Surface Noise…", Cmd::SurfaceNoiseWindow).clicked() {
-        ed.surface_noise_open();
-    }
-    if tips::button(ui, "OxyMorph (Beta)…", Cmd::OxyMorph).clicked() {
-        ed.oxymorph_open();
-    }
-    if tips::button(ui, "Scale cover…", Cmd::ScaleCoverWindow).clicked() {
-        ed.scale_cover_open();
+    // What changes a piece as a whole or in part comes first.
+    if tips::button(ui, "Select…", Cmd::SelectTool).clicked() {
+        ed.open_select_tool();
     }
     tips::menu(ui, "Transform", plain::TRANSFORM_MENU, |ui| {
         for m in GizmoMode::ALL {
@@ -6844,6 +6849,45 @@ fn tool_actions(ui: &mut Ui, ed: &mut Editor, busy: bool) {
             }
         }
     });
+    if tips::button(ui, "Deform…", Cmd::DeformWindow).clicked() {
+        ed.show_deform = true;
+    }
+    if tips::button(ui, "Measure…", Cmd::Measure).clicked() {
+        crate::measure_ui::open(ed);
+    }
+    ui.separator();
+    if ui
+        .button("Physics & animation…")
+        .on_hover_text("Wind, gravity and a timeline: bake cloth and fur, then play")
+        .clicked()
+    {
+        ed.physics_open();
+    }
+    tips::menu(ui, "Cloth", plain::CLOTH_MENU, |ui| {
+        if tips::button(ui, "Cloth Filter…", Cmd::ClothFilter).clicked() {
+            ed.cloth_open();
+        }
+        if tips::button(ui, "Drape garment…", Cmd::DrapeGarment).clicked() {
+            ed.drape_open();
+        }
+        let brush = ui.selectable_label(ed.cloth_brush, "Cloth Brush");
+        if tips::hover(brush, Cmd::ClothBrush.tip_in(&ed.keymap)).clicked() {
+            ed.cloth_toggle_brush();
+        }
+        let dense = ui.selectable_label(ed.cloth_dense, "Allow dense cloth meshes");
+        if tips::hover(dense, Cmd::DenseCloth.tip_in(&ed.keymap)).clicked() {
+            ed.cloth_toggle_dense();
+        }
+    });
+    if tips::button(ui, "Surface Noise…", Cmd::SurfaceNoiseWindow).clicked() {
+        ed.surface_noise_open();
+    }
+    if tips::button(ui, "OxyMorph (Beta)…", Cmd::OxyMorph).clicked() {
+        ed.oxymorph_open();
+    }
+    if tips::button(ui, "Scale cover…", Cmd::ScaleCoverWindow).clicked() {
+        ed.scale_cover_open();
+    }
     if tips::button(ui, "Radial symmetry…", Cmd::RadialSymmetry).clicked() {
         ed.show_symmetry = true;
     }
@@ -9741,7 +9785,7 @@ fn dialogs(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>) {
     let info = ed.system_info.clone();
     let mut copied = false;
     let mut open_licenses = false;
-    egui::Window::new("About Meadow Sculpt").open(&mut ed.show_about).resizable(false).show(&ctx, |ui| {
+    egui::Window::new("About Meadow Sculpt").open(&mut ed.show_about).resizable(false).default_width(420.0).fit_screen(&ctx).show(&ctx, |ui| {
         ui.horizontal(|ui| {
             let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), egui::Sense::hover());
             crate::title_bar::paint_logo(ui, logo);
@@ -10129,7 +10173,7 @@ fn updates_window(ctx: &egui::Context, ed: &mut Editor) {
     use crate::updates::{InstallStep, Phase, install_step};
     let mut open = true;
     let mut action: Option<&str> = None;
-    egui::Window::new("Updates").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+    egui::Window::new("Updates").open(&mut open).collapsible(false).resizable(false).fit_screen(ctx).show(ctx, |ui| {
         ui.label(format!("You have OxyBrush {}.", env!("CARGO_PKG_VERSION")));
         if ed.updater.managed_by_flatpak() {
             ui.label("This copy is installed with Flatpak, which keeps it up to date. Run:");
@@ -10240,90 +10284,27 @@ fn updates_window(ctx: &egui::Context, ed: &mut Editor) {
 fn welcome(ctx: &egui::Context, ed: &mut Editor, action: &mut Option<UiAction>) {
     let mut open = true;
     let mut close = false;
+    let touch = ed.layout == UiLayout::Touch;
+    let screen = ctx.content_rect().size();
+    let width = (screen.x - 64.0).min(if touch { 700.0 } else { 1040.0 });
     egui::Window::new("Welcome to Meadow Sculpt")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+        .default_width(width)
+        .max_width(width)
         .show(ctx, |ui| {
-            ui.label(RichText::new("Sculpt digital clay. Pick a starting shape, or open your work.").size(15.0));
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                for (icon, title, sub, which, cmd) in [
-                    (Icon::Sphere, "Sphere", "Heads, creatures", "sphere", Cmd::NewSphere),
-                    (Icon::Cube, "Cube", "Hard surfaces", "cube", Cmd::NewCube),
-                    (Icon::Plane, "Plane", "Reliefs, tiles", "plane", Cmd::NewPlane),
-                    (Icon::Human, "Female", "Human base mesh", "human_female", Cmd::NewHumanFemale),
-                    (Icon::Human, "Male", "Human base mesh", "human_male", Cmd::NewHumanMale),
-                    (Icon::Empty, "Empty", "Start from nothing", "empty", Cmd::NewEmpty),
-                ] {
-                    if widgets::card(ui, icon, title, sub, &cmd.tip()).clicked() {
-                        ed.request(Pending::New(which));
-                        close = true;
-                    }
-                }
-                if widgets::card(ui, Icon::Open, "Open…", "A .oxb project", &Cmd::Open.tip()).clicked() {
-                    *action = Some(UiAction::Open);
-                    close = true;
-                }
-                if widgets::card(ui, Icon::Import, "Import…", "OBJ or STL mesh", &Cmd::Import.tip()).clicked() {
-                    *action = Some(UiAction::Import);
-                    close = true;
-                }
+            ui.set_width(width);
+            // Everything but the last row scrolls on a small screen, so the
+            // way in is always there.
+            let height = (screen.y - 190.0).max(100.0);
+            egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
+                ui.set_max_width(width - 10.0);
+                welcome_body(ui, ed, action, &mut close);
             });
-            if !ed.recent_files.is_empty() {
-                ui.add_space(10.0);
-                ui.label(RichText::new("Recent").strong().size(14.0));
-                let mut chosen = None;
-                ui.horizontal_wrapped(|ui| {
-                    for p in ed.recent_files.iter().take(5) {
-                        let name =
-                            p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
-                        if tips::hover(ui.button(name), tips::recent_tip(p)).clicked() {
-                            chosen = Some(p.clone());
-                        }
-                    }
-                });
-                if let Some(p) = chosen {
-                    ed.open_recent(&p);
-                    close = true;
-                }
-            }
-            ui.add_space(12.0);
-            ui.label(RichText::new("The basics").strong().size(14.0));
-            ui.add_space(2.0);
-            egui::Grid::new("welcome_basics").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
-                for (keys, what) in [
-                    (&["Drag on model"][..], "Sculpt with the current brush"),
-                    (&["Drag empty space"][..], "Orbit around the model"),
-                    (&["Right-drag", "Wheel"][..], "Pan and zoom"),
-                    (&["Shift", "Ctrl", "Alt"][..], "Hold to smooth, mask or invert"),
-                    (&["[", "]"][..], "Brush smaller / larger"),
-                    (&["1", "…", "0"][..], "Pick a brush"),
-                    (&["Ctrl+D"][..], "Add a subdivision level for more detail"),
-                    (&["Ctrl+K"][..], "Find any command"),
-                    (&["Hover or hold"][..], "Read what a control does"),
-                    (&["F1", "F2"][..], "All shortcuts, the guide"),
-                ] {
-                    ui.horizontal(|ui| {
-                        for k in keys {
-                            widgets::keycap(ui, k);
-                        }
-                    });
-                    ui.label(what);
-                    ui.end_row();
-                }
-            });
-            ui.add_space(10.0);
-            ui.label(RichText::new("Layout").strong().size(14.0));
-            ui.horizontal(|ui| {
-                for l in UiLayout::ALL {
-                    tips::hover(ui.selectable_value(&mut ed.layout, l, l.label()), l.description());
-                }
-            });
-            ui.label(RichText::new(ed.layout.description()).weak().small());
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
                 let start = egui::Button::new(RichText::new("Start sculpting").strong().color(Color32::WHITE))
                     .fill(ed.accent_color())
                     .min_size(egui::vec2(140.0, 30.0));
@@ -10331,14 +10312,104 @@ fn welcome(ctx: &egui::Context, ed: &mut Editor, action: &mut Option<UiAction>) 
                     close = true;
                 }
                 tips::check_plain(ui, &mut ed.welcome_at_startup, "Show at startup", plain::SHOW_AT_STARTUP);
-                ui.label(
-                    RichText::new("Reopen from Help > Welcome screen; change the layout in Settings.").weak().small(),
-                );
             });
         });
     if close || !open {
         ed.show_welcome = false;
     }
+}
+
+fn welcome_body(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, close: &mut bool) {
+    let touch = ed.layout == UiLayout::Touch;
+    ui.label(RichText::new("Sculpt digital clay. Pick a starting shape, or open your work.").size(15.0));
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        for (icon, title, sub, which, cmd) in [
+            (Icon::Sphere, "Sphere", "Heads, creatures", "sphere", Cmd::NewSphere),
+            (Icon::Cube, "Cube", "Hard surfaces", "cube", Cmd::NewCube),
+            (Icon::Plane, "Plane", "Reliefs, tiles", "plane", Cmd::NewPlane),
+            (Icon::Human, "Female", "Human base mesh", "human_female", Cmd::NewHumanFemale),
+            (Icon::Human, "Male", "Human base mesh", "human_male", Cmd::NewHumanMale),
+            (Icon::Empty, "Empty", "Start from nothing", "empty", Cmd::NewEmpty),
+        ] {
+            if widgets::card(ui, icon, title, sub, &cmd.tip()).clicked() {
+                ed.request(Pending::New(which));
+                *close = true;
+            }
+        }
+        if widgets::card(ui, Icon::Open, "Open…", "A .oxb project", &Cmd::Open.tip()).clicked() {
+            *action = Some(UiAction::Open);
+            *close = true;
+        }
+        if widgets::card(ui, Icon::Import, "Import…", "OBJ or STL mesh", &Cmd::Import.tip()).clicked() {
+            *action = Some(UiAction::Import);
+            *close = true;
+        }
+    });
+    if !ed.recent_files.is_empty() {
+        ui.add_space(8.0);
+        ui.label(RichText::new("Recent").strong().size(14.0));
+        let mut chosen = None;
+        ui.horizontal_wrapped(|ui| {
+            for p in ed.recent_files.iter().take(5) {
+                let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
+                if tips::hover(ui.button(name), tips::recent_tip(p)).clicked() {
+                    chosen = Some(p.clone());
+                }
+            }
+        });
+        if let Some(p) = chosen {
+            ed.open_recent(&p);
+            *close = true;
+        }
+    }
+    ui.add_space(10.0);
+    ui.label(RichText::new("The basics").strong().size(14.0));
+    ui.add_space(2.0);
+    // A tablet has no keys, so it gets its fingers' moves instead.
+    let fingers: &[(&[&str], &str)] = &[
+        (&["One finger on the model"], "Sculpt with the current brush"),
+        (&["One finger beside it"], "Turn the view"),
+        (&["Two fingers"], "Slide and zoom the view"),
+        (&["Two-finger tap"], "Undo"),
+        (&["Transform"], "Move, turn and scale a piece (right side)"),
+        (&["Select"], "Pick part of the model to work on (right side)"),
+        (&["Claude"], "Let your own Claude work here with you (top)"),
+        (&["Hold a button"], "Read what it does"),
+    ];
+    let keys: &[(&[&str], &str)] = &[
+        (&["Drag on model"], "Sculpt with the current brush"),
+        (&["Drag empty space"], "Orbit around the model"),
+        (&["Right-drag", "Wheel"], "Pan and zoom"),
+        (&["Shift", "Ctrl", "Alt"], "Hold to smooth, mask or invert"),
+        (&["[", "]"], "Brush smaller / larger"),
+        (&["1", "…", "0"], "Pick a brush"),
+        (&["Ctrl+D"], "Add a subdivision level for more detail"),
+        (&["Ctrl+K"], "Find any command"),
+        (&["Hover or hold"], "Read what a control does"),
+        (&["F1", "F2"], "All shortcuts, the guide"),
+    ];
+    egui::Grid::new("welcome_basics").num_columns(2).spacing([16.0, 6.0]).min_row_height(24.0).show(ui, |ui| {
+        ui.spacing_mut().interact_size.y = 24.0;
+        for (caps, what) in if touch { fingers } else { keys } {
+            ui.horizontal(|ui| {
+                for k in *caps {
+                    widgets::keycap(ui, k);
+                }
+            });
+            ui.add(egui::Label::new(*what).wrap());
+            ui.end_row();
+        }
+    });
+    ui.add_space(8.0);
+    ui.label(RichText::new("Layout").strong().size(14.0));
+    ui.horizontal_wrapped(|ui| {
+        for l in UiLayout::ALL {
+            tips::hover(ui.selectable_value(&mut ed.layout, l, l.label()), l.description());
+        }
+    });
+    ui.label(RichText::new(ed.layout.description()).weak().small());
+    ui.label(RichText::new("Reopen from Help > Welcome screen; change the layout in Settings.").weak().small());
 }
 
 fn surface_cursor_checkbox(ui: &mut Ui, ed: &mut Editor) {
