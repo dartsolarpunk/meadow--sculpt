@@ -236,6 +236,17 @@ The Spray slider scatters dabs around the stroke. The Stabilizer slider makes th
 - Turn off Show vertex color in the Shading panel or Vertex color menu to see the form in plain clay. Painting or filling shows the colors again.",
     },
     Topic {
+        title: "Cloth and painted pins",
+        keywords: "cloth drape garment pin pins paint weight belt jeans skirt solid collide collision self-collision",
+        body: "Tools > Drape garment lists every visible object. Set the ones that fall and fold to Cloth; the rest are Solid already, so cloth lands on them and never passes through. Ignore lets cloth pass. Simulate bakes the motion onto the play bar, and Apply frame keeps the shape on screen.\n\n\
+To hold cloth somewhere, choose the object under Pin to and press Paint pins. Red is fully pinned. The color fades through yellow, green and blue to the object's own color, where the cloth is free. Paint a belt round a waist and jeans or a skirt hang from it. Pin, Erase and Soften work like brushes, two fingers move the view, and each stroke is one undo step. With Live on in the play bar, the pins go along when the object is moved or posed.",
+    },
+    Topic {
+        title: "Picking whole objects",
+        keywords: "select pointer pick object objects several multiple group cloth",
+        body: "Select > Whole objects turns the finger into a pointer. Tap an object to pick it or drag a box over several. Add and Remove change what is picked. Pick whole groups takes everything in a group with one tap, and Put in a group makes one of what is picked. Move, turn, scale works on all of them together; Cloth opens Drape garment with them at the top of its list. Done keeps the pick.",
+    },
+    Topic {
         title: "Posing and the transform gizmo",
         keywords: "gizmo move rotate scale pose transform mask symmetry mirror symmetric",
         body: "Press T to show the gizmo and T again to hide it. It moves, turns and scales in one: drag an arrow or a square to move, a colored ring to turn, a cube partway along an axis to scale along it, or the brown ring just outside the colored ones to scale evenly in all directions. The dashed ring outside that turns around the view. The gizmo bar can also show Move, Rotate or Scale on its own, for a less crowded gizmo. With a single one, drag an axis handle, or the centre handle to move in the screen plane, spin around the view or scale evenly. Esc during a drag cancels it.\n\n\

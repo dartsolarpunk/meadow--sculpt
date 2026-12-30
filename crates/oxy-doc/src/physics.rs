@@ -478,7 +478,8 @@ impl Physics<u32> {
             *raw = rest;
             Some(u32::from_le_bytes(*n))
         }
-        let read = || -> Option<(Vec<(u32, u32)>, Vec<(u32, Arc<Vec<u8>>)>)> {
+        type Pins = (Vec<(u32, u32)>, Vec<(u32, Arc<Vec<u8>>)>);
+        let read = || -> Option<Pins> {
             let (&version, mut raw) = raw.split_first()?;
             if version != PINS_VERSION {
                 return None;

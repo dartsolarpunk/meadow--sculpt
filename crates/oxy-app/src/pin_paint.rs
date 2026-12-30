@@ -390,7 +390,7 @@ impl Editor {
                         Some((_, w)) => *w = Arc::clone(weights),
                         None => memory.known.push((topology, Arc::clone(weights))),
                     }
-                    if memory.topology != topology || memory.edits != edits && matches!(self_idle(&self.drag), true) {
+                    if memory.topology != topology || memory.edits != edits && self_idle(&self.drag) {
                         memory.positions.clone_from(&piece.mesh.positions);
                         (memory.topology, memory.edits) = (topology, edits);
                     }

@@ -104,22 +104,22 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   keeping the current groom (0) to letting long fur hang freely (1). One undo step.
 - **Cloth Filter → Fabric** sets stretch and bend resistance from the Tessera garment presets:
   Silk, Cotton, Denim, Leather and Cape.
-- **Tools → Drape garment…** is the quick way into the cloth simulation, with the play bar: the
-  active piece (any imported shirt, skirt, cape or plane) falls under gravity onto the other
-  visible pieces, or the ones you tick, as bodies. Choose a fabric preset (with its stiffness and
-  friction, or your own), contact thickness, pins (masked vertices, everything above a height, or
-  a face group) and self-collision; **Single piece** simulates the garment alone. The scene part
-  of the window (frame range, frame rate, quality, gravity, wind and floor) is the same setting
-  as in Physics & animation: there is one set of settings, and the window just shows the ones a
-  drape needs. **Simulate** makes the garment a Cloth piece and the ticked pieces Colliders (one
-  undo step), then bakes the frame range onto the timeline in the background, the viewport
-  following the bake; it ends on the last frame, and the play bar plays and scrubs it. **Apply
-  frame** keeps the frame on screen as the garment's shape (one undo step). To try other
-  settings, change them here or in Physics & animation: the bake is marked **Settings changed**
-  and an orange **Rebake** button appears in both windows and on the play bar, one tap away.
-  Garments over 60,000 vertices are simulated on a decimated proxy whose motion is carried back
-  to every vertex. Only vertices collide with the bodies, so keep the thickness at least a
-  third of the garment's edge length (Auto does this).
+- **Tools → Drape garment…** is the quick way into the cloth simulation, with the play bar. It lists
+  every visible object with **Cloth**, **Solid** and **Ignore**: whatever is added or imported is solid
+  from the start, so cloth lands on it and never passes through. Objects picked with **Select → Whole
+  objects** come first. Choose a fabric preset (with its stiffness and friction, or your own), contact
+  thickness and self-collision. The scene part of the window (frame range, frame rate, quality, gravity,
+  wind and floor) is the same setting as in Physics & animation. **Simulate** bakes the frame range onto
+  the timeline in the background, the viewport following the bake; the play bar plays and scrubs it.
+  **Apply frame** keeps the frame on screen as the cloth's shape (one undo step). After a change, the
+  bake is marked **Settings changed** and an orange **Rebake** button is one tap away. Cloth over 60,000
+  vertices is simulated on a decimated proxy whose motion is carried back to every vertex, and cloth
+  under 600 on a finer mesh.
+- **Pins you paint.** In Drape garment, **Pin to** names the object that holds the cloth and **Paint
+  pins…** paints how strongly: red is fully pinned, then yellow, green and blue, down to the object's own
+  color where the cloth is free. A belt painted on a character's waist holds jeans or a skirt while the
+  rest hangs, folds and collides. With **Live** on, the pins go along when the object is moved or posed.
+  Masked vertices, everything above a height or a face group of the cloth can be pinned too.
 - **Tools → Physics & animation…** turns the solvers into animation. Set the scene's
   environment (gravity on or off with strength and direction; wind direction, speed, gusts,
   turbulence and a seed so the same settings always give the same motion, with an optional wind
@@ -168,6 +168,9 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
 - **The gimbal on each object** is the combined gizmo: arrows move along an axis, squares move in a plane, the centre
   dot moves in the view, the coloured rings turn about an axis and the dashed outer ring about the view, the cubes scale
   along an axis and the brown ring round them, always facing you, scales evenly. The pane has the typed values for the piece.
+- **Pick whole objects.** **Select → Whole objects** is a plain pointer: tap an object, drag a box over several, add or
+  remove more, pick a whole group with one tap, or put the picked objects in a new group. They show in amber, and can
+  then be moved together or opened in the cloth window.
 - **Snapping.** **Snap** in the Transform pane, then **Move**, **Rotate** and **Scale** next to it switch each kind on or
   off on its own. **Steps** sets the move step and the scale step (any decimal, e.g. 0.25 or 0.1), the angle
   (e.g. 15°), the decimal places the fields show, and the **Handle size** (Large for fingers on a tablet; the

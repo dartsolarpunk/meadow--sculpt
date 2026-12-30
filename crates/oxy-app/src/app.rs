@@ -919,6 +919,7 @@ impl App {
         crate::agent_screen::before(&self.egui_ctx, &mut self.editor, &mut raw.events);
         if crate::dialogs::has_keyboard() {
             self.keyboard.before(&self.egui_ctx, &mut raw.events);
+            crate::soft_keyboard::make_room(&mut raw, self.egui_ctx.pixels_per_point());
         }
         poll_background(&mut self.editor);
         let mut action = None;
