@@ -692,6 +692,11 @@ fn a_file_anywhere_on_the_tablet_can_be_picked() {
     }
     let mut t = Tablet::new(TABLET);
     t.chooser = true;
+    let _waiting = AsyncFileDialog::new().set_title("Import").add_filter("3D models", &["obj", "stl"]).pick_file();
+    t.settle();
+    let window = t.ctx.memory(|m| m.area_rect(egui::Id::unique("android_file_chooser"))).unwrap();
+    let last = t.get("Cancel");
+    assert!(window.bottom() - last.bottom() < 24.0, "no empty space under the buttons: {window:?} {last:?}");
     let picked = AsyncFileDialog::new().add_filter("3D models", &["obj", "stl"]).pick_file();
     t.settle();
     let browse = |t: &mut Tablet| {

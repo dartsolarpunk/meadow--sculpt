@@ -174,6 +174,10 @@ public final class MeadowActivity extends NativeActivity {
                 for (int n; (n = in.read(buffer)) > 0; ) {
                     out.write(buffer, 0, n);
                 }
+            } catch (SecurityException e) {
+                file.delete();
+                return "!The app that has this file didn't let Meadow Sculpt read it. In Meadow Sculpt, use Open or"
+                        + " Import, then Browse this device.";
             } catch (IOException | RuntimeException e) {
                 file.delete();
                 return "!Couldn't read " + name + ": " + e.getMessage();
