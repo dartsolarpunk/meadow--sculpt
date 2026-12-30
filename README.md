@@ -209,7 +209,7 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
 
 ## Claude in the app
 
-**Claude** (top bar, or **☰ > Claude…** under Plugins) shows both ways to work with Claude, step by step. **Chat here** opens a chat with Claude, who can run the app for you: menus and commands, brushes, pieces,
+**Claude** (top bar, or **☰ > Claude…** under Plugins) shows both ways to work with Claude, step by step. **Chat here with an API key** opens a chat with Claude, who can run the app for you: menus and commands, brushes, pieces,
 transforms, physics (roles, settings, bake, play), export, the camera and strokes in the viewport. Every change is one
 undo step labelled **Claude:**, and each tool call shows in the chat as it runs. Type with the keyboard, or on a
 tablet tap the box to bring up the on-screen keyboard (its dictation key works too; a hands-free voice mode is
@@ -230,10 +230,14 @@ You can also drive Meadow Sculpt from the Claude you already use (claude.ai, the
 Claude Code) with your own Claude account, no API key needed. It goes through a small relay that whoever builds the
 app deploys for free on Cloudflare ([relay/](relay/README.md)).
 
-1. In Meadow Sculpt: **Claude > Use my own Claude**, then turn the switch on. The address and a pairing code appear.
+1. In Meadow Sculpt: **Claude > Connect my Claude account**, then follow the four steps: turn it on, copy the address, get a
+   code.
 2. In Claude: **Customize > Connectors > + > Add custom connector**, URL `https://<relay>/mcp`, then **Connect** and type the
    code. In Claude Code: `claude mcp add --transport http meadow-sculpt https://<relay>/mcp`, then authenticate from
    `/mcp`.
+
+Meadow Sculpt has to stay on screen while Claude works. On one tablet, put the two apps side by side (split screen), or
+use Claude on another device.
 
 While a Claude app is connected a badge on the viewport says so, with **Disconnect**. Claude gets the same tools and
 limits as the panel (pictures only while Share view is on), every change is an undo step labelled **Claude:**, and the

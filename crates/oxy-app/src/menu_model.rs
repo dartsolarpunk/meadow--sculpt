@@ -1005,28 +1005,18 @@ mod tests {
             oxy_doc::Scene::new(oxy_doc::Piece::new("Sheet", oxy_mesh::primitives::plane(8, 1.0))),
             None,
         );
-        let tools = tools_menu(&ed, false);
-        let find = |command| {
-            tools
-                .iter()
-                .find_map(|node| match node {
-                    Node::Item(item) if item.id == MenuId::Cmd(command) => Some(item),
-                    _ => None,
-                })
-                .unwrap()
-        };
-        let filter = find(Cmd::ClothFilter);
+        // In Tools > Cloth, on their own: not a step inside Deform.
+        let find = |ed: &Editor, command| items(ed).into_iter().find(|item| item.id == MenuId::Cmd(command)).unwrap();
+        let filter = find(&ed, Cmd::ClothFilter);
         activate(&mut ed, &ctx, filter.id);
         assert!(ed.cloth.is_some());
         assert!(!ed.show_deform);
-        let brush = find(Cmd::ClothBrush);
+        let brush = find(&ed, Cmd::ClothBrush);
         assert_eq!(brush.checked, Some(false));
         activate(&mut ed, &ctx, brush.id);
         assert!(ed.cloth.is_none());
         assert!(ed.cloth_brush);
-        assert!(tools_menu(&ed, false).iter().any(|node| matches!(
-            node, Node::Item(item) if item.id == brush.id && item.checked == Some(true)
-        )));
+        assert_eq!(find(&ed, Cmd::ClothBrush).checked, Some(true));
     }
 
     #[test]

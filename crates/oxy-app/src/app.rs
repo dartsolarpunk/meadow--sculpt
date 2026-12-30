@@ -1826,6 +1826,7 @@ impl App {
         }
         let opened = crate::dialogs::take_opened();
         if !opened.files.is_empty() {
+            self.editor.close_splash();
             self.editor.open_dropped(&opened.files);
         }
         if let Some(why) = opened.error {

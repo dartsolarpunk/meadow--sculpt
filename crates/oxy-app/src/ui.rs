@@ -4770,9 +4770,11 @@ fn selection_control(ui: &mut Ui, ed: &mut Editor, look: PickerLook) {
                     _ => None,
                 };
             } else if let Some(CutterShape::Shape(selection)) = shape {
-                // Picking a shape is asking to select with it.
                 ed.selection_shape = selection;
-                ed.open_select_tool();
+                if ed.layout == UiLayout::Touch {
+                    // No Ctrl to hold: picking a shape is asking to select with it.
+                    ed.open_select_tool();
+                }
             }
             ed.select_curve = None;
             ui.close();
@@ -7671,7 +7673,8 @@ fn pieces_section(ui: &mut Ui, ed: &mut Editor, busy: bool) {
                 } else {
                     (Color32::TRANSPARENT, EStroke::NONE)
                 };
-                let stroke = if widgets::studio_style() || is_selected { stroke } else { EStroke::NONE };
+                // Every row keeps room for the outline, so what is in them lines up.
+                let stroke = if stroke.width == 0.0 { EStroke::new(1.0, Color32::TRANSPARENT) } else { stroke };
                 let mut row_dragged = false;
                 let mut toggle_vis = false;
                 let mut commit_rename = None;
@@ -12166,7 +12169,9 @@ mod tests {
         ed.scene.set_active(0);
         let ctx = egui::Context::default();
         test_apply_theme(&ctx, false, 1.0, ed.layout);
-        let eyes = widgets_labelled(&mut ed, &ctx, plain::PIECE_HIDE);
+        let mut eyes = widgets_labelled(&mut ed, &ctx, plain::PIECE_HIDE);
+        eyes.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        assert_eq!(eyes[0].left(), eyes[1].left(), "the rows line up");
         assert!(eyes.len() >= 2, "an eye button per piece: {eyes:?}");
         let n = ed.scene.pieces.len();
 

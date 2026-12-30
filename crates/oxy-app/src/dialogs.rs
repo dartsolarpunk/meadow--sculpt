@@ -341,7 +341,7 @@ pub(crate) mod android {
                 Some((Entry { path, name, readable }, when))
             })
             .collect();
-        out.sort_by(|a, b| b.1.cmp(&a.1));
+        out.sort_by_key(|(_, when)| std::cmp::Reverse(*when));
         out.into_iter().map(|(e, _)| e).collect()
     }
 

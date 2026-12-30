@@ -408,10 +408,11 @@ fn key_row(ui: &mut Ui, c: &mut ClaudeState) {
         egui::TextEdit::singleline(&mut c.key_entry).password(true).hint_text("sk-ant-…").desired_width(f32::INFINITY),
     );
     cells(ui, if crate::dialogs::CAN_PASTE { 2 } else { 1 }, |cells| {
-        if crate::dialogs::CAN_PASTE && cells.button(true, "Paste", "Paste the key you copied") {
-            if let Some(text) = crate::dialogs::clipboard_text() {
-                c.key_entry = text.trim().to_owned();
-            }
+        if crate::dialogs::CAN_PASTE
+            && cells.button(true, "Paste", "Paste the key you copied")
+            && let Some(text) = crate::dialogs::clipboard_text()
+        {
+            c.key_entry = text.trim().to_owned();
         }
         if cells.button(!c.key_entry.trim().is_empty(), "Save key", "Keep the key on this device") {
             c.requests.push(Request::SaveKey(std::mem::take(&mut c.key_entry)));
@@ -598,6 +599,12 @@ fn my_claude(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
     }
     step(ui, 4, v.connected(), "Tap Connect in Claude and type the code");
     note(ui, "That's it. This page says so when your Claude is connected.");
+    if touch {
+        note(
+            ui,
+            "Meadow Sculpt has to stay on screen while Claude works. Put the two apps side by side (split screen), or use Claude on your phone or computer.",
+        );
+    }
 
     ui.add_space(6.0);
     share_view(ui, c);

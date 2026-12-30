@@ -478,8 +478,8 @@ fn a_selection_can_be_moved_split_hidden_and_deleted() {
     let (c, tip) = (t.on_screen(l.center), t.on_screen(l.axes[1].unwrap()));
     t.drag(&[tip, tip + (tip - c) * 0.6]);
     let mesh = &t.ed.scene.active().mesh;
-    for v in 0..before.len() {
-        let moved = mesh.positions[v].distance(before[v]) > 1e-4;
+    for (v, was) in before.iter().enumerate() {
+        let moved = mesh.positions[v].distance(*was) > 1e-4;
         assert_eq!(moved, selected.contains(&v), "vertex {v}");
     }
 
