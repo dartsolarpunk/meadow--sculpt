@@ -96,6 +96,10 @@ pub(crate) mod android {
             }
             loop {
                 let next = system.next_opened().map(keep);
+                match &next {
+                    Ok(files) => log::info!("{} file(s) from another app", files.len()),
+                    Err(why) => log::warn!("a file from another app could not be read: {why}"),
+                }
                 let failed = next.is_err();
                 if let Ok(mut queue) = OPENED.lock() {
                     queue.push(next);

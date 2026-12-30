@@ -170,6 +170,15 @@ impl Tablet {
         self.settle();
     }
 
+    /// A tap so short, on a device so slow, that all of it reaches one frame.
+    pub fn quick_tap(&mut self, p: egui::Pos2) {
+        let mut e = self.touch(1, TouchPhase::Started, p);
+        e.extend(self.touch(1, TouchPhase::Ended, p));
+        e.push(egui::Event::PointerGone);
+        self.frame(e);
+        self.settle();
+    }
+
     pub fn tap_on(&mut self, label: &str) {
         let at = self.get(label).center();
         self.tap(at);
@@ -557,6 +566,7 @@ impl Tablet {
 type Open = (&'static str, fn(&mut Editor));
 
 const WINDOWS: &[Open] = &[
+    ("file problem", |e| e.file_problem = Some("Couldn't read a-model-with-a-long-name.obj: Permission denied".into())),
     ("install a plugin", |e| {
         let capabilities = oxy_plugin::Capabilities {
             read_mesh: true,
@@ -695,4 +705,20 @@ fn a_file_anywhere_on_the_tablet_can_be_picked() {
     browse(&mut t);
     let picked = pollster::block_on(picked).expect("a file");
     assert_eq!(picked.path(), std::path::Path::new("/data/Opened/1/head.stl"));
+}
+
+#[test]
+fn a_tap_that_fits_in_one_frame_works_everywhere() {
+    let mut t = Tablet::new(TABLET);
+    let at = egui::pos2(62.0, 25.0);
+    t.quick_tap(at);
+    let plugins = t.get("Plugins").center();
+    t.quick_tap(plugins);
+    let install = t.get("Manage plugins…").center();
+    t.quick_tap(install);
+    assert!(t.ed.show_settings, "Manage plugins opened");
+    let mut t = Tablet::new(TABLET);
+    let select = t.starts("Select ·").center();
+    t.quick_tap(select);
+    assert!(t.ed.select_tool);
 }

@@ -86,13 +86,13 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-app/Cargo.toml` | +20 / -4 lines |
 | `crates/oxy-app/build.rs` | +6 / -3 lines |
 | `crates/oxy-app/src/agent.rs` | +125 / -27 lines |
-| `crates/oxy-app/src/app.rs` | +293 / -182 lines |
+| `crates/oxy-app/src/app.rs` | +294 / -182 lines |
 | `crates/oxy-app/src/atelier.rs` | +2 / -2 lines |
 | `crates/oxy-app/src/brush_docks.rs` | +52 / -2 lines |
 | `crates/oxy-app/src/cloth_ui.rs` | +45 / -14 lines |
 | `crates/oxy-app/src/deform_ui.rs` | +10 / -2 lines |
 | `crates/oxy-app/src/document.rs` | +7 / -0 lines |
-| `crates/oxy-app/src/editor.rs` | +506 / -39 lines |
+| `crates/oxy-app/src/editor.rs` | +509 / -39 lines |
 | `crates/oxy-app/src/fur.rs` | +68 / -12 lines |
 | `crates/oxy-app/src/gizmo_ops.rs` | +209 / -0 lines |
 | `crates/oxy-app/src/keymap.rs` | +11 / -9 lines |
@@ -114,7 +114,7 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-app/src/surface_noise_ui.rs` | +2 / -0 lines |
 | `crates/oxy-app/src/tips.rs` | +55 / -26 lines |
 | `crates/oxy-app/src/title_bar.rs` | +37 / -1 lines |
-| `crates/oxy-app/src/ui.rs` | +2622 / -1578 lines |
+| `crates/oxy-app/src/ui.rs` | +2638 / -1572 lines |
 | `crates/oxy-app/src/wasm_plugins.rs` | +41 / -105 lines |
 | `crates/oxy-app/src/widgets.rs` | +636 / -51 lines |
 | `crates/oxy-cli/Cargo.toml` | +2 / -1 lines |

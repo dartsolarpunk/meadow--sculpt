@@ -1036,6 +1036,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::claude_panel::show(ui.ctx(), ed);
     crate::licenses::window(ui.ctx(), ed);
     crate::plugins_ui::review_window(ui.ctx(), ed);
+    file_problem_window(ui.ctx(), ed);
     if crate::surface_noise_ui::surface_noise_window(ui.ctx(), ed) {
         action = Some(UiAction::LoadSurfaceNoiseAlpha);
     }
@@ -10222,6 +10223,27 @@ fn updates_window(ctx: &egui::Context, ed: &mut Editor) {
     }
     if !open {
         ed.updater.show_window = false;
+    }
+}
+
+/// Why a file another app handed over isn't open. It stays until read: the person is looking for their file.
+fn file_problem_window(ctx: &egui::Context, ed: &mut Editor) {
+    let Some(why) = ed.file_problem.clone() else { return };
+    let mut close = false;
+    egui::Window::new("The file couldn't be opened")
+        .collapsible(false)
+        .resizable(false)
+        .default_width(360.0)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .fit_screen(ctx)
+        .show(ctx, |ui| {
+            ui.set_width(ui.available_width().min(360.0));
+            ui.label(why);
+            ui.add_space(6.0);
+            crate::panel_kit::cells(ui, 1, |c| close = c.button(true, "OK", ""));
+        });
+    if close {
+        ed.file_problem = None;
     }
 }
 

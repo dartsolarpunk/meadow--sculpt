@@ -1887,6 +1887,8 @@ pub struct Editor {
     pub request_run_script: bool,
     /// Set by the UI to ask for an `.oxyaddon` file to install.
     pub request_install_addon: bool,
+    /// A file another app handed over that couldn't be opened, and why.
+    pub(crate) file_problem: Option<String>,
     /// A plugin file waiting for a yes (see `plugins_ui`).
     pub(crate) addon_review: Option<crate::plugins_ui::Review>,
     /// A plugin whose Remove was clicked once (click again to confirm).
@@ -2253,6 +2255,7 @@ impl Default for Editor {
             plugins: crate::plugins::discover_plugins(),
             request_run_script: false,
             request_install_addon: false,
+            file_problem: None,
             addon_review: None,
             confirm_remove_plugin: None,
             request_run_plugin: None,

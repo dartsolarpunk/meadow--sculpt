@@ -1830,7 +1830,8 @@ impl App {
             self.editor.open_dropped(&opened.files);
         }
         if let Some(why) = opened.error {
-            self.editor.status = why;
+            self.editor.close_splash();
+            self.editor.file_problem = Some(why);
         }
     }
 
