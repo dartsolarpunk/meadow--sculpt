@@ -4,13 +4,16 @@
 plugins { id("com.android.application") }
 
 val versionNameProp = (project.findProperty("meadowVersion") as String?) ?: "6.0.0"
+// The Google Play listing was created as com.dm.meadowsculpt, so the Play bundle is built with that id
+// (-PmeadowAppId=...). The APK on GitHub keeps the original id, so it still updates in place.
+val appIdProp = (project.findProperty("meadowAppId") as String?) ?: "com.dartmeadow.sculpt"
 val versionCodeProp = ((project.findProperty("meadowBuild") as String?) ?: "1").toInt()
 
 android {
     namespace = "com.dartmeadow.sculpt"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.dartmeadow.sculpt"
+        applicationId = appIdProp
         minSdk = 26
         // Google Play takes new apps only at API 36 or higher (since August 31, 2026).
         targetSdk = 36

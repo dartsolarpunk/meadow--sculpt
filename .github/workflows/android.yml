@@ -62,8 +62,9 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/MeadowSculpt-${version}-android.apk"
           echo "MEADOW_VERSION=$version" >> "$GITHUB_ENV"
-          # The app bundle Google Play takes (it doesn't take APKs for new apps). Same code and key as the APK.
-          gradle -p android bundleRelease -PmeadowVersion="$version" -PmeadowBuild="${{ github.run_number }}"
+          # The app bundle Google Play takes (it doesn't take APKs for new apps). Same code and key as the APK,
+          # under the package name of the Play Console app.
+          gradle -p android bundleRelease -PmeadowAppId=com.dm.meadowsculpt -PmeadowVersion="$version" -PmeadowBuild="${{ github.run_number }}"
           mkdir -p dist-play
           cp android/app/build/outputs/bundle/release/app-release.aab "dist-play/MeadowSculpt-${version}-play-${{ github.run_number }}.aab"
       - uses: actions/upload-artifact@v5
