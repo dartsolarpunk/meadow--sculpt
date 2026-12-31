@@ -1,0 +1,36 @@
+# Temporary job branch, NOT to be merged. Results go to the branch job/export-out.
+name: Export check (job branch, do not merge)
+on:
+  push:
+    branches: [job/export-check]
+concurrency: {group: export-check, cancel-in-progress: true}
+permissions:
+  contents: write
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with: {components: "rustfmt, clippy"}
+      - uses: Swatinem/rust-cache@v2
+        with: {cache-on-failure: true}
+      - name: Everything
+        run: |
+          mkdir -p out samples; export MEADOW_EXPORT_SAMPLES=$PWD/samples
+          set +e; export CARGO_TERM_COLOR=never
+          cargo fmt --all -- --check > out/fmt.txt 2>&1; echo "fmt $?" > out/result.txt
+          cargo clippy --workspace --all-targets > out/clippy.txt 2>&1; echo "clippy $?" >> out/result.txt
+          cargo test -p oxy-io -p oxy-mcp > out/test-io.txt 2>&1; echo "io $?" >> out/result.txt
+          cargo test -p oxy-app --lib > out/test-app.txt 2>&1; echo "app $?" >> out/result.txt
+          cargo test --workspace --exclude oxy-app --exclude oxy-io --exclude oxy-mcp > out/test-rest.txt 2>&1; echo "rest $?" >> out/result.txt
+          cp samples/* out/ 2>/dev/null; ls -l samples >> out/result.txt; cat out/result.txt
+          for f in out/*.txt; do tail -c 60000 $f > /tmp/x && mv /tmp/x $f; done
+      - name: Hand over
+        if: always()
+        run: |
+          rm -rf /tmp/o && mkdir -p /tmp/o && cp -r out/* /tmp/o/ 2>/dev/null || true
+          cd /tmp/o && git init -q -b job/export-out && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "Export check, run ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" job/export-out
