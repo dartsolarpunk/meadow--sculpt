@@ -1,0 +1,961 @@
+test cameras::tests::portrait_and_landscape_use_the_same_sensor ... ok
+test format::tests::a_beta_23_3_mesh_with_its_spheres_gets_them_back_as_a_piece ... ok
+test format::tests::a_damaged_fur_gradient_keeps_legacy_root_and_tip_colors ... ok
+test format::tests::a_failed_save_reports_an_error_and_keeps_the_old_file ... ok
+test format::tests::a_saved_own_level_round_trips_and_older_readers_skip_it ... ok
+test format::tests::an_empty_scene_saves_and_opens ... ok
+test autosave::tests::multi_document_autosaves_and_per_tab_cleanup ... ok
+test autosave::tests::autosave_writes_and_finish_cleans_up ... ok
+test format::tests::an_oxymorph_section_is_optional_and_damage_leaves_pieces_readable ... ok
+test format::tests::brush_alphas_round_trip_and_a_damaged_one_is_skipped ... ok
+test format::tests::camera_setup_round_trips_and_a_damaged_camera_section_leaves_the_sculpt_readable ... ok
+test format::tests::color_is_optional_and_checked ... ok
+test format::tests::an_oxyspheres_piece_round_trips_and_older_readers_skip_it ... ok
+test format::tests::creases_roundtrip_and_older_readers_skip_them ... ok
+test format::tests::an_oxyspheres_mesh_reference_is_optional_and_must_point_to_a_mesh ... ok
+test autosave::tests::autosave_source_path_sidecar_roundtrip_and_cleanup ... ok
+test format::tests::detects_corruption_and_truncation ... ok
+test format::tests::every_reference_axis_round_trips_and_keeps_legacy_side_index ... ok
+test format::tests::extended_instance_placements_preserve_legacy_modes ... ok
+test format::tests::edited_fur_lengths_round_trip_and_missing_lengths_keep_the_coat ... ok
+test format::tests::combed_fur_round_trips_and_a_damaged_groom_keeps_the_coat ... ok
+test format::tests::fur_colors_round_trip_and_a_bad_color_section_keeps_the_coat ... ok
+test format::tests::fur_effects_save_curves_and_skip_damaged_effects ... ok
+test format::tests::fur_section_round_trips_and_rejects_damaged_roots ... ok
+test format::tests::fur_locks_round_trip_and_invalid_members_leave_the_coat_readable ... ok
+test format::tests::ins3_scatter_mask_and_group_round_trip ... ok
+test format::tests::instances_pointing_at_themselves_or_nowhere_are_dropped ... ok
+test format::tests::fur_that_follows_the_paint_round_trips_and_falls_back_to_its_own_colors ... ok
+test format::tests::instance_gradient_round_trips_and_falls_back_to_uniform ... ok
+test format::tests::known_polygons_round_trip_in_oxb ... ok
+test format::tests::linked_copies_round_trip_in_oxb_and_older_readers_get_plain_pieces ... ok
+test format::tests::level_paint_survives_save_and_reopen_at_a_lower_level ... ok
+test format::tests::open_curve_roundtrips_and_older_readers_skip_it ... ok
+test format::tests::multires_roundtrip_and_old_reader_compatibility ... ok
+test format::tests::matcap_colors_round_trip_with_the_existing_material_keys ... ok
+test format::tests::piece_material_roundtrips_and_older_readers_skip_it ... ok
+test format::tests::parent_piece_index_round_trips_in_oxb ... ok
+test format::tests::pinned_cage_points_roundtrip ... ok
+test format::tests::piece_groups_round_trip_and_older_readers_skip_them ... ok
+test format::tests::polygons_and_face_groups_roundtrip_and_older_readers_get_triangles ... ok
+test format::tests::piece_symmetry_section_roundtrips_and_can_be_skipped ... ok
+test format::tests::placed_part_round_trips_in_oxb ... ok
+test format::tests::project_references_round_trip_without_meshes ... ok
+test format::tests::profile_corners_roundtrip_and_older_readers_dont_reopen_them_smooth ... ok
+test format::tests::project_viewport_section_round_trips_and_is_optional ... ok
+test format::tests::quad_subdivision_is_optional_and_skippable ... ok
+test format::tests::render_material_round_trips_and_corruption_keeps_the_piece_readable ... ok
+test format::tests::retopology_cage_roundtrips_and_older_readers_skip_it ... ok
+test format::tests::quad_levels_roundtrip_in_mrcc_and_old_readers_skip_them ... ok
+test format::tests::rejects_newer_versions_and_skips_unknown_sections ... ok
+test format::tests::roundtrip_is_exact ... ok
+test format::tests::save_and_load_file_atomically ... ok
+test format::tests::strokes_roundtrip_renumbered_and_older_readers_skip_them ... ok
+test format::tests::saving_works_on_drives_that_refuse_some_steps ... ok
+test format::tests::surface_instances_roundtrip_and_older_readers_skip_them ... ok
+test format::tests::symmetry_center_roundtrips_per_piece ... ok
+test format::tests::tube_corners_roundtrip_and_older_readers_dont_reopen_them_rounded ... ok
+test format::tests::tube_profiles_roundtrip_and_older_readers_dont_reopen_them_round ... ok
+test format::tests::unclamped_active_paint_survives_save_and_reopen ... ok
+test format::tests::uvs_roundtrip_per_corner_and_are_optional ... ok
+test format::tests::tube_recipes_roundtrip_and_older_readers_skip_them ... ok
+test format::tests::vertex_map_roundtrips_composes_and_old_readers_skip_it ... ok
+test format::tests::vdm_reference_is_optional_and_bound_to_the_original_topology_and_uvs ... ok
+test groups::tests::nesting_paths_and_inherited_flags ... ok
+test groups::tests::saved_form_round_trips_and_rejects_damage ... ok
+test groups::tests::ungroup_keeps_the_contents ... ok
+test live_boolean::tests::unsupported_or_invalid_setup_leaves_meshes_readable ... ok
+test physics::tests::cloth_rows_without_friction_or_stiffness_read_as_the_fabric_defaults ... ok
+test physics::tests::decode_rejects_bad_versions_and_sizes_and_clamps_values ... ok
+test live_boolean::tests::file_round_trip_maps_piece_order_and_keeps_missing_rows ... ok
+test physics::tests::files_without_or_with_a_damaged_physics_section_still_load ... ok
+test physics::tests::painted_pins_round_trip_and_older_or_damaged_sections_leave_the_rest ... ok
+test reference_axis_tests::opposing_axes_have_opposite_normals_and_orthonormal_bases ... ok
+test physics::tests::physics_round_trips_through_a_project_file ... ok
+test tests::an_empty_scene_has_no_active_piece_and_round_trips ... ok
+test tests::active_stays_in_range ... ok
+test tests::unique_names ... ok
+test tests::piece_hierarchy_and_cycle_prevention ... ok
+test format::tests::tube_shapes_roundtrip_and_older_readers_dont_reopen_them_plain ... ok
+test format::tests::denser_fur_round_trips_with_the_new_section ... ok
+
+test result: ok. 85 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_history-807003c5e1cd2e18)
+
+running 26 tests
+test tests::cage_edits_swap_mesh_and_cage_together ... ok
+test tests::clearing_a_live_boolean_setup_is_undoable ... ok
+test tests::compressed_faces_roundtrip ... ok
+test tests::compressed_history_roundtrip_and_memory_reduction ... ok
+test tests::evict_oldest_drops_undo_before_redo_and_reduces_bytes ... ok
+test tests::faces_undo ... ok
+test tests::budget_drops_oldest ... ok
+test tests::instancers_and_visibility_swap_as_one_step ... ok
+test tests::group_changes_undo_and_redo_with_piece_visibility ... ok
+test tests::insert_remove_and_compound_merge ... ok
+test tests::paint_strokes_undo_color ... ok
+test tests::new_edit_clears_redo_and_bumps_revision ... ok
+test tests::parenting_undo_redo ... ok
+test tests::prefix_recent_undo_labels_only_the_newest_steps ... ok
+test tests::fur_history_counts_the_lock_and_its_member_indices ... ok
+test tests::physics_settings_undo_and_redo ... ok
+test tests::topology_undo_restores_mesh ... ok
+test tests::topology_undo_restores_subdivision_levels ... ok
+test tests::reordering_pieces_round_trips_through_undo_redo ... ok
+test tests::revert_pending_puts_the_stroke_back_without_an_undo_step ... ok
+test tests::undo_leaves_a_mesh_rebuilt_outside_history_alone ... ok
+test tests::undoing_the_only_insert_leaves_the_scene_empty ... ok
+test tests::undo_piece_stops_at_changes_to_several_pieces ... ok
+test tests::undo_redo_stroke_roundtrip ... ok
+test tests::undo_piece_skips_other_pieces_and_keeps_their_order ... ok
+test tests::vertex_and_face_edits_undo_together_as_one_step ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_mesh-d28c2b0264489f0c)
+
+running 275 tests
+test armature::tests::inserting_on_a_link_splits_it_on_both_sides ... ok
+test armature::tests::branch_rotation_is_rigid_and_reflected_about_each_parent ... ok
+test armature::tests::mirrored_children_come_in_pairs_and_near_the_plane_snap_onto_it ... ok
+test armature::tests::moving_resizing_and_deleting_follow_the_twin ... ok
+test armature::tests::rotating_the_mirrored_root_keeps_centerline_spheres_on_the_plane ... ok
+test armature::tests::smooth_min_never_exceeds_the_min ... ok
+test armature::tests::validity_rejects_cycles_and_bad_spheres ... ok
+test catmull_clark::tests::a_creased_loop_stays_flat_and_borders_stay_put ... ok
+test armature::tests::the_preview_has_a_sphere_per_joint_and_a_band_per_link ... ok
+test catmull_clark::tests::a_cube_rounds_towards_a_ball ... ok
+test catmull_clark::tests::creases_follow_edits ... ok
+test catmull_clark::tests::preview_edges_follow_subdivided_boundaries_and_keep_crease_weight ... ok
+test catmull_clark::tests::creases_keep_edges_sharp_and_half_weight_is_in_between ... ok
+test catmull_clark::tests::triangles_and_ngons_become_quads ... ok
+test cloth::size::tests::volume_targets_are_separate_and_exclude_open_or_mixed_winding_shells ... ok
+test cloth::tests::cloth_edges_and_faces_catch_on_a_collider_between_vertices ... ok
+test armature::tests::round_cone_distance_matches_the_spheres_it_envelops ... ok
+test cloth::tests::collision_uses_the_edited_surface_and_slides_along_the_first_hit ... ok
+test cloth::tests::drape_repeats_at_different_scales_and_preserves_pins ... ok
+test cloth::tests::a_dense_collider_snapshot_reuses_its_index_and_matches_the_live_surface ... ok
+test cloth::tests::expand_reverses_rest_size_with_preserve_size_enabled ... ok
+test cloth::tests::grazing_sphere_sweep_catches_a_shared_edge_with_ground_enabled ... ok
+test cloth::tests::hinge_gradients_match_finite_differences ... ok
+test cloth::tests::hidden_faces_pin_their_boundary_and_a_pull_pins_the_rim ... ok
+test cloth::tests::moving_vertices_stop_at_a_separate_collider ... ok
+test cloth::tests::negative_gravity_lifts_and_negative_pressure_deflates ... ok
+test adjacency::tests::compact_and_wide_face_rows_keep_the_full_ids_and_order ... ok
+test cloth::tests::scale_and_pinch_reverse_their_guides_and_keep_pins ... ok
+test cloth::tests::separate_pieces_and_the_ground_support_the_same_drape ... ok
+test cloth::tests::preserve_size_keeps_enclosed_volume_as_cloth_hits_the_ground ... ok
+test color_filter::tests::fill_blends_toward_paint_color_and_respects_mask ... ok
+test color_filter::tests::hsv_round_trip_primary_colors ... ok
+test color_filter::tests::hue_shifts_and_zero_amount_is_noop ... ok
+test color_filter::tests::rgb_channels_and_brightness ... ok
+test color_filter::tests::saturation_zero_goes_grey_and_contrast_spreads ... ok
+test color_filter::tests::smooth_blur_pulls_neighbors_together ... ok
+test contour::tests::centered_sections_reflect_the_selected_side_with_two_shared_seam_points ... ok
+test contour::tests::open_or_hidden_sections_do_not_form_rings ... ok
+test contour::tests::sections_away_from_the_mirror_plane_keep_their_closed_ring ... ok
+test contour::tests::selects_nearest_closed_shell_and_samples_at_the_cut ... ok
+test deform::tests::every_deformer_moves_something_and_stays_finite ... ok
+test deform::tests::fit_to_standard_size_centres_and_scales ... ok
+test deform::tests::inflate_keep_size_keeps_the_bounding_box ... ok
+test deform::tests::keys_round_trip ... ok
+test deform::tests::masked_points_stay_put ... ok
+test deform::tests::polish_keep_group_edges_keeps_the_edge_line ... ok
+test deform::tests::polish_keeps_volume_better_than_smooth ... ok
+test deform::tests::shape_deformers_do_what_they_say ... ok
+test deform::tests::zero_amount_or_no_axes_change_nothing ... ok
+test dyntopo::tests::collapses_short_edges_to_coarsen ... ok
+test dyntopo::tests::masked_hidden_and_capped_areas_are_left_alone ... ok
+test dyntopo::tests::open_rims_and_attributes_survive ... ok
+test dyntopo::tests::refining_stays_at_the_brush_and_makes_even_triangles ... ok
+test dyntopo::tests::source_vertices_point_back_to_the_old_mesh ... ok
+test dyntopo::tests::splits_long_edges_near_the_brush_only ... ok
+test fur::dynamics::tests::rest_strands_map_back_to_the_groom_and_a_swing_turns_the_heading ... ok
+test fur::locks::tests::a_lock_moves_only_its_members_and_survives_rebind ... ok
+test fur::locks::tests::guide_edits_keep_roots_and_use_one_shared_profile_per_lock ... ok
+test fur::locks::tests::lock_picker_excludes_hidden_masked_opposite_and_already_owned_roots ... ok
+test cloth::tests::preserve_size_reduces_area_drift_over_an_edited_support ... ok
+test fur::locks::tests::partial_rebind_replaces_missing_anchor_and_drops_empty_lock ... ok
+test fur::settle::tests::zero_strength_keeps_short_fur_standing ... ok
+test fur::styles::tests::braid_alternates_depth_and_rebinds_all_three_locks ... ok
+test fur::styles::tests::twist_directions_mirror_the_winding_with_the_same_roots_and_guides ... ok
+test fur::tests::a_comb_stroke_changes_local_guides_and_keeps_root_positions ... ok
+test fur::settle::tests::fur_on_a_wall_hangs_down ... ok
+test fur::tests::groom_brushes_keep_masked_guide_headings ... ok
+test fur::tests::length_tools_trim_shave_and_regrow_the_same_root ... ok
+test fur::tests::pinch_draws_guides_toward_the_sweep_on_both_sides ... ok
+test fur::tests::rebind_projects_roots_and_preserves_the_groom_across_new_triangle_frames ... ok
+test fur::tests::close_fur_spacing_adds_roots_past_the_instance_limit ... ok
+test fur::tests::rebind_respects_visibility_and_the_coat_region_after_a_partial_match ... ok
+test hard_edges::tests::a_box_gets_one_normal_per_face_at_its_corners ... ok
+test fur::tests::seeded_roots_follow_geometry_and_respect_regions_and_visibility ... ok
+test hard_edges::tests::the_split_angle_decides_which_corners_are_hard ... ok
+test instances::tests::copies_stand_on_the_surface_pointing_out ... ok
+test instances::tests::follows_the_host_when_it_is_sculpted ... ok
+test hard_edges::tests::smooth_shapes_stay_smooth_at_the_default_angle ... ok
+test instances::tests::host_flow_picks_longest_aabb_axis ... ok
+test instances::tests::group_placement_and_realize ... ok
+test instances::tests::scale_gradient_sizes_instances_without_changing_their_anchors ... ok
+test instances::tests::one_copy_per_quad_on_a_quad_mesh_and_one_per_point ... ok
+test instances::tests::scatter_is_seeded_spaced_and_excludes_hidden_triangles ... ok
+test instances::tests::scatter_gradient_changes_density_and_respects_both_samples_spacing ... ok
+test instances::tests::scatter_mask_and_group_filters_drop_other_faces ... ok
+test knife::tests::a_closed_loop_inside_a_face_cuts_a_new_face_out_of_it ... ok
+test knife::tests::a_cut_across_the_grid_splits_each_face_it_crosses ... ok
+test instances::tests::world_direction_never_flips_and_variation_is_repeatable ... ok
+test knife::tests::a_cut_over_a_convex_edge_reaches_a_point_below_it ... ok
+test knife::tests::a_cut_through_a_corner_and_a_diagonal_path_on_a_cube ... ok
+test knife::tests::a_loop_that_folds_back_on_itself_is_refused ... ok
+test knife::tests::clicks_inside_faces_still_cut ... ok
+test knife::tests::mirror_open_path_splits_matching_faces_and_keeps_the_same_cut_once ... ok
+test knife::tests::mismatched_knife_loops_keep_extra_corners_in_rim_polygons ... ok
+test knife::tests::points_inside_a_face_become_corners_and_an_end_inside_a_face_cuts_on_to_its_border ... ok
+test knife::tests::a_cut_follows_the_surface_over_a_cube_edge ... ok
+test morph::tests::dab_stays_on_the_picked_side_of_a_fold ... ok
+test morph::tests::pins_override_mix_and_erase_restores_it ... ok
+test morph::tests::blend_uses_the_same_vertices_and_preserves_exact_endpoints ... ok
+test multires::level_switch_tests::creases_from_the_cage_carry_into_the_levels ... ok
+test multires::level_switch_tests::delete_lower_makes_a_quad_base_with_its_creases ... ok
+test multires::level_switch_tests::fine_paint_survives_stepping_down_and_back_up ... ok
+test multires::level_switch_tests::levels_without_smoothing_split_in_place_and_follow_lower_edits ... ok
+test multires::level_switch_tests::a_mirrored_stack_is_every_level_mirrored_and_faces_point_out ... ok
+test multires::level_switch_tests::quad_levels_keep_detail_attributes_and_round_trip ... ok
+test multires::level_switch_tests::quad_levels_match_catmull_clark_and_stay_quads ... ok
+test multires::level_switch_tests::navigation_topology_respects_budget_binding_and_mirror_isolation ... ok
+test multires::level_switch_tests::switching_levels_without_edits_changes_nothing ... ok
+test multires::level_switch_tests::triangles_become_three_quads_and_mixed_bases_keep_their_quads ... ok
+test multires::rebuild::tests::rebuild_preserves_sculpted_upper_levels_and_their_attributes ... ok
+test multires::tests::attributes_follow_levels ... ok
+test multires::tests::base_collider_carries_live_coarse_vertices_and_visibility_for_both_schemes ... ok
+test multires::tests::changing_a_fine_layer_from_the_base_updates_hidden_detail ... ok
+test multires::tests::delete_higher_and_lower ... ok
+test multires::tests::color_deltas_match_paint_carry_in_both_subdivision_schemes ... ok
+test multires::tests::details_survive_low_level_edits ... ok
+test multires::tests::fine_only_layer_paint_restores_from_a_white_base ... ok
+test multires::tests::high_level_strokes_propagate_down_when_lowering_subd ... ok
+test multires::tests::fine_layer_paint_can_be_adjusted_from_the_base_through_clipping ... ok
+test multires::tests::loop_subdivision_smooths_toward_a_sphere ... ok
+test multires::tests::open_mesh_boundary_rules ... ok
+test multires::tests::parallel_refine_matches_first_seen_numbering ... ok
+test multires::tests::parts_roundtrip_and_validation ... ok
+test multires::tests::projected_detail_preserves_the_cage_and_fine_displacements ... ok
+test multires::tests::native_displacements_recover_fine_only_detail_after_switching_levels ... ok
+test multires::tests::snapshots_share_subdivision_buffers_and_detach_changed_geometry ... ok
+test multires::tests::subdivisions_keep_a_uv_seam_across_an_inferred_quad_diagonal ... ok
+test multires::tests::transferred_displacements_match_geometry_edits_at_other_levels ... ok
+test polyedit::tests::a_loop_pair_sits_evenly_from_both_ends_and_slides_together ... ok
+test polyedit::tests::a_mesh_becomes_a_linked_cage_of_its_quads ... ok
+test polyedit::tests::border_edges_extrude_outward_and_holes_close ... ok
+test polyedit::tests::bridging_chains_pairs_them_end_to_end_and_shared_ends_make_triangles ... ok
+test polyedit::tests::bridging_two_edges_makes_one_quad_not_a_tube ... ok
+test polyedit::tests::bridging_two_holes_joins_them_with_a_tube ... ok
+test polyedit::tests::delete_leaves_a_hole_and_drops_loose_points ... ok
+test polyedit::tests::deleting_a_point_removes_its_faces ... ok
+test polyedit::tests::dissolving_a_loop_merges_its_faces ... ok
+test polyedit::tests::edge_chains_are_ordered_or_rejected ... ok
+test polyedit::tests::edge_loops_rings_and_border_loops ... ok
+test polyedit::tests::extruding_one_face_of_a_cube_makes_ten_faces_and_stays_closed ... ok
+test polyedit::tests::insert_loop_slides_along_the_ring ... ok
+test polyedit::tests::inset_keeps_the_rim_width_even_and_the_face_flat ... ok
+test polyedit::tests::mirror_adds_the_matching_faces ... ok
+test polyedit::tests::move_slides_points_along_the_region_normal ... ok
+test polyedit::tests::ngons_triangulate_into_the_built_mesh_with_their_groups ... ok
+test polyedit::tests::reach_loop_group_flat_and_island ... ok
+test polyedit::tests::touching_faces_extrude_as_one_block_or_each_on_its_own ... ok
+test polyshape::tests::bevel_a_single_inner_edge_keeps_its_four_edge_ends ... ok
+test polyshape::tests::bevel_an_edge_loop_on_a_grid ... ok
+test polyshape::tests::bevel_edges_with_segments_and_a_round_profile ... ok
+test polyshape::tests::bevel_every_cube_edge_makes_corner_faces ... ok
+test polyshape::tests::bevel_faces_moves_the_cap_out_and_in ... ok
+test polyshape::tests::bevel_faces_with_rings ... ok
+test polyshape::tests::bevel_one_cube_edge ... ok
+test polyshape::tests::bridge_two_cube_faces_makes_a_hole_through ... ok
+test polyshape::tests::edge_slide_moves_a_loop_to_either_side ... ok
+test polyshape::tests::equalize_spreads_points_along_the_surface ... ok
+test polyshape::tests::split_and_spin ... ok
+test polyshape::tests::to_circle_fits_a_tilted_outline_and_blends_by_amount ... ok
+test polyshape::tests::to_circle_preserves_an_unevenly_spaced_circle_and_rejects_invalid_picks ... ok
+test primitives::lathe_tests::disc_ring_and_slice ... ok
+test multires::tests::switching_levels_without_edits_changes_nothing ... ok
+test primitives::lathe_tests::low_poly_cylinder_and_cone_are_closed_and_face_outward ... ok
+test primitives::tests::cone_is_closed ... ok
+test primitives::lathe_tests::lathed_sides_are_quads_and_caps_stay_triangles_at_any_segment_count ... ok
+test primitives::tests::cube_is_closed ... ok
+test primitives::tests::cylinder_is_closed ... ok
+test primitives::tests::icosphere_counts ... ok
+test primitives::tests::quad_sphere_counts_without_allocating_an_edge_index ... ok
+test primitives::tests::every_cube_resolution_is_closed_and_manifold ... ok
+test primitives::tests::torus_is_closed ... ok
+test primitives::tests::uv_sphere_has_poles_rings_and_quads ... ok
+test primitives::tests::weld_merges_points_on_either_side_of_a_cell_boundary ... ok
+test primitives::tube_tests::a_smooth_profile_keeps_corners_at_its_sharp_points ... ok
+test primitives::tests::quad_sphere_is_a_closed_even_round_ball ... ok
+test primitives::tube_tests::a_square_profile_makes_a_square_closed_tube ... ok
+test primitives::tube_tests::capped_tube_is_closed_outward_and_the_right_size ... ok
+test primitives::tube_tests::plain_shape_is_the_plain_tube ... ok
+test primitives::tube_tests::sharp_points_make_mitred_corners ... ok
+test primitives::tube_tests::spin_coils_around_the_path ... ok
+test primitives::tube_tests::tube_follows_bends_and_blends_radius ... ok
+test primitives::tube_tests::twist_turns_the_cross_section_but_keeps_the_tube ... ok
+test raycast::tests::a_parallel_ray_on_the_edge_of_a_planar_leaf_hits ... ok
+test raycast::tests::indexed_rays_match_mesh_hits_and_skip_hidden_triangles ... ok
+test retopo::tests::borders_and_open_vertices ... ok
+test retopo::tests::build_mesh_aligns_indices_and_records_quads ... ok
+test retopo::tests::edges_inside_ngons_are_known_so_a_wireframe_can_leave_them_out ... ok
+test retopo::tests::extend_adds_a_quad_on_a_border_edge ... ok
+test retopo::tests::faces_wind_outward_and_match_neighbours ... ok
+test retopo::tests::flipping_an_ngon_keeps_its_triangles_and_attributes ... ok
+test retopo::tests::insert_loop_cuts_the_whole_ring ... ok
+test retopo::tests::insert_loop_splits_a_triangle_at_the_end ... ok
+test retopo::tests::pins_follow_their_points_through_edits ... ok
+test retopo::tests::polygon_triangles_follow_packed_connectivity_instead_of_retriangulating ... ok
+test retopo::tests::relax_moves_inner_vertices_only ... ok
+test retopo::tests::relink_after_saving_and_loading ... ok
+test retopo::tests::weld_and_remove ... ok
+test scale_plates::tests::every_plate_has_base_at_min_y_and_unit_extent ... ok
+test scale_plates::tests::ids_are_stable ... ok
+test primitives::tube_tests::braid_is_three_closed_strands_that_never_cut_each_other ... ok
+test screen_cut::tests::a_closed_cut_inside_a_triangle_adds_its_ring_and_interpolates_attributes ... ok
+test screen_cut::tests::a_perspective_cut_reprojects_to_the_drawn_outline ... ok
+test screen_cut::tests::enclosing_a_whole_face_only_changes_its_group ... ok
+test screen_cut::tests::a_cut_shares_boundary_vertices_with_a_hidden_neighbor ... ok
+test surface_noise::tests::seed_changes_pattern ... ok
+test surface_noise::tests::masked_verts_stay_put ... ok
+test surface_noise::tests::strength_zero_is_identity ... ok
+test tests::attributes_follow_reordering ... ok
+test tests::averaged_normal_follows_a_sphere_and_faces_the_camera ... ok
+test tests::a_rebuild_in_the_old_order_numbers_points_the_same_after_they_move ... ok
+test tests::bounds_grow_during_strokes_and_tighten_after ... ok
+test tests::averaged_normal_stays_steady_across_bumps ... ok
+test tests::chunks_own_contiguous_vertices ... ok
+test tests::cloned_mesh_updates_independently ... ok
+test tests::color_fills_follow_curvature_and_mask ... ok
+test tests::curvature_masks ... ok
+test tests::dense_dabs_match_direct_normals_and_grow_every_incident_chunk ... ok
+test tests::editable_clones_share_topology_tables_but_keep_local_edits ... ok
+test tests::editable_duplicates_keep_the_same_snapshot_until_a_vertex_edit ... ok
+test tests::extract_mask_solid_and_flat ... ok
+test tests::fully_visible_mesh_needs_no_per_vertex_visibility_array ... ok
+test tests::group_by_islands_respects_hidden_triangles ... ok
+test tests::group_mask_and_visibility_growth ... ok
+test tests::grow_all_uses_welded_islands_and_seeds_from_any_mask ... ok
+test tests::islands_and_isolate ... ok
+test tests::extract_and_split_keep_attributes ... ok
+test tests::large_mesh_permutation_matches_indexed_gather ... ok
+test tests::join_keeps_every_part_and_their_groups_apart ... ok
+test tests::mask_border_finds_open_edges_and_the_edge_of_what_is_hidden ... ok
+test tests::mask_operations ... ok
+test tests::masked_faces_cut_through_the_middle_of_a_soft_mask ... ok
+test tests::paint_group_reaches_only_the_sphere_and_front_faces ... ok
+test tests::polygon_neighbors_omit_ngon_diagonals ... ok
+test tests::raycast_hits_front_of_sphere ... ok
+test tests::mask_group_borders_follows_where_groups_meet ... ok
+test tests::relaxing_groups_takes_off_spikes_and_keeps_straight_borders ... ok
+test tests::replace_positions_matches_moving_every_point ... ok
+test tests::sphere_normals_point_outward ... ok
+test tests::test_clean_degenerate_triangles ... ok
+test tests::test_clip_plane ... ok
+test tests::smoothing_group_borders_straightens_a_stair_stepped_border ... ok
+test tests::test_insert_mesh ... ok
+test tests::test_slice_plane ... ok
+test tests::test_trim_plane ... ok
+test tests::test_duplicate_unmasked ... ok
+test tests::triangle_chunk_matches_chunk_triangles ... ok
+test tests::update_after_move_marks_dirty_and_refits ... ok
+test tests::uvs_stay_on_their_corners_through_rebuilds_and_edits ... ok
+test tests::vertex_color_survives_reorder_subdivision_and_levels ... ok
+test topo::hole_tests::closes_two_holes_watertight_facing_out ... ok
+test topo::hole_tests::edge_loops_go_around_the_masked_part_and_keep_the_surface_closed ... ok
+test topo::hole_tests::edge_loops_group_the_masked_area_and_leave_the_outside_and_hidden ... ok
+test tests::update_after_move_parallel_and_serial_equivalence ... ok
+test topo::hole_tests::edge_loops_need_a_border ... ok
+test topo::hole_tests::edge_loops_on_a_flat_panel_keep_it_flat ... ok
+test topo::hole_tests::specks_are_dropped_but_never_everything ... ok
+test topo::hole_tests::long_edges_split_until_none_is_left_and_the_surface_stays_whole ... ok
+test topo::hole_tests::two_solids_sharing_an_edge_are_split_apart ... ok
+test topo::import_repair::tests::closes_a_hole_with_a_budget_and_keeps_existing_uvs ... ok
+test topo::import_repair::tests::preserves_known_polygon_edges_and_rejects_flat_caps ... ok
+test topo::import_repair::tests::repairs_faces_without_losing_vertex_or_corner_attributes ... ok
+test topo::symmetrize_tests::symmetrize_carries_mask_color_and_groups_across ... ok
+test topo::hole_tests::subdivide_where_splits_only_the_chosen_part_and_stays_closed ... ok
+test topo::symmetrize_tests::symmetrize_needs_something_on_the_kept_side ... ok
+test topo::tests::import_inspection_finds_winding_duplicates_and_zero_area ... ok
+test topo::symmetrize_tests::symmetrize_mirrors_the_kept_half_and_welds_the_seam ... ok
+test topo::tests::manifold_check_cube_and_plane ... ok
+test topo::tests::subdivide_quadruples_triangles ... ok
+test topo::tests::quad_detection_on_cube_grid ... ok
+test unsubdivide::tests::rebuilds_one_level_under_a_catmull_clark_cube ... ok
+test unsubdivide::tests::refuses_an_open_plane ... ok
+test unsubdivide::tests::refuses_mesh_without_usable_quads ... ok
+test unsubdivide::tests::refuses_a_triangle_sphere ... ok
+test cloth::tests::stiff_size_preserving_cloth_stays_bounded_with_two_colliders_and_ground ... ok
+test cloth::tests::dense_sheet_contact_stays_bounded_at_nearby_ground_heights ... ok
+
+test result: ok. 275 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.88s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_plugin-80a6ce2a1b2a51a3)
+
+running 32 tests
+test addon::tests::archives_round_trip_and_damage_is_caught ... ok
+test tests::a_stop_asked_for_before_the_run_starts_still_counts ... ok
+test tests::after_write_mesh_counts_follow_the_new_mesh ... ok
+test tests::api2_mask_color_and_new_pieces ... ok
+test tests::api3_param_types_parse_and_bad_ones_are_refused ... ok
+test tests::array_adds_moved_copies ... ok
+test tests::bad_writes_are_refused ... ok
+test tests::capabilities_are_enforced ... ok
+test tests::color_ramp_paints_by_height_and_direction_and_respects_the_mask ... ok
+test tests::color_by_group_paints_one_group_or_every_group_and_respects_the_mask ... ok
+test tests::displace_moves_along_normals_except_where_masked ... ok
+test tests::discover_loads_folders_and_reports_failures ... ok
+test addon::tests::wasm_and_python_addons_install_and_replace ... ok
+test tests::face_and_topology_writes_need_their_capabilities ... ok
+test tests::flip_faces_rewrites_the_mesh_and_keeps_its_attributes ... ok
+test tests::group_by_angle_splits_a_cube_on_creases ... ok
+test tests::fill_holes_caps_an_opening_without_moving_the_surface ... ok
+test tests::group_by_height_makes_bands_along_the_chosen_axis ... ok
+test tests::manifest_parses_and_rejects_bad_ones ... ok
+test tests::mask_by_height_masks_below_and_above_and_draws_the_level ... ok
+test tests::hide_faces_by_angle_uses_the_axis_and_can_protect_a_mask ... ok
+test tests::memory_is_capped_and_modules_are_checked ... ok
+test tests::measure_reports_size_and_volume_and_draws_the_box ... ok
+test tests::param_color_and_a_stopped_command ... ok
+test tests::every_bundled_plugin_loads ... ok
+test tests::squash_example_edits_only_through_its_result ... ok
+test tests::stroke_commands_are_queued_and_checked_for_shape ... ok
+test tests::units_are_readable_by_any_plugin_and_never_zero ... ok
+test tests::viewport_image_requires_capability_matching_token_and_exact_size ... ok
+test tests::showcase_plugins_stop_before_writing ... ok
+test tests::simplify_reduces_a_mesh_and_keeps_open_edges ... ok
+test tests::a_runaway_plugin_is_stopped_and_stays_usable ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.48s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_relay-dfc5eca8ff8876c7)
+
+running 4 tests
+test tests::the_router_restores_ids_and_keeps_devices_apart ... ok
+test tests::codes_are_single_use_expire_and_resist_guessing ... ok
+test tests::pkce_follows_rfc_7636 ... ok
+test tests::pairing_binds_a_grant_to_one_device_and_revoking_ends_it ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_render-dca6f3ba6c71e2a4)
+
+running 51 tests
+test camera::tests::anchoring_keeps_the_view_and_moves_the_target_forward ... ok
+test camera::tests::default_lens_is_the_historic_field_of_view ... ok
+test camera::tests::focal_length_clamps_to_the_offered_range ... ok
+test camera::tests::orbit_tumbles_past_straight_down ... ok
+test camera::tests::focal_length_keeps_target_size_and_changes_perspective ... ok
+test camera::tests::orthographic_view_ignores_focal_length ... ok
+test camera::tests::orbit_about_keeps_the_pivot_in_place_on_screen ... ok
+test camera::tests::project_inverts_ray ... ok
+test camera::tests::ray_through_center_hits_target ... ok
+test camera::tests::snapped_orbit_lands_on_steps_and_accumulates ... ok
+test camera::tests::the_wireframe_shader_finds_the_eye_and_forward_from_the_view_matrix ... ok
+test glass::tests::project_keys_round_trip_and_reject_out_of_range_parameters ... ok
+test lighting::tests::an_area_light_packs_its_size_and_its_shadow_map_holds_the_scene ... ok
+test lighting::tests::angles_round_trip ... ok
+test lighting::tests::follow_camera_lights_turn_with_the_view ... ok
+test lighting::tests::kelvin_colors_go_from_warm_to_cool ... ok
+test lighting::tests::packing_skips_lights_that_are_off_and_maps_shadow_layers ... ok
+test lighting::tests::area_lights_and_the_matcap_switch_are_saved_and_v1_lines_still_load ... ok
+test lighting::tests::positions_are_relative_to_the_scene ... ok
+test lighting::tests::spot_shadow_map_looks_at_its_aim ... ok
+test lighting::tests::settings_line_round_trips_and_rejects_damage ... ok
+test lighting::tests::sun_shadow_map_covers_the_scene ... ok
+test path_trace::tests::bvh_hits_the_closest_triangle_even_with_parallel_rays ... ok
+test path_trace::tests::clay_metal_and_paint_respond_to_the_same_light ... ok
+test path_trace::tests::diffuse_bounce_uses_paint_and_exposure_scales_the_accumulated_film ... ok
+test path_trace::tests::gpu_preview_matches_the_cpu_light_and_camera_snapshot ... ignored, requires a wgpu device
+test path_trace::tests::finite_area_lights_cast_shadows ... ok
+test path_trace::tests::saved_camera_rays_match_the_preview_gate_and_converge_at_focus ... ok
+test path_trace::tests::full_image_matches_preview_samples_and_discards_partial_rows ... ok
+test residency::tests::cache_keeps_recent_pages_within_budget_and_draws_all_required_views ... ok
+test path_trace::tests::closed_glass_transmits_and_tints_by_distance_travelled ... ok
+test tests::background_reset_restores_the_gradient_without_touching_shading ... ok
+test tests::default_viewport_background_is_neutral ... ok
+test tests::editable_duplicates_share_gpu_buffers_until_edited ... ignored, requires a wgpu adapter
+test tests::exact_face_colors_fit_device_limits_across_multiple_partitions ... ignored, requires a wgpu adapter with primitive index support
+test tests::floor_grid_sits_under_the_model_and_follows_its_size ... ok
+test tests::group_colors_are_distinct_and_opaque ... ok
+test path_trace::tests::texture_sampling_uses_mesh_uv_origin_repeat_and_linear_color ... ok
+test tests::max_wireframe_triangles_constant_and_safety_limit ... ok
+test tests::partition_triangles_bounds_and_alignment ... ok
+test path_trace::tests::gpu_preview_shader_is_valid_wgsl ... ok
+test tests::snapped_orthographic_grids_sit_behind_the_bounds ... ok
+test tests::dirty_vertex_staging_matches_regular_vertex_bytes ... ok
+test tests::uniform_layouts_match_wgsl ... ok
+test tests::the_wireframe_shows_a_low_poly_box_as_quads_even_with_hard_edges ... ok
+test tests::untinted_preview_uses_material_shading_and_stays_out_of_xray ... ok
+test vertex_pages_tests::paged_vertices_match_rendering_through_stroke_and_undo ... ignored, requires a wgpu adapter
+test vertex_pages_tests::resident_pages_reload_edits_and_keep_both_panes_complete ... ignored, requires a wgpu adapter
+test vertex_pages::tests::owned_vertex_remap_matches_sorting_including_shared_vertices ... ok
+test tests::shaders_are_valid_wgsl ... ok
+test tests::initial_vertex_staging_matches_regular_and_split_vertices ... ok
+
+test result: ok. 46 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/matcap_color.rs (target/debug/deps/matcap_color-a5e3212a3e0bbbea)
+
+running 1 test
+test the_same_matcap_updates_live_with_tint_brightness_and_intact_highlights ... ignored, requires a wgpu adapter
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/xray.rs (target/debug/deps/xray-c0def80f4700598e)
+
+running 1 test
+test xray_and_glass_respect_opaque_depth ... ignored, requires a wgpu adapter
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_sculpt-b1be03522994b517)
+
+running 128 tests
+test alpha::tests::high_res_clamp_and_16bit ... ok
+test alpha::tests::non_square_aspect_ratio_and_padding ... ok
+test alpha::tests::noise3_range_and_continuity ... ok
+test alpha::tests::sampling ... ok
+test alpha::tests::builtins_are_valid_and_distinct ... ok
+test detail::tests::part_detail_binary_round_trip ... ok
+test detail::tests::part_detail_projection_maps_to_mesh ... ok
+test detail::tests::a_frame_maps_like_a_drop_and_its_reflection_is_a_mirror_image ... ok
+test alpha::tests::scale_variants_have_grain_and_a_strong_tip ... ok
+test falloff::tests::falloff_bounds ... ok
+test falloff::tests::focal_shift_firms_or_softens_without_moving_the_ends ... ok
+test paint_image::tests::image_sampling_respects_aspect_and_filters_transparency ... ok
+test paint_jitter::tests::sampling_modes_are_seeded_and_achromatic_colors_stay_neutral_with_hue_alone ... ok
+test preset::tests::base64url_matches_rfc_vectors ... ok
+test detail::tests::saving_back_through_the_frame_gives_the_detail_back_in_its_own_hand ... ok
+test preset::tests::every_brush_kind_has_a_stable_key_and_starters_are_valid ... ok
+test preset::tests::new_presets_use_brush_defaults_and_old_presets_keep_buildup ... ok
+test preset::tests::text_round_trip_and_tolerant_parsing ... ok
+test preset::tests::vdm_settings_preserve_model_sized_radii_without_activating_an_empty_stamp ... ok
+test preset::tests::codes_round_trip_and_reject_junk ... ok
+test recipe::tests::a_saved_alpha_matches_after_quantizing_and_renaming ... ok
+test detail::tests::remapping_moves_a_placed_part_and_misses_are_counted ... ok
+test recipe::tests::alpha_midpoint_preserves_paint_coverage_and_old_recipe_versions ... ok
+test recipe::tests::capped_freehand_reaches_the_latest_sample_and_replays_with_modulation ... ok
+test recipe::tests::damaged_recipes_are_refused ... ok
+test recipe::tests::discarding_queued_dabs_replays_just_the_applied_part ... ok
+test recipe::tests::a_widened_spacing_scale_is_what_gets_replayed ... ok
+test recipe::tests::kelvin_grab_recipes_keep_the_mode_and_old_recipes_use_adaptive ... ok
+test alpha::tests::preview_downsampling ... ok
+test recipe::tests::budgeted_fast_samples_keep_coverage_pressure_and_exact_recipe_geometry ... ok
+test recipe::tests::jittered_paint_recipe_preserves_the_seed_and_replays_vertex_colors ... ok
+test recipe::tests::paint_coverage_round_trips_and_older_recipes_keep_peak_blending ... ok
+test recipe::tests::saved_smoothing_replays_with_its_original_neighborhood ... ok
+test recipe::tests::smooth_recipe_replays_surface_mode_and_preserves_legacy_strength ... ok
+test recipe::tests::stamps_replay_and_a_rebuilt_mesh_ends_the_recording ... ok
+test recipe::tests::vdm_recipe_preserves_signed_pixels_and_replays_with_the_stamp_frame ... ok
+test recipe::tests::version_eleven_keeps_directional_clicks_and_legacy_replay_distinct ... ok
+test smooth::tests::higher_strength_flattens_more_relief_and_surface_retains_the_sphere_radius ... ok
+test tests::accumulate_is_recorded_and_legacy_recipes_keep_the_default ... ok
+test tests::accumulate_limits_overlap_and_resets_between_strokes ... ok
+test tests::along_normal_signs ... ok
+test tests::alpha_invert_flips_dab_displacement ... ok
+test tests::alpha_mid_value_stamps_signed_height_and_replays_from_bytes ... ok
+test recipe::tests::resculpting_one_stroke_leaves_the_later_stroke_stored ... ok
+test tests::also_paint_colors_while_draw_moves_the_surface ... ok
+test tests::also_paint_rgb_strength_is_independent_and_records_pressure ... ok
+test tests::alpha_shapes_the_dab ... ok
+test tests::blend_keeps_one_copy_and_cancels_opposites ... ok
+test tests::amplify_exaggerates_and_alt_reduces ... ok
+test tests::clay_strips_build_up ... ok
+test tests::crease_carves_and_pinch_contracts ... ok
+test tests::crease_pinch_parameter_controls_gather ... ok
+test tests::crease_brushes_have_no_harsh_line_on_the_mirror_plane ... ok
+test tests::draw_raises_and_invert_lowers ... ok
+test tests::every_insert_shape_sits_on_its_base_facing_up ... ok
+test recipe::tests::paint_mask_symmetry_and_grab_brushes_replay ... ok
+test tests::first_directional_alpha_uses_the_drag_heading_from_its_first_dab ... ok
+test tests::far_vertices_untouched ... ok
+test tests::front_faces_only_fades_instead_of_cutting ... ok
+test tests::grab_blend_matches_the_weights_on_a_plane ... ok
+test tests::grab_family_overlap_on_the_plane_adds_up_without_a_valley ... ok
+test tests::estimated_symmetry_center_prefers_the_origin ... ok
+test tests::grab_far_from_the_plane_still_mirrors ... ok
+test tests::grab_mirrors_about_the_symmetry_center ... ok
+test tests::grab_moves_captured_region ... ok
+test tests::grab_on_the_centre_line_still_pulls_out ... ok
+test tests::grab_radial_overlap_stays_on_the_axis ... ok
+test tests::grab_family_without_overlap_matches_a_single_brush ... ok
+test tests::grab_strength_controls_displacement ... ok
+test tests::grab_symmetry_overlap_boundary_is_smooth_without_creases_or_steps ... ok
+test tests::grab_through_moves_the_back_too ... ok
+test tests::grab_touches_chunks_before_moving_them ... ok
+test tests::grab_across_the_mirror_plane_does_not_tear ... ok
+test tests::grab_through_and_alt_keep_the_seam ... ok
+test tests::grabbing_on_the_mirror_plane_is_one_round_brush_not_a_mesa ... ok
+test tests::gravity_keeps_mirrored_strokes_symmetric_and_skips_mask_and_paint ... ok
+test tests::hidden_vertices_are_protected ... ok
+test tests::gravity_drapes_deeply ... ok
+test tests::kelvin_affine_drags_work_head_on_reverse_and_return_to_start ... ok
+test tests::gravity_sags_the_stroke_downward ... ok
+test tests::kelvin_brushes_deform_from_stroke_start ... ok
+test tests::kelvin_grab_keeps_its_elastic_response_on_small_moves ... ok
+test tests::inverted_grab_and_snake_hook_move_along_the_normal ... ok
+test tests::layer_height_is_capped_within_a_stroke ... ok
+test tests::mask_brush_paints_mask ... ok
+test tests::mask_protects ... ok
+test tests::modulation_scales_dab_size_and_strength ... ok
+test tests::movement_brush_default_strengths_and_front_face_filter ... ok
+test tests::noise_displaces_both_ways ... ok
+test tests::paint_soft_passes_fill_the_overlap_without_hardening_the_edge ... ok
+test tests::paint_strength_scales_linearly_across_overlapping_dabs ... ok
+test tests::plan_dabs_budgeting ... ok
+test tests::planar_trim_only_cuts ... ok
+test tests::polish_flattens_without_shrinking ... ok
+test tests::radial_dabs_hit_every_copy ... ok
+test tests::radial_symmetry_transforms ... ok
+test tests::rgb_strength_colors_layer_and_blended_mirror_copies ... ok
+test tests::roll_shifts_uv_with_path_distance ... ok
+test tests::rolls_filter_period_boundaries_without_changing_pitch_under_pressure ... ok
+test tests::scene_project_pulls_toward_another_mesh ... ok
+test recipe::tests::replaying_a_recipe_makes_the_same_stroke ... ok
+test tests::smooth_does_not_pull_a_regular_grid_toward_a_triangulation_diagonal ... ok
+test tests::smooth_paint_blends_colors_without_moving_vertices ... ok
+test tests::smooth_reduces_spike ... ok
+test tests::kelvin_grab_pulls_long_shapes_without_folding_them ... ok
+test tests::sharp_crease_cuts_a_v_along_the_stroke ... ok
+test tests::snake_hook_pulls_along_stroke ... ok
+test tests::spray_scatters_deterministically ... ok
+test tests::strength_and_size_follow_their_own_pressure_curves ... ok
+test tests::spacing_emits_multiple_dabs ... ok
+test tests::stroke_budget_clamps_spacing_scale_to_prevent_beading ... ok
+test tests::symmetry_mirrors_effect ... ok
+test tests::the_overlap_divisor_counts_one_brush_once ... ok
+test tests::tile_wraps_inside_the_dab ... ok
+test tests::topological_move_ignores_disconnected_parts ... ok
+test tests::stroke_budget_limits_dabs_and_preserves_determinism ... ok
+test vdm::tests::an_asymmetric_map_rotates_its_footprint_with_its_vectors ... ok
+test vdm::tests::signed_components_and_top_row_survive_sampling ... ok
+test tests::y_mirror_grab_keeps_its_seam ... ok
+test vdm::tests::stamp_rotates_vector_components_and_respects_mask_and_symmetry ... ok
+test wire::tests::deform_is_deterministic ... ok
+test wire::tests::mask_and_distance_limit_what_moves ... ok
+test wire::tests::rotation_minimizing_frames_follow_a_bend_without_twist ... ok
+test wire::tests::sampling_is_correspondent_and_ends_on_the_points ... ok
+test wire::tests::moving_the_curve_moves_and_bends_the_mesh ... ok
+test wire::tests::unmoved_curve_leaves_the_mesh_alone ... ok
+test tests::snake_hook_pinch_and_crease_keep_the_seam ... ok
+test tests::kelvin_biscale_horn_comparison ... ok
+
+test result: ok. 128 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_topo-ad2ceb7baa945804)
+
+running 119 tests
+test auto_retopo::tests::auto_retopo_empty_errors ... ok
+test auto_retopo::tests::a_watertight_fragment_does_not_cover_the_source_bounds ... ok
+test auto_retopo::tests::auto_retopo_phase3_constraints_and_adaptivity_run ... ok
+test auto_retopo::tests::auto_retopo_pure_quad_path_runs_without_lone_pair_assert_when_ok ... ok
+test auto_retopo::tests::fitted_charts_integrate_equivalent_quarter_turns_on_a_plane ... ok
+test auto_retopo::tests::fitted_charts_reject_a_loop_with_quarter_turn_mismatch ... ok
+test auto_retopo::tests::fitted_cut_charts_extract_on_both_sides_of_a_diagonal ... ok
+test auto_retopo::tests::keep_largest_strips_floaters_when_majority_exists ... ok
+test auto_retopo::tests::open_plane_can_reach_the_isoline_coverage_gate_from_two_triangles ... ok
+test auto_retopo::tests::orientation_discontinuity_splits_the_shared_diagonal ... ok
+test auto_retopo::tests::auto_retopo_sphere_is_one_connected_piece ... ok
+test auto_retopo::tests::voxel_fallback_emits_quads_within_the_face_budget ... ok
+test decimate::tests::groups_survive ... ok
+test auto_retopo::tests::auto_retopo_transfers_paint_and_mask_when_connected ... ok
+test decimate::tests::plane_boundary_is_preserved ... ok
+test decimate::tests::queue_pops_in_cost_order ... ok
+test decimate::tests::sphere_decimates_and_keeps_shape ... ok
+test decimate::tests::vertex_color_survives ... ok
+test decimate::tests::large_meshes_decimate_in_parallel_without_cracks ... ok
+test fur_bake::tests::bake_fuses_thickened_tufts_into_one_closed_surface ... ok
+test fur_bake::tests::bake_requires_a_closed_source_and_a_current_coat ... ok
+test isoline_extract::tests::closed_cube_grid_agrees_across_each_face_seam ... ok
+test isoline_extract::tests::extracts_a_quad_wholly_inside_a_triangle ... ok
+test isoline_extract::tests::folded_strip_accepts_integer_seams_and_rejects_chart_drift ... ok
+test isoline_extract::tests::isoline_on_flat_grid_makes_faces ... ok
+test isoline_extract::tests::isolines_share_an_interior_integer_crossing ... ok
+test isoline_extract::tests::repair_fills_quad_hole_and_keeps_shell ... ok
+test fur_bake::tests::bake_follows_an_edited_interior_guide_point ... ok
+test print3d::tests::test_print_dimensions_sphere ... ok
+test print3d::tests::test_hollow_mesh ... ok
+test print3d::tests::test_wall_thickness_analyzer ... ok
+test quad_skin::tests::acute_and_wide_forks_are_deterministic_and_mirrored ... ok
+test print3d::tests::test_split_with_keys ... ok
+test quad_skin::tests::asymmetric_fork_with_a_bent_side_branch_subdivides ... ok
+test quad_skin::tests::ankle_supports_five_toes ... ok
+test quad_skin::tests::blend_and_resolution_change_the_cage ... ok
+test quad_skin::tests::crossing_links_fail_even_when_each_link_is_long ... ok
+test quad_skin::tests::crowded_and_unsupported_inputs_fail ... ok
+test quad_skin::tests::long_vertical_chain_keeps_quad_strips ... ok
+test quad_skin::tests::crowded_three_way_fork_retries_with_narrower_sockets ... ok
+test quad_skin::tests::overlapping_junction_collars_are_rejected ... ok
+test quad_skin::tests::reflected_limb_triangles_use_the_same_diagonals ... ok
+test quad_skin::tests::mirrored_hands_stay_closed_and_reflected_after_subdivision ... ok
+test quad_skin::tests::short_finger_sockets_can_narrow_without_resizing_the_armature ... ok
+test quad_skin::tests::resolution_adds_rings_between_junction_collars ... ok
+test quad_skin::tests::side_branch_reduces_junction_poles_at_every_subdivision ... ok
+test quad_skin::tests::straight_and_bent_tapers_keep_quad_strips ... ok
+test auto_retopo::tests::auto_retopo_ok_meshes_are_never_shattered ... ok
+test quad_skin::tests::subdivided_quad_skin_keeps_polygon_faces_and_bounds_the_work ... ok
+test quad_skin::tests::two_junctions_share_one_quad_strip ... ok
+test quad_skin::tests::wrist_supports_three_to_five_direct_digits ... ok
+test remesh::tests::a_hollow_shell_keeps_its_cavity ... ok
+test remesh::tests::a_blended_seam_is_smoother_and_a_later_boolean_leaves_it_alone ... ok
+test remesh::tests::a_skin_fold_that_turns_inside_out_remeshes_solid ... ok
+test remesh::tests::a_surface_passing_through_itself_remeshes_as_the_outside ... ok
+test remesh::tests::an_inside_out_mesh_remeshes_as_the_solid_it_encloses ... ok
+test remesh::tests::an_open_sheet_needs_a_shell_and_gets_its_thickness ... ok
+test remesh::tests::a_shell_of_a_closed_model_is_hollow ... ok
+test remesh::tests::boolean_difference_cuts_hole ... ok
+test remesh::tests::closest_point_regions ... ok
+test remesh::tests::high_resolution_boolean_rejects_a_raster_that_would_exceed_its_budget ... ok
+test remesh::tests::boolean_cache_reuses_only_current_operand_fields_on_the_same_lattice ... ok
+test remesh::tests::holes_are_closed_without_a_shell ... ok
+test remesh::tests::ordered_boolean_stack_keeps_two_cuts_in_the_final_mesh ... ok
+test remesh::tests::boolean_preview_keeps_its_spacing_and_extends_past_old_bounds ... ok
+test remesh::tests::moving_a_cutter_beyond_the_base_reuses_the_other_fields_and_moves_the_cut ... ok
+test remesh::tests::overlapping_parts_of_one_mesh_remesh_as_their_union ... ok
+test remesh::tests::remesh_preserve_volume_works_on_both_engines ... ok
+test remesh::tests::smooth_min_is_min_away_from_the_crease_and_rounds_it ... ok
+test remesh::tests::sphere_remesh_is_closed_and_outward ... ok
+test remesh::tests::parts_a_voxel_apart_stay_apart_and_clean ... ok
+test skin::tests::a_mirrored_figure_skins_to_one_symmetric_closed_mesh ... ok
+test skin::tests::a_thin_limb_on_a_big_figure_is_round_not_jagged ... ok
+test skin::tests::one_sphere_skins_to_a_round_closed_mesh ... ok
+test remesh::tests::union_of_overlapping_spheres ... ok
+test tessera::analysis::tests::a_closed_mesh_turned_inside_out_is_flipped_back ... ok
+test tessera::analysis::tests::cube_edges_are_sharp_and_dense ... ok
+test tessera::analysis::tests::otsu_splits_two_populations ... ok
+test tessera::analysis::tests::sphere_curvature_is_one_over_radius ... ok
+test skin::tests::the_blend_fills_the_crease_between_links ... ok
+test tessera::bvh::tests::reach_limits_the_search ... ok
+test tessera::pairing::tests::a_triangulated_grid_pairs_completely ... ok
+test tessera::bvh::tests::closest_point_matches_brute_force ... ok
+test tessera::pairing::tests::pairing_keeps_orientation ... ok
+test tessera::pairing::tests::split_makes_pure_quads ... ok
+test tessera::symmetry::tests::symmetrize_makes_a_lopsided_shape_symmetric ... ok
+test tessera::tests::a_cancelled_remesh_stops ... ok
+test tessera::symmetry::tests::finds_the_mirror_plane_of_a_rotated_moved_shape ... ok
+test tessera::tests::a_huge_result_is_refused ... ok
+test tessera::tests::an_inside_out_mesh_comes_back_facing_outward ... ok
+test tessera::tests::cube_stays_a_cube_with_sharp_edges ... ok
+test tessera::tests::disjoint_pieces_combine_exactly ... ok
+test tessera::tests::higher_resolution_adds_whole_levels_and_stays_on_the_surface ... ok
+test tessera::tests::an_open_operand_is_reported ... ok
+test tessera::tests::in_between_resolutions_land_near_their_target_in_quads ... ok
+test tessera::tests::lower_resolution_reduces_and_keeps_the_shape ... ok
+test remesh::tests::remesh_preserve_volume_prevents_shrinkage ... ok
+test tessera::tests::overlapping_cubes_retessellated_stay_watertight_and_exact ... ok
+test tessera::tests::paint_and_groups_follow_the_projection ... ok
+test tessera::tests::seam_vertices_lie_on_both_spheres ... ok
+test tessera::tests::sphere_pairs_into_quads_watertight_and_keeps_its_volume ... ok
+test tessera::tests::symmetrize_mirrors_a_lopsided_shape ... ok
+test transfer::tests::color_mask_and_groups_carry_over_to_a_remesh ... ok
+test tessera::tests::overlapping_cubes_have_exact_volumes ... ok
+test transfer::tests::project_detail_blends_paint_at_the_sample_and_holds_masked_vertices ... ok
+test transfer::tests::surface_binding_finds_the_face_and_rejects_unaligned_points ... ok
+test uv_cut::tests::completion_opens_a_closed_shell_and_preserves_the_required_seam ... ok
+test uv_cut::tests::completion_opens_an_annulus_with_one_cut ... ok
+test uv_cut::tests::cut_closed_shell_retains_source_and_pairs_the_cut_edges ... ok
+test uv_cut::tests::cut_open_strip_keeps_uncut_edges_shared ... ok
+test uv_seams::tests::automatic_fit_recovers_a_noisy_quarter_turn_and_integer_offset ... ok
+test uv_seams::tests::automatic_fit_rejects_incompatible_rounded_offsets_around_a_loop ... ok
+test uv_seams::tests::rotational_cycle_pins_a_seam_tip_and_translation_cycle_is_rejected ... ok
+test uv_seams::tests::seam_fit_rotates_and_translates_both_endpoints ... ok
+test winding::tests::closed_sphere_is_one_inside_and_zero_outside ... ok
+test winding::tests::the_part_of_a_sphere_inside_another_is_buried ... ok
+test transfer::tests::merged_pieces_keep_their_groups_apart_and_plain_meshes_are_untouched ... ok
+test tessera::tests::overlapping_spheres_union_matches_the_lens_formula ... ok
+test auto_retopo::tests::retopo_recovers_after_a_denser_resample_and_projects_onto_the_source ... ok
+
+test result: ok. 119 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.49s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_update-17557c0293b5cb34)
+
+running 10 tests
+test release::tests::beta_accepts_newer_test_builds_from_a_stable_install ... ok
+test release::tests::feeds_use_separate_github_repositories ... ok
+test release::tests::offers_the_newest_release_with_the_right_file ... ok
+test release::tests::stable_accepts_only_final_releases_and_never_downgrades_a_beta_install ... ok
+test release::tests::parses_listing_and_skips_drafts_and_odd_tags ... ok
+test version::tests::parses_and_prints ... ok
+test version::tests::semver_precedence ... ok
+test version::tests::the_switch_to_numbered_betas_orders_after_the_old_releases ... ok
+test verify::tests::signatures_round_trip_and_reject_tampering ... ok
+test verify::tests::checksum_lines_and_file_verification ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/sign.rs (target/debug/deps/oxy_update_sign-68ba030bd6bcbe0f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_vdb-e7f03e7d69103564)
+
+running 6 tests
+test tests::test_sphere_vdb_roundtrip ... ok
+test tests::test_vdb_csg_union ... ok
+test tests::test_vdb_csg_difference ... ok
+test tests::test_vdb_offset ... ok
+test tests::voxels_beyond_the_band_keep_their_side ... ok
+test tests::narrow_band_distances_match_brute_force ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.15s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_web-51ec469660aac10c)
+
+running 6 tests
+test tests::hard_edges_use_desktop_defaults_without_changing_the_project ... ok
+test tests::obj_bytes_round_trip_multiple_named_pieces_and_reject_bad_inputs ... ok
+test tests::browser_masks_survive_project_round_trip_and_history ... ok
+test tests::browser_strokes_round_trip_with_the_same_project_topology ... ok
+test tests::project_decompression_budget_rejects_a_tiny_packed_section ... ok
+test tests::browser_save_keeps_linked_pieces_intact ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_ztl-cdb7f481a84527c0)
+
+running 19 tests
+test diff::tests::equal_length_runs_are_found_and_merged ... ok
+test diff::tests::insertion_is_one_region ... ok
+test parser::tests::test_parse_real_ztl_files_if_present ... ok
+test parser::tests::test_unshuffle_planar ... ok
+test probe::tests::hexdump_format ... ok
+test probe::tests::signatures_and_strings ... ok
+test diff::tests::identical_inputs ... ok
+test probe::tests::entropy_bounds ... ok
+test diff::tests::one_value_change_inside_a_stream_is_localised_after_decompression ... ok
+test rle::tests::test_rle_empty ... ok
+test rle::tests::test_rle_roundtrip_basic ... ok
+test tests::empty_and_tiny_inputs ... ok
+test tests::finds_streams_and_reconstructs_exactly ... ok
+test tests::modified_stream_is_recompressed_and_rereadable ... ok
+test zlib::tests::inflates_and_measures_length ... ok
+test zlib::tests::standard_headers_are_plausible ... ok
+test tests::truncated_stream_stays_in_gap ... ok
+test tests::random_bytes_are_one_gap ... ok
+test probe::tests::verdicts ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/bin/ztl-diff.rs (target/debug/deps/ztl_diff-f5c2cb248c68804d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/ztl-dump.rs (target/debug/deps/ztl_dump-356382536db30155)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/ztl-echo.rs (target/debug/deps/ztl_echo-297df48e2615f392)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/corpus.rs (target/debug/deps/corpus-fbbb8a69aa6a9c31)
+
+running 2 tests
+test registry_is_valid ... ok
+test corpus_layer1_echo_and_layer2_recompress ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests meadow_sim
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_claude
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_connector
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_doc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_history
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_mesh
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_plugin
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_relay
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_render
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_sculpt
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_topo
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_update
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_vdb
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_web
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_ztl
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,363 @@
+   Compiling unicode-ident v1.0.27
+   Compiling bitflags v2.13.2
+   Compiling smallvec v1.16.4
+   Compiling once_cell v1.21.4
+   Compiling proc-macro2 v1.0.107
+   Compiling memchr v2.8.3
+   Compiling linux-raw-sys v0.12.1
+   Compiling num-traits v0.2.19
+   Compiling quote v1.0.47
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling rustix v1.1.6
+   Compiling libloading v0.8.9
+   Compiling dlib v0.5.3
+   Compiling winnow v1.0.4
+   Compiling wayland-sys v0.31.11
+   Compiling pin-project-lite v0.2.17
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling hashbrown v0.17.1
+   Compiling indexmap v2.14.2
+   Compiling downcast-rs v1.2.1
+   Compiling scoped-tls v1.0.1
+   Compiling wayland-backend v0.3.17
+   Compiling toml_edit v0.25.17+spec-1.1.0
+   Compiling polling v3.11.0
+   Compiling quick-xml v0.41.0
+   Compiling proc-macro-crate v3.5.0
+   Compiling wayland-scanner v0.31.11
+   Compiling parking v2.2.1
+   Compiling synstructure v0.14.0
+   Compiling wayland-client v0.31.15
+   Compiling slab v0.4.12
+   Compiling futures-core v0.3.34
+   Compiling endi v1.1.1
+   Compiling either v1.19.0
+   Compiling futures-io v0.3.34
+   Compiling static_assertions v1.1.0
+   Compiling fastrand v2.5.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling wayland-protocols v0.32.13
+   Compiling event-listener v5.4.2
+   Compiling concurrent-queue v2.5.0
+   Compiling tracing-core v0.1.36
+   Compiling zerocopy-derive v0.8.63
+   Compiling enumflags2_derive v0.7.12
+   Compiling bytemuck_derive v1.12.1
+   Compiling serde_derive v1.0.229
+   Compiling bytemuck v1.25.2
+   Compiling thiserror-impl v2.0.21
+   Compiling zerocopy v0.8.63
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling serde v1.0.229
+   Compiling zvariant_utils v4.2.0
+   Compiling thiserror v2.0.21
+   Compiling enumflags2 v0.7.12
+   Compiling zcheapstr v1.2.0
+   Compiling tracing-attributes v0.1.31
+   Compiling half v2.7.1
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling glam v0.34.1
+   Compiling zerovec-derive v0.11.7
+   Compiling zvariant_derive v5.15.1
+   Compiling tracing v0.1.44
+   Compiling event-listener-strategy v0.5.4
+   Compiling futures-lite v2.6.1
+   Compiling zvariant v5.15.1
+   Compiling unicode-width v0.2.3
+   Compiling zerovec v0.11.9
+   Compiling zbus_names v4.3.5
+   Compiling kurbo v0.13.1
+   Compiling rayon v1.12.0
+   Compiling displaydoc v0.2.7
+   Compiling raw-window-handle v0.6.2
+   Compiling scopeguard v1.2.0
+   Compiling lock_api v0.4.14
+   Compiling spade v2.15.1
+   Compiling meadow-sim v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/meadow-sim)
+   Compiling parking_lot_core v0.9.12
+   Compiling uuid v1.26.1
+   Compiling errno v0.3.14
+   Compiling async-task v4.7.1
+   Compiling signal-hook-registry v1.4.8
+   Compiling parking_lot v0.12.5
+   Compiling oxy-mesh v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-mesh)
+   Compiling ahash v0.8.12
+   Compiling async-io v2.6.0
+   Compiling async-channel v2.5.0
+   Compiling font-types v0.12.7
+   Compiling atomic-waker v1.1.2
+   Compiling rustc-hash v1.1.0
+   Compiling typenum v1.20.1
+   Compiling generic-array v0.14.7
+   Compiling naga-types v30.0.1
+   Compiling piper v0.2.5
+   Compiling read-fonts v0.41.0
+   Compiling async-signal v0.2.14
+   Compiling tinystr v0.8.5
+   Compiling zbus_xml v5.2.1
+   Compiling async-lock v3.4.2
+   Compiling wayland-protocols-wlr v0.3.12
+   Compiling utf_types v1.0.0
+   Compiling writeable v0.6.4
+   Compiling litemap v0.8.3
+   Compiling bit-vec v0.9.1
+   Compiling ttf-parser v0.25.1
+   Compiling profiling v1.0.18
+   Compiling bit-set v0.10.0
+   Compiling icu_locale_core v2.4.0
+   Compiling utf8_iter v1.1.0
+   Compiling async-process v2.5.0
+   Compiling zbus-lockstep v0.5.2
+   Compiling blocking v1.7.0
+   Compiling async-executor v1.14.0
+   Compiling zerotrie v0.2.5
+   Compiling zbus_macros v5.19.0
+   Compiling potential_utf v0.1.6
+   Compiling codespan-reporting v0.13.1
+   Compiling async-broadcast v0.7.2
+   Compiling async-trait v0.1.92
+   Compiling serde_repr v0.1.21
+   Compiling async-recursion v1.2.0
+   Compiling thiserror-impl v1.0.69
+   Compiling ordered-stream v0.2.0
+   Compiling spirv v0.4.0+sdk-1.4.341.0
+   Compiling percent-encoding v2.3.2
+   Compiling xkeysym v0.2.1
+   Compiling linux-raw-sys v0.4.15
+   Compiling xcursor v0.3.11
+   Compiling hex v0.4.3
+   Compiling cursor-icon v1.2.0
+   Compiling wayland-csd-frame v0.3.0
+   Compiling zbus v5.19.0
+   Compiling wayland-cursor v0.31.14
+   Compiling rustix v0.38.44
+   Compiling thiserror v1.0.69
+   Compiling naga v30.0.1
+   Compiling icu_collections v2.4.0
+   Compiling icu_provider v2.4.0
+   Compiling zbus-lockstep-macros v0.5.2
+   Compiling ash v0.38.0+1.3.281
+   Compiling harfrust v0.12.0
+   Compiling wgpu-types v30.0.1
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling phf_shared v0.14.0
+   Compiling color v0.3.3
+   Compiling euclid v0.22.14
+   Compiling memmap2 v0.9.12
+   Compiling presser v0.3.1
+   Compiling linebender_resource_handle v0.1.1
+   Compiling serde_json v1.0.154
+   Compiling peniko v0.6.1
+   Compiling gpu-allocator v0.28.0
+   Compiling phf_generator v0.14.0
+   Compiling guillotiere v0.7.0
+   Compiling png v0.18.1
+   Compiling digest v0.10.7
+   Compiling wgpu-naga-bridge v30.0.1
+   Compiling atspi-common v0.13.0
+   Compiling target-features v0.1.6
+   Compiling calloop v0.13.0
+   Compiling khronos-egl v6.0.0
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling accesskit v0.25.2
+   Compiling ordered-float v5.4.0
+   Compiling glow v0.17.0
+   Compiling renderdoc-sys v1.1.0
+   Compiling cpufeatures v0.2.17
+   Compiling fearless_simd v0.4.1
+   Compiling foldhash v0.1.5
+   Compiling hashbrown v0.15.5
+   Compiling wgpu-hal v30.0.1
+   Compiling vello_common v0.2.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling calloop-wayland-source v0.3.0
+   Compiling multiversion-macros v0.8.1
+   Compiling phf_macros v0.14.0
+   Compiling owned_ttf_parser v0.25.1
+   Compiling tiny-skia-path v0.11.4
+   Compiling emath v0.37.0
+   Compiling gethostname v1.1.0
+   Compiling x11rb-protocol v0.13.2
+   Compiling leb128fmt v0.1.0
+   Compiling as-raw-xcb-connection v1.0.1
+   Compiling quick-error v2.0.1
+   Compiling fixedbitset v0.5.7
+   Compiling zune-core v0.5.3
+   Compiling ab_glyph_rasterizer v0.1.10
+   Compiling ab_glyph v0.2.32
+   Compiling zune-jpeg v0.5.15
+   Compiling petgraph v0.8.3
+   Compiling wasm-encoder v0.263.0
+   Compiling phf v0.14.0
+   Compiling ecolor v0.37.0
+   Compiling tiny-skia v0.11.4
+   Compiling x11rb v0.13.2
+   Compiling multiversion v0.8.1
+   Compiling smithay-client-toolkit v0.19.2
+   Compiling idna_adapter v1.2.2
+   Compiling unicode-general-category v1.1.0
+   Compiling wgpu-core-deps-windows-linux-android v30.0.1
+   Compiling vello_cpu v0.2.0
+   Compiling atspi-proxies v0.13.0
+   Compiling accesskit_consumer v0.39.2
+   Compiling skrifa v0.44.0
+   Compiling tiny-skia-path v0.12.0
+   Compiling svgtypes v0.16.2
+   Compiling calloop v0.14.5
+   Compiling futures-macro v0.3.34
+   Compiling zune-inflate v0.2.54
+   Compiling roxmltree v0.21.2
+   Compiling nom v8.0.0
+   Compiling aho-corasick v1.1.5
+   Compiling fax v0.2.7
+   Compiling unicode-properties v0.1.4
+   Compiling futures-task v0.3.34
+   Compiling nohash-hasher v0.2.0
+   Compiling self_cell v1.3.0
+   Compiling regex-syntax v0.8.11
+   Compiling unicode-segmentation v1.13.3
+   Compiling weezl v0.1.12
+   Compiling byteorder-lite v0.1.0
+   Compiling pxfm v0.1.30
+   Compiling bumpalo v3.20.3
+   Compiling bit_field v0.10.4
+   Compiling lebe v0.5.3
+   Compiling epaint_default_fonts v0.37.0
+   Compiling usvg v0.50.0
+   Compiling epaint v0.37.0
+   Compiling moxcms v0.8.1
+   Compiling exr v1.74.3
+   Compiling wast v263.0.0
+   Compiling image-webp v0.2.4
+   Compiling tiff v0.11.3
+   Compiling oxy-doc v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-doc)
+   Compiling regex-automata v0.4.18
+   Compiling futures-util v0.3.34
+   Compiling tree_magic_mini v3.2.2
+   Compiling toml v1.1.8+spec-1.1.0
+   Compiling calloop-wayland-source v0.4.1
+   Compiling atspi v0.29.0
+   Compiling accesskit_atspi_common v0.21.1
+   Compiling wgpu-core v30.0.1
+   Compiling idna v1.1.0
+   Compiling sctk-adwaita v0.10.1
+   Compiling x11-dl v2.21.0
+   Compiling xkbcommon-dl v0.4.2
+   Compiling form_urlencoded v1.2.2
+   Compiling oxy-sculpt v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-sculpt)
+   Compiling oxy-ztl v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-ztl)
+   Compiling oxy-vdb v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-vdb)
+   Compiling tobj v4.0.5
+   Compiling wayland-protocols-misc v0.3.12
+   Compiling wayland-protocols-plasma v0.3.12
+   Compiling wayland-protocols-experimental v20250721.0.1
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling earcut v0.4.12
+   Compiling wasmi_core v2.0.0
+   Compiling os_pipe v1.2.3
+   Compiling subtle v2.6.1
+   Compiling smol_str v0.2.2
+   Compiling dpi v0.1.2
+   Compiling zeroize v1.9.1
+   Compiling signature v2.2.0
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v1.0.0
+   Compiling ed25519 v2.2.3
+   Compiling winit v0.30.13 (/home/runner/work/meadow--sculpt/meadow--sculpt/third_party/winit)
+   Compiling curve25519-dalek v4.1.3
+   Compiling wl-clipboard-rs v0.9.5
+   Compiling wasmi_ir v2.0.0
+   Compiling oxy-io v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-io)
+   Compiling smithay-client-toolkit v0.20.0
+   Compiling oxy-topo v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-topo)
+   Compiling url v2.5.8
+   Compiling wgpu v30.0.1
+   Compiling accesskit_unix v0.24.1
+   Compiling winresource v0.1.34
+   Compiling regex v1.13.1
+   Compiling oxy-history v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-history)
+   Compiling image v0.25.10
+   Compiling wasmparser v0.228.0
+   Compiling wat v1.263.0
+   Compiling sha2 v0.10.9
+   Compiling itertools v0.15.0
+   Compiling anstyle-query v1.1.5
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling web-time v1.1.0
+   Compiling anstyle v1.0.14
+   Compiling spin v0.9.9
+   Compiling jiff-core v0.1.1
+   Compiling colorchoice v1.0.5
+   Compiling wasmi_collections v2.0.0
+   Compiling wasmi v2.0.0
+   Compiling anstream v1.0.0
+   Compiling jiff v0.2.38
+   Compiling egui v0.37.0
+   Compiling ed25519-dalek v2.2.0
+   Compiling arboard v3.7.0
+   Compiling oxy-mcp v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-mcp)
+   Compiling env_filter v2.0.0
+   Compiling oxy-app v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-app)
+   Compiling accesskit_winit v0.34.2
+   Compiling webbrowser v1.2.5
+   Compiling smithay-clipboard v0.7.3
+   Compiling sha1 v0.10.7
+   Compiling type-map v0.5.1
+   Compiling pollster v0.4.0
+   Compiling pollster v1.0.1
+   Compiling oxy-render v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-render)
+   Compiling rfd v0.17.2
+   Compiling egui-wgpu v0.37.0
+   Compiling oxy-connector v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-connector)
+   Compiling egui-winit v0.37.0
+   Compiling env_logger v0.11.11
+   Compiling oxy-update v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-update)
+   Compiling oxy-plugin v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-plugin)
+   Compiling oxy-claude v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-claude)
+   Compiling fs4 v0.13.1
+error[E0046]: not all trait items implemented, missing: `save_copy`
+   --> crates/oxy-app/src/ui/tablet_tests.rs:683:1
+    |
+683 | impl crate::dialogs::android::System for Picker {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `save_copy` in implementation
+    |
+   ::: crates/oxy-app/src/dialogs.rs:145:9
+    |
+145 |         fn save_copy(&self, file: &Path) -> Result<bool, String>;
+    |         --------------------------------------------------------- `save_copy` from trait
+
+error[E0599]: no associated function or constant named `look_to_rh` found for struct `glam::Mat4` in the current scope
+   --> crates/oxy-app/src/export_all.rs:161:31
+    |
+161 |             let place = Mat4::look_to_rh(at, toward, toward.any_orthonormal_vector()).inverse();
+    |                               ^^^^^^^^^^ associated function or constant not found in `glam::Mat4`
+    |
+note: if you're trying to build a new `glam::Mat4` consider using one of the following associated functions:
+      glam::Mat4::from_cols
+      glam::Mat4::from_rows
+      glam::Mat4::from_cols_array
+      glam::Mat4::from_cols_array_2d
+      and 17 others
+   --> /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glam-0.34.1/src/f32/sse2/mat4.rs:109:5
+    |
+109 |     pub const fn from_cols(x_axis: Vec4, y_axis: Vec4, z_axis: Vec4, w_axis: Vec4) -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+125 |     pub const fn from_rows(row0: Vec4, row1: Vec4, row2: Vec4, row3: Vec4) -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+140 |     pub const fn from_cols_array(m: &[f32; 16]) -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+169 |     pub const fn from_cols_array_2d(m: &[[f32; 4]; 4]) -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Some errors have detailed explanations: E0046, E0599.
+For more information about an error, try `rustc --explain E0046`.
+error: could not compile `oxy-app` (lib test) due to 2 previous errors

@@ -1,0 +1,229 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling crossbeam-utils v0.8.23
+   Compiling smallvec v1.16.4
+   Compiling num-traits v0.2.19
+   Compiling foldhash v0.2.0
+   Compiling equivalent v1.0.3
+   Compiling simd-adler32 v0.3.10
+   Compiling crossbeam-epoch v0.9.21
+   Compiling syn v3.0.9
+   Compiling crossbeam-deque v0.8.8
+   Compiling rayon-core v1.13.0
+   Compiling either v1.19.0
+   Compiling allocator-api2 v0.2.21
+   Compiling hashbrown v0.16.1
+   Compiling rayon v1.12.0
+   Compiling adler2 v2.0.1
+   Compiling rustc-hash v2.1.3
+   Compiling cfg-if v1.0.5
+   Compiling robust v1.2.0
+   Compiling spade v2.15.1
+   Compiling libc v0.2.191
+   Compiling miniz_oxide v0.9.1
+   Compiling log v0.4.35
+   Compiling crc32fast v1.5.3
+   Compiling once_cell v1.21.4
+   Compiling arrayvec v0.7.8
+   Compiling zerocopy v0.8.63
+   Compiling polycool v0.4.0
+   Compiling ahash v0.8.12
+   Compiling libm v0.2.16
+   Compiling memchr v2.8.3
+   Compiling float-cmp v0.9.0
+   Compiling strict-num v0.1.1
+   Compiling getrandom v0.3.4
+   Compiling serde_core v1.0.229
+   Compiling i_float v5.0.0
+   Compiling kurbo v0.13.1
+   Compiling miniz_oxide v0.8.9
+   Compiling arrayref v0.3.9
+   Compiling bitflags v2.13.2
+   Compiling siphasher v1.0.4
+   Compiling svgtypes v0.16.2
+   Compiling i_shape v5.0.0
+   Compiling roxmltree v0.21.2
+   Compiling zmij v1.0.23
+   Compiling flate2 v1.1.10
+   Compiling simplecss v0.2.2
+   Compiling fdeflate v0.3.7
+   Compiling bytemuck_derive v1.12.1
+   Compiling itoa v1.0.18
+   Compiling data-url v0.3.2
+   Compiling i_tree v0.20.0
+   Compiling imagesize v0.15.0
+   Compiling i_key_sort v0.12.0
+   Compiling twox-hash v2.1.5
+   Compiling pico-args v0.5.0
+   Compiling ruzstd v0.8.3
+   Compiling i_overlay v9.2.1
+   Compiling serde_json v1.0.154
+   Compiling png v0.18.1
+   Compiling tobj v4.0.5
+   Compiling fbx-rs v0.1.4
+   Compiling fbx-reader v0.1.0
+   Compiling bytemuck v1.25.2
+   Compiling glam v0.34.1
+   Compiling font-types v0.12.7
+   Compiling read-fonts v0.41.0
+   Compiling meadow-sim v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/meadow-sim)
+   Compiling tiny-skia-path v0.12.0
+   Compiling oxy-mesh v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-mesh)
+   Compiling oxy-sculpt v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-sculpt)
+   Compiling oxy-ztl v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-ztl)
+   Compiling usvg v0.50.0
+   Compiling harfrust v0.12.0
+   Compiling earcut v0.4.12
+   Compiling ttf-parser v0.25.1
+   Compiling option-ext v0.2.0
+   Compiling dirs-sys v0.5.0
+   Compiling dirs v7.0.0
+   Compiling oxy-io v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-io)
+   Compiling lz4_flex v0.14.0
+   Compiling oxy-vdb v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-vdb)
+   Compiling oxy-doc v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-doc)
+   Compiling serde_derive v1.0.229
+   Compiling oxy-history v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-history)
+   Compiling oxy-topo v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-topo)
+   Compiling serde v1.0.229
+   Compiling oxy-mcp v6.0.0 (/home/runner/work/meadow--sculpt/meadow--sculpt/crates/oxy-mcp)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 03s
+     Running unittests src/lib.rs (target/debug/deps/oxy_io-061589996e69630c)
+
+running 83 tests
+test blend::tests::real_blender_files_when_available ... ok
+test blend_write::tests::catalogue_fields_are_aligned_and_named_once ... ok
+test blend::tests::zstd_and_gzip_wrapped_files_open_and_damage_is_an_error ... ok
+test blend_write::tests::bad_input_is_an_error_not_a_panic ... ok
+test blend_write::tests::euler_decomposition_rebuilds_the_matrix ... ok
+test blend_write::tests::faces_join_quads_on_their_diagonals_and_edges_are_shared ... ok
+test blend_write::tests::names_are_unique_and_fit ... ok
+test blend::tests::reads_mesh_objects_from_classic_and_5x_headers ... ok
+test blend_write::tests::write_samples_for_blender_when_asked ... ok
+test bridge::tests::manifest_parses_and_refuses_paths_outside_its_folder ... ok
+test blend_write::tests::physics_lands_as_tessera_properties_shape_keys_and_hair ... ok
+test extrusion::tests::bending_keeps_artwork_caps_and_groups ... ok
+test blend_write::tests::pieces_round_trip_through_the_blend_reader ... ok
+test bridge::tests::exact_obj_keeps_every_vertex_in_order_and_round_trips ... ok
+test fbx_import::tests::parse_corpus_fbx_files_if_present ... ok
+test extrusion_profile::tests::caps_and_counters_survive_independent_edge_finishes ... ok
+test extrusion::tests::projection_follows_a_curve_and_rejects_a_missing_surface ... ok
+test full::tests::a_great_many_copies_become_one_mesh ... ok
+test full::tests::strands_take_the_coats_colors ... ok
+test full::tests::a_bare_scene_has_nothing_extra_and_an_empty_one_says_so ... ok
+test gltf::tests::gltf_embeds_its_buffer ... ok
+test gltf::tests::glb_is_structurally_valid_and_data_reads_back ... ok
+test gltf::tests::meshopt_glb_decodes_to_the_quantized_mesh ... ok
+test gltf::tests::shape_keys_are_named_morph_targets_with_weights ... ok
+test gltf_import::tests::bad_and_unsupported_files_say_why ... ok
+test gltf_import::tests::base64_and_percent_decoding ... ok
+test gltf_import::tests::node_transforms_strips_and_external_buffers ... ok
+test extrusion_profile::tests::small_fillets_work_on_curved_letters ... ok
+test full::tests::everything_goes_in_one_glb ... ok
+test groups::tests::foreign_group_lines_are_not_taken_for_groups ... ok
+test gltf_import::tests::uvs_come_in_from_obj_and_go_out_and_back_in_every_format ... ok
+test groups::tests::obj_names_each_part_by_its_group_path ... ok
+test groups::tests::glb_keeps_the_group_tree_as_nodes ... ok
+test meshopt::tests::deltas_pick_the_smallest_group_encoding ... ok
+test meshopt::tests::first_use_order_renumbers_consistently ... ok
+test meshopt::tests::triangles_round_trip_and_mostly_take_one_byte ... ok
+test ply::tests::header_and_size_match_the_mesh ... ok
+test ply::tests::painted_meshes_write_rgb ... ok
+test ply::tests::reads_back_what_it_writes_and_ascii_with_colors ... ok
+test scene::tests::animated_mix_writes_position_and_normal_targets_with_a_linear_weight_track ... ok
+test scene::tests::exact_quads_export_as_quads_even_when_bent ... ok
+test gltf_import::tests::our_exports_come_back_in_every_compression ... ok
+test scene::tests::formats_without_shape_keys_get_them_added_at_their_weights ... ok
+test meshopt::tests::attributes_round_trip_for_every_stride_and_length ... ok
+test svg::tests::svg_closed_stroke_uses_inside_outside_and_centered_alignment ... ok
+test svg::tests::svg_flattens_curves_and_caps_a_concave_outline ... ok
+test scene::tests::obj_and_gltf_carry_vertex_color ... ok
+test svg::tests::svg_holes_follow_each_fill_rule_before_union ... ok
+test scene::tests::exports_every_format_and_skips_hidden_faces ... ok
+test svg::tests::svg_mixed_subpaths_align_only_the_closed_contour ... ok
+test svg::tests::svg_reports_unavailable_features_and_bounds_input ... ok
+test svg::tests::svg_unions_overlapping_transformed_shapes_into_one_shell ... ok
+test svg::tests::svg_open_stroke_extrudes_round_caps_and_stays_centered ... ok
+test tessera::tests::big_bakes_write_every_nth_frame_and_import_holds_them ... ok
+test svg::tests::svg_stroke_distinguishes_dashes_and_unions_filled_borders ... ok
+test tessera::tests::physics_glb_has_frames_as_morph_targets_a_step_animation_and_the_extension ... ok
+test tessera::tests::extension_data_stays_plain_when_meshes_are_meshopt_compressed ... ok
+test tests::a_quad_that_is_not_convex_splits_inside_itself ... ok
+test tests::an_obj_of_triangles_still_guesses_its_quads ... ok
+test tests::ascii_stl ... ok
+test tests::corrupt_indices_and_nan_reject ... ok
+test tessera::tests::plain_glb_import_has_no_physics_and_files_without_it_still_open ... ok
+test tests::fbx_import_if_present ... ok
+test tests::fbx_synthetic_quad_mesh ... ok
+test tests::folded_quads_in_an_obj_stay_quads ... ok
+test tests::obj_materials_are_ignored_even_when_broken ... ok
+test tests::obj_polygons_keep_their_uvs_and_ngons ... ok
+test tests::obj_objects_become_separate_pieces ... ok
+test tests::obj_roundtrip ... ok
+test tests::ply_import_brings_its_colors ... ok
+test tessera::tests::physics_round_trips_through_glb_import ... ok
+test tests::obj_vertex_colors_import_in_every_common_form ... ok
+test tests::truncated_stl_is_an_error ... ok
+test tests::ztl_and_zpr_import_if_present ... ok
+test tests::stl_roundtrip_welds ... ok
+test text::tests::invalid_text_and_fonts_are_rejected ... ok
+test tests::test_obj_writes_quads ... ok
+test text::tests::arc_and_curve_change_the_text_outline ... ok
+test text::tests::shapes_and_caps_text_with_open_counters ... ok
+test threemf::tests::y_up_to_z_up_preserves_winding_sign ... ok
+test threemf::tests::threemf_keeps_pieces_scales_to_mm_and_skips_hidden ... ok
+test text::tests::outlined_text_bands_follow_the_selected_alignment ... ok
+test gltf::tests::quantized_glb_reads_back_close_and_is_smaller ... ok
+
+test result: ok. 83 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running unittests src/lib.rs (target/debug/deps/oxy_mcp-8ef4e4c1329390a8)
+
+running 32 tests
+test activity::tests::status_bursts_fold_into_one_entry_with_a_new_sequence ... ok
+test control::tests::menu_paths_and_queries_compare_loosely ... ok
+test control::tests::piece_and_physics_ops_validate_their_arguments ... ok
+test control::tests::screen_tools_validate_their_arguments ... ok
+test control::tests::selection_and_pins_say_which_objects_and_where ... ok
+test control::tests::transforms_need_a_change_and_accept_a_uniform_scale ... ok
+test protocol::tests::base64_matches_known_vectors ... ok
+test activity::tests::readers_follow_from_a_cursor_and_see_what_fell_off ... ok
+test control::tests::control_tools_parse_and_are_listed ... ok
+test session::tests::geometry_patch_validates_indices_and_undoes_the_whole_write ... ok
+test session::tests::consecutive_geometry_writes_share_undo_and_keep_distinct_origins ... ok
+test session::tests::primitives_mask_symmetry_and_camera ... ok
+test session::tests::screenshot_is_an_error_without_a_viewport ... ok
+test session::tests::stroke_changes_the_mesh_and_undo_restores_it ... ok
+test state::tests::a_stale_cursor_is_reported_as_truncated ... ok
+test session::tests::scene_state_changes_and_geometry_for_plugins ... ok
+test state::tests::change_log_reports_edits_additions_and_camera_once ... ok
+test state::tests::geometry_files_are_written_and_pruned ... ok
+test state::tests::geometry_files_with_the_same_time_are_pruned_by_number ... ok
+test state::tests::geometry_encoding_round_trips ... ok
+test state::tests::scene_state_describes_pieces_and_camera ... ok
+test state::tests::set_geometry_round_trips_positions_colors_and_mask ... ok
+test strokes::tests::commands_parse_and_bad_ones_say_why ... ok
+test tools::tests::every_brush_is_found_by_key_and_by_label ... ok
+test tools::tests::every_tool_meets_the_connector_directory_rules ... ok
+test tools::tests::stroke_ops_go_to_the_tool_whose_hint_fits ... ok
+test transport::tests::attach_address_stays_on_loopback ... ok
+test transport::tests::frames_round_trip ... ok
+test session::tests::save_roundtrip_and_refuses_to_clobber_inputs ... ok
+test session::tests::topology_is_undoable ... ok
+test transport::tests::loopback_requires_token_and_rejects_foreign_origins ... ok
+test state::tests::shared_changes_wait_returns_on_change_or_timeout ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+   Doc-tests oxy_io
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests oxy_mcp
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
