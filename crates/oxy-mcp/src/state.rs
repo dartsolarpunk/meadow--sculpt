@@ -590,13 +590,15 @@ pub fn encode_geometry(mesh: &Mesh, fields: &[Field]) -> (Vec<u8>, Value) {
     (out, layout)
 }
 
+/// How many geometry files stay in the folder.
+const GEOMETRY_FILES_KEPT: usize = 4;
+
 /// Write geometry bytes to a fresh file in this session's temporary folder
 /// (temp file + rename), removing the oldest of its earlier files so the
 /// folder holds at most a few. The path is chosen here, never by the caller.
 pub fn write_geometry_file(bytes: &[u8], piece: u64) -> Result<PathBuf, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    const KEEP: usize = 4;
     let dir = std::env::temp_dir().join(format!("oxybrush-geometry-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -604,22 +606,27 @@ pub fn write_geometry_file(bytes: &[u8], piece: u64) -> Result<PathBuf, String> 
     let tmp = dir.join(format!(".piece-{piece}-{n}.tmp"));
     std::fs::write(&tmp, bytes).map_err(|e| format!("could not write {}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, &path).map_err(|e| format!("could not write {}: {e}", path.display()))?;
-    // Keep the newest few: a client reads its file right after the reply.
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
-            .flatten()
-            .filter(|e| e.path().extension().is_some_and(|x| x == "oxyg"))
-            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
-            .collect();
-        files.sort();
-        let excess = files.len().saturating_sub(KEEP);
-        for (_, old) in files.into_iter().take(excess) {
-            if old != path {
-                let _ = std::fs::remove_file(old);
-            }
-        }
-    }
+    prune_geometry_files(&dir, &path);
     Ok(path)
+}
+
+/// Keep the newest few files in `dir`, `newest` always among them: a client
+/// reads its file right after the reply. Files written within one tick of the
+/// clock share a time, so their number settles which is newer.
+fn prune_geometry_files(dir: &Path, newest: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let number = |p: &Path| p.file_stem()?.to_str()?.rsplit('-').next()?.parse::<u64>().ok();
+    let mut files: Vec<(std::time::SystemTime, Option<u64>, PathBuf)> = entries
+        .flatten()
+        .map(|e| (e.metadata().and_then(|m| m.modified()), e.path()))
+        .filter(|(_, p)| p != newest && p.extension().is_some_and(|x| x == "oxyg"))
+        .filter_map(|(time, p)| Some((time.ok()?, number(&p), p)))
+        .collect();
+    files.sort();
+    let excess = files.len().saturating_sub(GEOMETRY_FILES_KEPT - 1);
+    for (_, _, old) in files.into_iter().take(excess) {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 /// The `get_geometry` reply: where the file is, and how to read it.
@@ -1043,12 +1050,31 @@ mod tests {
         let last = paths.last().unwrap();
         assert_eq!(std::fs::read(last).unwrap(), bytes);
         let dir = last.parent().unwrap();
+        // Other tests write to the same folder at the same time, so count
+        // this piece's files only.
         let kept = std::fs::read_dir(dir)
             .unwrap()
             .flatten()
-            .filter(|e| e.path().extension().is_some_and(|x| x == "oxyg"))
+            .filter(|e| e.file_name().to_string_lossy().starts_with("piece-9-"))
             .count();
-        assert!(kept <= 4, "{kept} files kept");
+        assert!(kept <= GEOMETRY_FILES_KEPT, "{kept} files kept");
+    }
+
+    #[test]
+    fn geometry_files_with_the_same_time_are_pruned_by_number() {
+        let dir = std::env::temp_dir().join(format!("oxybrush-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let time = std::time::SystemTime::now();
+        // From 6 to 10: by name, the newest of these would sort first.
+        let paths: Vec<PathBuf> = (6..=10).map(|n| dir.join(format!("piece-9-{n}.oxyg"))).collect();
+        for path in &paths {
+            std::fs::File::create(path).unwrap().set_modified(time).unwrap();
+        }
+        prune_geometry_files(&dir, &paths[4]);
+        let kept: Vec<bool> = paths.iter().map(|p| p.exists()).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(kept, [false, true, true, true, true]);
     }
 
     #[test]
