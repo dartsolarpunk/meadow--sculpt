@@ -1,0 +1,39 @@
+[04:17:02] booted: 16 sdk 36
+Performing Streamed Install
+Success
+[04:17:30] screen: 1200 750
+Starting: Intent { cmp=com.dartmeadow.sculpt/.MeadowActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.dartmeadow.sculpt/.MeadowActivity
+TotalTime: 1967
+WaitTime: 1983
+Complete
+[04:18:14] file id 18
+Starting: Intent { cmp=com.dartmeadow.sculpt/.MeadowActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.dartmeadow.sculpt/.MeadowActivity
+TotalTime: 796
+WaitTime: 810
+Complete
+[04:18:25] shot 01-start
+Starting: Intent { act=android.intent.action.VIEW dat=content://media/... typ=application/octet-stream flg=0x1 cmp=com.dartmeadow.sculpt/.MeadowActivity }
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+Status: ok
+LaunchState: UNKNOWN (0)
+Activity: com.dartmeadow.sculpt/.MeadowActivity
+TotalTime: 0
+WaitTime: 53
+Complete
+[04:18:38] shot 02-opened
+[04:18:44] shot 03-select
+[04:18:48] shot 04-whole
+[04:18:53] shot 04b-tapped
+[04:19:00] shot 05-cloth
+[04:19:06] shot 06-paint
+[04:19:13] shot 07-stroke
+[04:19:25] shot 08-done
+[04:20:25] shot 09-sim60
+[04:22:06] shot 10-sim160
+[04:22:13] shot 11-transform
