@@ -214,8 +214,12 @@ fn pins_painted_on_the_ball_hold_the_sheet_there_and_let_the_rest_fall() {
     assert_nothing_passes(&e, "painted pins");
     let cache = e.timeline.cache.as_ref().unwrap();
     let (a, b) = (cache.cloth_at(ids[1], 20).unwrap(), cache.cloth_at(ids[1], 45).unwrap());
-    let red_top: Vec<Vec3> = ball.iter().zip(&w).filter(|(_, w)| **w >= 0.99).map(|(p, _)| *p).collect();
-    let held: Vec<usize> = (0..a.len()).filter(|&i| red_top.iter().any(|p| p.distance(a[i]) < 0.05)).collect();
+    // On the red itself, not beside it: the nearest point of the ball is fully red.
+    let on_red = |x: Vec3| {
+        let near = (0..ball.len()).min_by(|i, j| ball[*i].distance(x).total_cmp(&ball[*j].distance(x))).unwrap();
+        w[near] >= 0.99 && ball[near].distance(x) < 0.05
+    };
+    let held: Vec<usize> = (0..a.len()).filter(|&i| on_red(a[i])).collect();
     assert!(held.len() > 4, "cloth lies on the red part");
     for &i in &held {
         assert!(a[i].distance(b[i]) < 0.01, "held cloth stays put, moved {}", a[i].distance(b[i]));
