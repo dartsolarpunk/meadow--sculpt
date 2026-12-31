@@ -7,8 +7,10 @@
 //! sends a picture of the viewport with each message and lets Claude ask for
 //! one; it is off at every launch and shows a badge on the viewport while on.
 
+use crate::claude_attach::{Attached, Thumb};
 use crate::editor::Editor;
 use crate::panel_kit::{cells, note, row};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, RichText, Ui, pos2, vec2};
 use oxy_claude::ChatEvent;
 use oxy_claude::Effort;
@@ -36,6 +38,8 @@ const KEYS_PAGE: &str = "https://platform.claude.com/settings/keys";
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     Send(String),
+    /// Pick pictures or clips for the message being written.
+    Attach,
     Stop,
     NewChat,
     SaveKey(String),
@@ -46,7 +50,7 @@ pub enum Request {
 /// One row of the transcript.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
-    User { text: String, with_view: bool },
+    User { text: String, with_view: bool, attached: Vec<(Thumb, String)> },
     Assistant { text: String },
     Thinking { summary: Option<String> },
     Tool { id: String, name: String, input: String, result: Option<(String, bool)>, image: bool },
@@ -65,12 +69,18 @@ pub struct ClaudeState {
     pub input: String,
     pub transcript: Vec<Item>,
     pub running: bool,
-    /// The saved key, masked (`sk-ant-…abcd`), when there is one.
-    pub key_hint: Option<String>,
+    /// Pictures and clips for the message being written.
+    pub attached: Vec<Attached>,
+    /// The picker is open, or what was picked is being made ready.
+    pub attaching: bool,
+    /// Put the cursor in the message box on the next frame.
+    pub focus_input: bool,
+    /// A key is saved on this device. The key itself never shows.
+    pub has_key: bool,
     pub key_entry: String,
     pub page: Page,
-    /// The key and model settings, on the chat page.
-    pub show_setup: bool,
+    /// The options (model, key, new chat) show in place of the chat.
+    pub show_options: bool,
     pub requests: Vec<Request>,
     /// Tokens used in this chat (input, output).
     pub usage: (u64, u64),
@@ -91,6 +101,8 @@ pub struct RemoteState {
     pub requests: Vec<RemoteRequest>,
     /// The address was copied (says so under the button).
     pub copied: bool,
+    /// So was the code.
+    pub code_copied: bool,
     /// A canned view for screenshots (`MEADOW_DEMO_CLAUDE=remote`); never connects.
     pub demo: bool,
 }
@@ -231,7 +243,7 @@ impl Editor {
             // Straight to the way that is already set up.
             if c.remote.on {
                 c.page = Page::MyClaude;
-            } else if c.enabled && c.key_hint.is_some() {
+            } else if c.enabled && c.has_key {
                 c.page = Page::ChatHere;
             }
         }
@@ -245,27 +257,70 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
         return;
     }
     let mut open = true;
-    let height = crate::ui::tool_window_max_height(ctx, ed).max(260.0).min(ctx.content_rect().height() - 84.0);
     let touch = ed.layout == crate::settings::UiLayout::Touch;
-    egui::Window::new("Claude")
-        .open(&mut open)
-        .default_pos(crate::ui::tool_window_pos(ctx, ed))
-        .default_width(if touch { 420.0 } else { 360.0 })
-        .min_width(280.0)
-        .default_height(if touch { height } else { height.min(620.0) })
-        .max_height(height)
-        // A phone on its side: the whole panel scrolls.
-        .vscroll(height < 360.0)
-        .resizable(true)
-        .show(ctx, |ui| panel(ui, ed));
+    let screen = ctx.content_rect();
+    if touch && ed.canvas_full[3] < 100.0 {
+        return; // Not laid out yet, so there is no telling where the view is.
+    }
+    let mut pos = crate::ui::tool_window_pos(ctx, ed);
+    // The conversation needs the room: on a tablet, the whole height of the view.
+    let height = if touch {
+        pos.y = ed.canvas_full[1] / ctx.pixels_per_point().max(0.01) + 8.0;
+        (screen.bottom() - pos.y - 12.0).max(200.0)
+    } else {
+        crate::ui::tool_window_max_height(ctx, ed).max(260.0).min(screen.height() - 84.0)
+    };
+    let window = egui::Window::new("Claude").open(&mut open).default_pos(pos);
+    let window = if touch {
+        // Turning the tablet, or the keyboard coming up, sets it back in its place.
+        let id = egui::Id::unique("claude_place");
+        let moved = ctx.data(|d| d.get_temp(id)) != Some((pos, height));
+        ctx.data_mut(|d| d.insert_temp(id, (pos, height)));
+        let window = if moved { window.current_pos(pos) } else { window };
+        // An attachment makes the page taller for one frame, which must not push the window up.
+        let mut hold = screen;
+        hold.max.y += height;
+        window.constrain_to(hold).fixed_size(egui::vec2(460.0_f32.min(screen.width() - 40.0), height))
+    } else {
+        window
+            .default_width(380.0)
+            .min_width(280.0)
+            .default_height(height.min(720.0))
+            .max_height(height)
+            .resizable(true)
+    };
+    window.show(ctx, |ui| panel(ui, ed, if touch { height - 70.0 } else { f32::INFINITY }));
     if !open {
         ed.claude.open = false;
     }
 }
 
-fn panel(ui: &mut Ui, ed: &mut Editor) {
+/// `tall`: the room inside the window as it is meant to be. What egui says is left
+/// includes whatever a frame spilled over, and would keep it.
+fn panel(ui: &mut Ui, ed: &mut Editor, tall: f32) {
+    let bottom = ui.cursor().top() + tall;
     let touch = ed.layout == crate::settings::UiLayout::Touch;
     let c = &mut ed.claude;
+    // Over the on-screen keyboard only the conversation and the message box fit.
+    let short = ui.available_height() < 330.0;
+    let chatting = c.page == Page::ChatHere && c.enabled && c.has_key;
+    if !(short && chatting) {
+        tabs(ui, c);
+        ui.separator();
+    }
+    match c.page {
+        Page::Start => scrolled(ui, "claude_start", touch, |ui| start(ui, c)),
+        Page::MyClaude => scrolled(ui, "claude_mine", touch, |ui| my_claude(ui, c, touch)),
+        Page::ChatHere if !chatting => scrolled(ui, "claude_setup", touch, |ui| first_setup(ui, c)),
+        Page::ChatHere if c.show_options => scrolled(ui, "claude_options", touch, |ui| options(ui, c)),
+        Page::ChatHere => {
+            let room = ui.available_height().min(bottom - ui.cursor().top());
+            chat(ui, c, room, short);
+        }
+    }
+}
+
+fn tabs(ui: &mut Ui, c: &mut ClaudeState) {
     cells(ui, 3, |cells| {
         let mine = if c.remote.view.connected() { "● My Claude" } else { "My Claude" };
         for (page, label, tip) in [
@@ -275,22 +330,14 @@ fn panel(ui: &mut Ui, ed: &mut Editor) {
         ] {
             if cells.choice(c.page == page, label, tip) {
                 c.page = page;
+                c.show_options = false;
             }
         }
     });
-    ui.separator();
-    match c.page {
-        Page::Start => scrolled(ui, "claude_start", |ui| start(ui, c)),
-        Page::MyClaude => scrolled(ui, "claude_mine", |ui| my_claude(ui, c, touch)),
-        Page::ChatHere if !c.enabled || c.key_hint.is_none() => {
-            scrolled(ui, "claude_setup", |ui| first_setup(ui, c));
-        }
-        Page::ChatHere => chat(ui, c, touch),
-    }
 }
 
-fn scrolled(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
-    egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, true]).show(ui, |ui| {
+fn scrolled(ui: &mut Ui, id: &str, full: bool, add: impl FnOnce(&mut Ui)) {
+    egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, !full]).show(ui, |ui| {
         // Clear of the scroll bar.
         ui.set_max_width(ui.available_width() - 8.0);
         add(ui);
@@ -354,13 +401,7 @@ fn step(ui: &mut Ui, n: usize, done: bool, title: &str) {
 }
 
 fn share_view(ui: &mut Ui, c: &mut ClaudeState) {
-    let share = ui.checkbox(&mut c.share_view, "Let Claude see the model").on_hover_text(
-        "Sends pictures of the viewport to Anthropic with your messages, and lets Claude look when it needs to. \
-         Off at every launch.",
-    );
-    if share.changed() && c.share_view {
-        c.notice("Sharing the view: each message now includes a picture of the viewport.", false);
-    }
+    ui.switch(&mut c.share_view, "Let Claude see the model").on_hover_text(SHARE_TIP);
 }
 
 /// Chatting here needs a key first: where to get one, and the switch.
@@ -369,23 +410,23 @@ fn first_setup(ui: &mut Ui, c: &mut ClaudeState) {
         ui.colored_label(ui.visuals().warn_fg_color, "This build has no network access for Claude.");
     }
     ui.label("Three steps, once. The key stays on this device, and Anthropic bills its use to you.");
-    step(ui, 1, c.key_hint.is_some(), "Make an API key");
+    step(ui, 1, c.has_key, "Make an API key");
     note(ui, "Sign in on Anthropic's page, make a key and copy it. It starts with sk-ant.");
     if wide(ui, true, "Open the API keys page") {
         ui.ctx().open_url(egui::OpenUrl::new_tab(KEYS_PAGE));
     }
-    step(ui, 2, c.key_hint.is_some(), "Put the key here");
+    step(ui, 2, c.has_key, "Put the key here");
     key_row(ui, c);
     step(ui, 3, c.enabled, "Turn it on");
     internet_switch(ui, c);
-    if c.key_hint.is_none() {
+    if !c.has_key {
         note(ui, "No API key? Use My Claude instead: it works with the Claude account you already have.");
     }
 }
 
 fn internet_switch(ui: &mut Ui, c: &mut ClaudeState) {
     let was = c.enabled;
-    ui.checkbox(&mut c.enabled, "Let Claude use the internet").on_hover_text(
+    ui.switch(&mut c.enabled, "Let Claude use the internet").on_hover_text(
         "Off by default. When on, your messages, tool results and (only while sharing) viewport pictures \
          go to Anthropic (api.anthropic.com) with your own key. Nothing goes to Meadow Sculpt's servers.",
     );
@@ -395,10 +436,10 @@ fn internet_switch(ui: &mut Ui, c: &mut ClaudeState) {
 }
 
 fn key_row(ui: &mut Ui, c: &mut ClaudeState) {
-    if let Some(hint) = c.key_hint.clone() {
+    if c.has_key {
         row(ui, "API key", |ui| {
-            ui.monospace(hint);
-            if ui.small_button("Remove").clicked() {
+            ui.label("Saved");
+            if ui.button("Remove").on_hover_text("Forget the key on this device").clicked() {
                 c.requests.push(Request::ForgetKey);
             }
         });
@@ -420,79 +461,140 @@ fn key_row(ui: &mut Ui, c: &mut ClaudeState) {
     });
 }
 
-fn chat(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
-    cells(ui, 2, |cells| {
-        if cells.button(!c.running && !c.transcript.is_empty(), "New chat", "Start again with an empty chat") {
-            c.requests.push(Request::NewChat);
-        }
-        if cells.choice(c.show_setup, "Key and model", "Your API key, the model and how hard it thinks") {
-            c.show_setup = !c.show_setup;
-        }
-    });
-    share_view(ui, c);
-    if c.show_setup {
-        setup(ui, c);
-        ui.separator();
+/// The conversation, then the message box: everything else is under Options.
+fn chat(ui: &mut Ui, c: &mut ClaudeState, height: f32, short: bool) {
+    // The conversation fills what the message box left last frame.
+    let id = ui.scope_id().with("compose_height");
+    let compose_height = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(150.0);
+    let room = (height - compose_height - 2.0 * ui.spacing().item_spacing.y).max(48.0);
+    egui::ScrollArea::vertical()
+        .id_salt("claude_transcript")
+        .max_height(room)
+        .min_scrolled_height(room)
+        .auto_shrink([false, false])
+        .stick_to_bottom(true)
+        .show(ui, |ui| {
+            // Clear of the scroll bar.
+            ui.set_max_width(ui.available_width() - 8.0);
+            transcript(ui, c);
+        });
+    let top = ui.cursor().top();
+    ui.separator();
+    compose(ui, c, short);
+    let used = ui.cursor().top() - top;
+    if (used - compose_height).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, used));
+        ui.ctx().request_repaint();
     }
-    // The transcript fills what the input row leaves.
-    let input_height = if touch { 110.0 } else { 86.0 };
-    let avail = (ui.available_height() - input_height).max(80.0);
-    egui::ScrollArea::vertical().max_height(avail).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
-        if c.transcript.is_empty() {
-            ui.weak(
-                "Ask Claude to do anything in the app: \"add a torus and drape a cloth over it\", \
-                 \"smooth the left ear\", \"export the visible pieces as GLB\". Every change is an \
-                 undo step labelled Claude.",
-            );
+}
+
+fn transcript(ui: &mut Ui, c: &mut ClaudeState) {
+    if c.transcript.is_empty() {
+        ui.weak(
+            "Ask Claude to do anything in the app: \"add a torus and drape a cloth over it\", \
+             \"smooth the left ear\", \"make this head from my picture\". Every change is an \
+             undo step labelled Claude.",
+        );
+    }
+    let mut i = 0;
+    while i < c.transcript.len() {
+        // What Claude thought and did between two messages is one line, so the
+        // messages themselves stay in view.
+        let is_work = |item: &Item| matches!(item, Item::Tool { .. } | Item::Thinking { .. });
+        let end = i + c.transcript[i..].iter().take_while(|item| is_work(item)).count();
+        if end > i {
+            work(ui, i, &c.transcript[i..end], c.running && end == c.transcript.len());
+            i = end;
+        } else {
+            transcript_row(ui, &c.transcript[i]);
+            i += 1;
         }
-        for item in &c.transcript {
+    }
+    if c.running {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.weak("Claude is working…");
+        });
+    }
+}
+
+/// A run of steps as one line that opens to show each.
+fn work(ui: &mut Ui, at: usize, items: &[Item], now: bool) {
+    let steps = items.iter().filter(|i| matches!(i, Item::Tool { .. })).count();
+    let failed = items.iter().filter(|i| matches!(i, Item::Tool { result: Some((_, true)), .. })).count();
+    let mut title = match (now, steps) {
+        (true, 0) => "Thinking".to_owned(),
+        (true, n) => format!("Working, step {n}"),
+        (false, 0) => "Thought about it".to_owned(),
+        (false, 1) => "1 step".to_owned(),
+        (false, n) => format!("{n} steps"),
+    };
+    if failed > 0 {
+        title.push_str(&format!(", {failed} didn't work"));
+    }
+    egui::CollapsingHeader::new(RichText::new(title).weak()).id_salt(("claude_work", at)).show(ui, |ui| {
+        for item in items {
             transcript_row(ui, item);
         }
-        if c.running {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.weak(if c.answering_model.is_empty() {
-                    "Claude is working…".to_owned()
-                } else {
-                    format!("{} is working…", c.answering_model)
-                });
-            });
-        }
     });
-    ui.separator();
-    let edit = egui::TextEdit::multiline(&mut c.input)
-        .hint_text(if c.share_view { "Message Claude (the view is shared)…" } else { "Message Claude…" })
-        .desired_rows(if touch { 3 } else { 2 })
-        .desired_width(f32::INFINITY);
-    let response = ui.add(edit);
-    // Enter sends, Shift+Enter is a new line (desktop keyboards).
+    ui.add_space(2.0);
+}
+
+fn compose(ui: &mut Ui, c: &mut ClaudeState, short: bool) {
+    attached_row(ui, c, short);
+    let rows = if short { 1 } else { 2 };
+    let line = ui.text_style_height(&egui::TextStyle::Body);
+    let id = egui::Id::unique("claude_message");
+    let response = egui::ScrollArea::vertical()
+        .id_salt("claude_message_scroll")
+        .max_height(line * if short { 2.5 } else { 6.5 } + 12.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::multiline(&mut c.input)
+                    .id(id)
+                    .hint_text("Message Claude…")
+                    .desired_rows(rows)
+                    .desired_width(f32::INFINITY),
+            )
+        })
+        .inner;
+    if std::mem::take(&mut c.focus_input) {
+        response.request_focus();
+    }
+    // Enter sends, Shift+Enter is a new line.
     let enter = response.has_focus()
         && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift && !i.modifiers.command);
-    ui.horizontal(|ui| {
-        let size = vec2(if touch { 92.0 } else { 70.0 }, if touch { 40.0 } else { 24.0 });
+    let ready = !c.running && !c.attaching && !(c.input.trim().is_empty() && c.attached.is_empty());
+    let mut send = enter;
+    let mut requests = Vec::new();
+    cells(ui, 4, |cells| {
+        let tip = if crate::dialogs::CLIPS {
+            "Attach pictures or video clips. Claude gets a clip as still pictures, without its sound."
+        } else {
+            "Attach pictures for Claude to work from"
+        };
+        if cells.button(!c.attaching, "Attach", tip) {
+            requests.push(Request::Attach);
+        }
+        if cells.choice(c.share_view, "See model", SHARE_TIP) {
+            c.share_view = !c.share_view;
+        }
+        if cells.button(true, "Options", "A new chat, the model, and your API key") {
+            c.show_options = true;
+        }
         if c.running {
-            if ui
-                .add(egui::Button::new("Stop").min_size(size))
-                .on_hover_text("Stop Claude after the current step")
-                .clicked()
-            {
-                c.requests.push(Request::Stop);
+            if cells.button(true, "Stop", "Stop Claude after the current step") {
+                requests.push(Request::Stop);
             }
         } else {
-            let can_send = !c.input.trim().is_empty();
-            if (ui.add_enabled(can_send, egui::Button::new("Send").min_size(size)).clicked() || enter) && can_send {
-                let text = std::mem::take(&mut c.input).trim().to_owned();
-                c.requests.push(Request::Send(text));
-            }
-        }
-        ui.add_enabled(false, egui::Button::new("Voice").min_size(size)).on_disabled_hover_text(
-            "Voice isn't in this build yet: hands-free talk needs Android's speech services wired in (see RFC 0092). \
-             You can use the keyboard's own dictation key meanwhile.",
-        );
-        if c.usage != (0, 0) {
-            ui.weak(format!("{}k in · {}k out", c.usage.0 / 1000, c.usage.1 / 1000));
+            send |= cells.button(ready, "Send", "Send the message (Enter)");
         }
     });
+    if send && ready {
+        requests.push(Request::Send(std::mem::take(&mut c.input).trim().to_owned()));
+    }
+    c.requests.append(&mut requests);
     if enter {
         // Drop the newline the Enter key typed.
         while c.input.ends_with('\n') {
@@ -501,10 +603,79 @@ fn chat(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
     }
 }
 
-/// The key, the switch and the model, once chatting works.
-fn setup(ui: &mut Ui, c: &mut ClaudeState) {
+/// What goes with the message being written: tap one to take it off.
+fn attached_row(ui: &mut Ui, c: &mut ClaudeState, short: bool) {
+    if c.attaching {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.weak("Waiting for your pictures…");
+        });
+    }
+    if c.attached.is_empty() {
+        return;
+    }
+    let mut remove = None;
+    let mut to_app = None;
+    egui::ScrollArea::horizontal().id_salt("claude_attached").auto_shrink([false, true]).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            for (i, a) in c.attached.iter().enumerate() {
+                // One line over the keyboard, where there is no room for more.
+                let layout = if short {
+                    egui::Layout::left_to_right(egui::Align::Center)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.with_layout(layout, |ui| {
+                    ui.set_max_width(124.0);
+                    let picture = a.thumb.show(ui, if short { 24.0 } else { 64.0 });
+                    let about = crate::claude_attach::about(&a.send);
+                    let tip = about.map_or(a.send.name.clone(), |b| format!("{}\n{b}", a.send.name));
+                    crate::tips::hover(picture, tip);
+                    if ui.small_button("Remove").clicked() {
+                        remove = Some(i);
+                    }
+                    if !short && a.source.is_some() && ui.small_button("Claude app").on_hover_text(TO_APP_TIP).clicked()
+                    {
+                        to_app = a.source.clone();
+                    }
+                });
+            }
+        });
+    });
+    for a in c.attached.iter().filter(|_| !short) {
+        if let Some(about) = crate::claude_attach::about(&a.send) {
+            note(ui, format!("{}: {about}.", a.send.name));
+        }
+    }
+    if let Some(i) = remove {
+        c.attached.remove(i);
+    }
+    if let Some(source) = to_app
+        && let Err(e) = crate::dialogs::send_to_claude_app(&source)
+    {
+        c.notice(format!("The Claude app didn't open: {e}"), true);
+    }
+}
+
+const TO_APP_TIP: &str = "Open it in your Claude app too, where it stays with that chat. An API key can't put \
+     files in your Claude account.";
+
+const SHARE_TIP: &str = "Let Claude see the model: sends pictures of the viewport to Anthropic with your messages, \
+     and lets Claude look when it needs to. Off at every launch.";
+
+/// A new chat, the model and the key, in place of the chat until Done.
+fn options(ui: &mut Ui, c: &mut ClaudeState) {
+    cells(ui, 2, |cells| {
+        if cells.button(!c.running && !c.transcript.is_empty(), "New chat", "Start again with an empty chat") {
+            c.requests.push(Request::NewChat);
+            c.show_options = false;
+        }
+        if cells.button(true, "Back to the chat", "") {
+            c.show_options = false;
+        }
+    });
+    share_view(ui, c);
     internet_switch(ui, c);
-    key_row(ui, c);
     let before = (c.model.clone(), c.effort);
     let label = oxy_claude::api::model_info(&c.model).map_or(c.model.clone(), |m| m.label.to_owned());
     row(ui, "Model", |ui| {
@@ -523,6 +694,18 @@ fn setup(ui: &mut Ui, c: &mut ClaudeState) {
     });
     if before != (c.model.clone(), c.effort) {
         c.requests.push(Request::SavePrefs);
+    }
+    key_row(ui, c);
+    note(ui, "The key stays on this device and never shows. To see or replace it, use Anthropic's API keys page.");
+    if c.usage != (0, 0) {
+        note(
+            ui,
+            format!(
+                "This chat has used {}k tokens in and {}k out.",
+                c.usage.0.div_ceil(1000),
+                c.usage.1.div_ceil(1000)
+            ),
+        );
     }
 }
 
@@ -544,7 +727,7 @@ fn my_claude(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
     }
     step(ui, 1, v.phase == RemotePhase::Online, "Turn it on");
     let was = r.on;
-    ui.checkbox(&mut r.on, "Let my Claude work in Meadow Sculpt").on_hover_text(
+    ui.switch(&mut r.on, "Let my Claude work in Meadow Sculpt").on_hover_text(
         "Off by default. When on, Meadow Sculpt connects out to its relay (it never listens for connections), \
          so only a Claude you pair with a code can use the same tools as this panel. Every change is an undo \
          step labelled Claude. Viewport pictures go only while \"Let Claude see the model\" is on.",
@@ -581,12 +764,23 @@ fn my_claude(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(code).monospace().size(if touch { 28.0 } else { 22.0 }).strong());
                 ui.weak(format!("{}:{:02} left", secs / 60, secs % 60));
-                if ui.small_button("Cancel").clicked() {
+            });
+            cells(ui, 2, |cells| {
+                let label = if r.code_copied { "Copied" } else { "Copy code" };
+                if cells.button(true, label, "Copy the code, to paste it in the browser") {
+                    cells.ui().ctx().copy_text(code.clone());
+                    r.code_copied = true;
+                }
+                if cells.button(true, "Cancel code", "Stop this code from working") {
                     r.requests.push(RemoteRequest::CancelPair);
                 }
             });
+            note(ui, "It stays here while you are in your browser, until it is used or runs out.");
+            // The clock counts down while nothing else moves.
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
         }
         None => {
+            r.code_copied = false;
             let ready = v.phase == RemotePhase::Online;
             let label = if v.connected() { "Get a code for another Claude" } else { "Get a code" };
             if wide(ui, ready, label) {
@@ -597,8 +791,12 @@ fn my_claude(ui: &mut Ui, c: &mut ClaudeState, touch: bool) {
             }
         }
     }
-    step(ui, 4, v.connected(), "Tap Connect in Claude and type the code");
+    step(ui, 4, v.connected(), "Tap Connect in Claude and enter the code");
     note(ui, "That's it. This page says so when your Claude is connected.");
+    note(
+        ui,
+        "Reference pictures: attach them in that chat, in the Claude app itself. They stay in your account there.",
+    );
     if touch {
         note(
             ui,
@@ -677,21 +875,38 @@ fn remote_status(ui: &mut Ui, v: &RemoteView) {
 fn transcript_row(ui: &mut Ui, item: &Item) {
     let accent = ui.visuals().selection.bg_fill;
     match item {
-        Item::User { text, with_view } => {
+        Item::User { text, with_view, attached } => {
+            ui.add_space(4.0);
+            // Set in from the left, so the two sides tell apart at a glance.
+            let inset = (ui.available_width() * 0.12).min(48.0);
+            let margin = egui::Margin { left: inset as i8, ..egui::Margin::ZERO };
             egui::Frame::new()
+                .outer_margin(margin)
                 .fill(accent.gamma_multiply(0.25))
-                .corner_radius(8)
-                .inner_margin(egui::Margin::symmetric(8, 5))
+                .corner_radius(10)
+                .inner_margin(10)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(text);
+                    ui.label(RichText::new("You").small().strong());
+                    if !text.is_empty() {
+                        ui.add(egui::Label::new(text).wrap());
+                    }
+                    if !attached.is_empty() {
+                        ui.horizontal_wrapped(|ui| {
+                            for (thumb, name) in attached {
+                                thumb.show(ui, 72.0).on_hover_text(name);
+                            }
+                        });
+                    }
                     if *with_view {
-                        ui.weak("+ view snapshot");
+                        ui.label(RichText::new("With a picture of the model").small().weak());
                     }
                 });
+            ui.add_space(4.0);
         }
         Item::Assistant { text } => {
-            ui.label(text);
+            ui.label(RichText::new("Claude").small().strong());
+            ui.add(egui::Label::new(text).wrap());
         }
         Item::Thinking { summary } => match summary {
             Some(s) => {
@@ -726,13 +941,29 @@ fn transcript_row(ui: &mut Ui, item: &Item) {
         }
         Item::Notice { text, error } => {
             if *error {
-                ui.colored_label(ui.visuals().error_fg_color, text);
+                problem(ui, text);
             } else {
                 ui.weak(text);
             }
         }
     }
     ui.add_space(2.0);
+}
+
+/// An error, whole: what to do first, then what the API said.
+fn problem(ui: &mut Ui, text: &str) {
+    let color = ui.visuals().error_fg_color;
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    egui::Frame::new().stroke(egui::Stroke::new(1.0, color)).corner_radius(8).inner_margin(10).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.add(egui::Label::new(RichText::new(first).strong()).wrap());
+        if !rest.is_empty() {
+            ui.add(egui::Label::new(RichText::new(rest).small().weak()).wrap());
+        }
+        if text.starts_with(oxy_claude::api::NO_CREDIT) && wide(ui, true, "Open the billing page") {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(oxy_claude::api::BILLING_PAGE));
+        }
+    });
 }
 
 /// "Sharing view with Claude" while the switch is on, and "Claude is
@@ -837,7 +1068,7 @@ pub(crate) fn demo(ed: &mut Editor, mode: &str) {
     if mode == "remote" || mode == "pairing" || mode == "connecting" {
         c.open = true;
         c.enabled = true;
-        c.key_hint = Some("sk-ant-…demo".into());
+        c.has_key = true;
         c.model = oxy_claude::DEFAULT_MODEL.into();
         c.page = Page::MyClaude;
         let r = &mut c.remote;
@@ -862,12 +1093,12 @@ pub(crate) fn demo(ed: &mut Editor, mode: &str) {
     }
     c.page = Page::ChatHere;
     c.model = oxy_claude::DEFAULT_MODEL.into();
-    c.key_hint = Some("sk-ant-…demo".into());
+    c.has_key = true;
     c.enabled = true;
     c.share_view = mode != "private";
-    c.show_setup = mode == "setup";
+    c.show_options = mode == "options";
     if mode == "setup" {
-        c.key_hint = None;
+        c.has_key = false;
         c.enabled = false;
         c.share_view = false;
         return;
@@ -875,6 +1106,7 @@ pub(crate) fn demo(ed: &mut Editor, mode: &str) {
     c.transcript.push(Item::User {
         text: "Add a torus above the sphere and drape a cloth over both".into(),
         with_view: c.share_view,
+        attached: Vec::new(),
     });
     c.transcript.push(Item::Thinking { summary: Some("Read the scene, add the torus, then set up cloth.".into()) });
     for (id, name, input, result) in [
@@ -904,6 +1136,27 @@ pub(crate) fn demo(ed: &mut Editor, mode: &str) {
     c.input = "Make the cloth silk and rebake".into();
     c.running = mode == "running" || mode == "closed";
     c.usage = (18_400, 1_200);
+    if mode == "error" {
+        c.input.clear();
+        c.transcript.push(Item::User { text: "Now make it silk".into(), with_view: false, attached: Vec::new() });
+        let body = r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}"#;
+        c.notice(oxy_claude::api::error_text(400, body), true);
+    }
+    if mode == "attached" {
+        let picture = |name: &str, clip_seconds, n: usize| {
+            let (w, h) = (320, 200);
+            let rgb: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, 140]).collect();
+            let bytes = crate::snapshot::encode_image(w, h, &rgb, crate::snapshot::Format::Jpeg).unwrap_or_default();
+            let one = oxy_claude::Picture { media_type: "image/jpeg", bytes, at_ms: None };
+            Attached {
+                thumb: Thumb::new(&image::RgbImage::from_raw(w, h, rgb).unwrap_or_default()),
+                send: oxy_claude::Attachment { name: name.into(), clip_seconds, pictures: vec![one; n] },
+                source: Some(name.into()),
+            }
+        };
+        c.attached = vec![picture("panther.jpg", None, 1), picture("turntable.mp4", Some(12.0), 12)];
+        c.input = "Shape her head like this".into();
+    }
 }
 
 #[cfg(test)]
@@ -981,7 +1234,7 @@ mod tests {
         assert!(ed.claude.open);
         assert_eq!(ed.claude.page, Page::Start);
         ed.claude.enabled = true;
-        ed.claude.key_hint = Some("sk-ant-…abcd".into());
+        ed.claude.has_key = true;
         ed.claude_open();
         assert_eq!(ed.claude.page, Page::ChatHere);
         ed.claude.page = Page::Start;

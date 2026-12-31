@@ -17,7 +17,7 @@
 //! lightens the cloth solve in steps (`Sim::set_lightness`) and restores it when there is time
 //! to spare. Lighter frames are marked in the cache, so a bake can still give the full quality.
 
-use super::{Cache, ClothTrack, HairTrack, Input, Sim, SimFrame, SimState, cache_changed};
+use super::{Cache, ClothTrack, HairTrack, Input, Sim, SimFrame, SimState, cache_changed, on_pool};
 use crate::editor::Editor;
 use oxy_doc::bake::Quantized;
 use std::collections::VecDeque;
@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 /// Solver states kept, so a change restarts from the frame on screen with its velocities.
 const STATES: usize = 24;
 /// Highest lightness level (`Sim::set_lightness`).
-const MAX_LIGHTNESS: u8 = 4;
+const MAX_LIGHTNESS: u8 = 3;
 /// Least time between two restarts while something is being dragged.
 const RESTART_EVERY: Duration = Duration::from_millis(120);
 
@@ -84,7 +84,7 @@ pub(crate) struct LiveStatus {
 fn worker(input: Input, stop: Arc<AtomicBool>, shared: Arc<Mutex<Shared>>) {
     let mut p = input.physics.clone();
     let Input { cloth, hair, bodies, .. } = input;
-    let mut sim = Sim::new(&p, cloth, hair, &bodies);
+    let mut sim = on_pool(|| Sim::new(&p, cloth, hair, &bodies, None, None));
     let mut done = 0u32;
     let mut epoch = 0u64;
     let mut states: VecDeque<(u32, SimState)> = VecDeque::new();
@@ -100,9 +100,10 @@ fn worker(input: Input, stop: Arc<AtomicBool>, shared: Arc<Mutex<Shared>>) {
         if let Some(r) = restart {
             p = r.input.physics.clone();
             let Input { cloth, hair, bodies, .. } = r.input;
-            sim = Sim::new(&p, cloth, hair, &bodies);
-            let held = states.iter().find(|(k, _)| *k == r.frame).map(|(_, s)| s);
-            sim.restore(held.unwrap_or(&r.fallback));
+            // From the first frame everything starts at rest, bodies in their new places.
+            let kept = states.iter().find(|(k, _)| *k == r.frame).map_or(&r.fallback, |(_, s)| s);
+            let from = (r.frame > 0).then_some(kept);
+            sim = on_pool(|| Sim::new(&p, cloth, hair, &bodies, from, Some(&sim)));
             sim.set_lightness(lightness);
             states.retain(|(k, _)| *k <= r.frame);
             if states.back().is_none_or(|(k, _)| *k != r.frame) {
@@ -120,7 +121,7 @@ fn worker(input: Input, stop: Arc<AtomicBool>, shared: Arc<Mutex<Shared>>) {
             continue;
         }
         let t0 = Instant::now();
-        let Some(frame) = sim.frame(done + 1) else {
+        let Some(frame) = on_pool(|| sim.frame(done + 1)) else {
             failed = true;
             if let Ok(mut s) = shared.lock() {
                 s.failed = Some("The live simulation became unstable; try more substeps or a higher quality".into());
@@ -215,9 +216,10 @@ impl Editor {
                 .iter()
                 .map(|c| ClothTrack {
                     piece: c.piece,
-                    rest: Arc::new(c.positions.clone()),
+                    rest: Arc::new(c.mesh.positions.clone()),
                     frames: Arc::new(Vec::new()),
-                    template: self.scene.get(c.piece).map(|piece| piece.mesh.clone()),
+                    template: c.mesh.clone(),
+                    original: c.original.clone(),
                 })
                 .collect(),
             hair: input
@@ -333,7 +335,7 @@ impl Editor {
                 .cloth
                 .iter()
                 .zip(&input.cloth)
-                .all(|(t, c)| t.piece == c.piece && t.rest.len() == c.positions.len())
+                .all(|(t, c)| t.piece == c.piece && t.rest.len() == c.mesh.vertex_count())
             && cache.hair.iter().zip(&input.hair).all(|(t, h)| t.piece == h.piece && t.rig.guides == h.rig.guides);
         if !same_pieces || p.start != cache.start || p.fps != cache.fps {
             // Different pieces or a different frame grid: start over.
@@ -350,11 +352,12 @@ impl Editor {
         let mut fallback = SimState::default();
         for (t, c) in cache.cloth.iter_mut().zip(&input.cloth) {
             Arc::make_mut(&mut t.frames).truncate(k as usize);
-            t.rest = Arc::new(c.positions.clone());
-            t.template = self.documents[self.active_document].scene.get(t.piece).map(|piece| piece.mesh.clone());
-            let x = if k == 0 { c.positions.clone() } else { t.frames[k as usize - 1].decode() };
+            t.rest = Arc::new(c.mesh.positions.clone());
+            t.template = c.mesh.clone();
+            t.original = c.original.clone();
+            let x = if k == 0 { c.mesh.positions.clone() } else { t.frames[k as usize - 1].decode() };
             let v = vec![glam::Vec3::ZERO; x.len()];
-            fallback.cloth.push((t.piece, x, v));
+            fallback.cloth.push((t.piece, x, v, Vec::new()));
         }
         for (t, h) in cache.hair.iter_mut().zip(&input.hair) {
             Arc::make_mut(&mut t.frames).truncate(k as usize);
@@ -394,7 +397,7 @@ mod tests {
     fn towel_scene(e: &mut Editor) -> (u64, u64) {
         let mut scene = Scene::new(Piece::new("Body", primitives::icosphere(2, 0.3)));
         let body = scene.pieces[0].id;
-        let mut towel = primitives::plane(10, 0.6);
+        let mut towel = primitives::plane(32, 0.6);
         let hung = towel.positions.iter().map(|p| Vec3::new(p.x, 0.9 + (p.z - 0.3), 0.4)).collect();
         towel.replace_positions(hung);
         let towel = Piece::new("Towel", towel);
@@ -430,8 +433,13 @@ mod tests {
         assert_eq!(e.timeline.frame, 1);
         // Playback never shows a frame the solver hasn't finished.
         let mut seen_waiting_or_moving = false;
+        // On a busy computer the solve is lightened to keep up, never before its seventh frame.
+        let mut full = 6;
         poll_until(&mut e, |e| {
             let c = e.timeline.cache.as_ref().unwrap();
+            if e.live_status().is_some_and(|s| s.lightness == 0) {
+                full = full.max(c.end);
+            }
             assert!(e.timeline.frame <= c.end, "playhead {} ahead of the solver {}", e.timeline.frame, c.end);
             c.end == 13
         });
@@ -448,7 +456,7 @@ mod tests {
         assert!(e.live_cache().is_some_and(|c| c.end == 13));
         e.anim_set_frame(9);
         assert_eq!(e.anim_posed_pieces(), vec![towel]);
-        // A bake of the same scene gives the same frames (same solver, full quality).
+        // A bake of the same scene gives the same frames (same solver) as long as live ran at full quality.
         e.physics_bake();
         let deadline = Instant::now() + Duration::from_secs(60);
         while e.job.is_some() && Instant::now() < deadline {
@@ -456,7 +464,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         let cache = e.timeline.cache.as_ref().unwrap();
-        for (f, x) in (2..=13).zip(&live) {
+        for (f, x) in (2..=full).zip(&live) {
             let b = cache.cloth_at(towel, f).unwrap();
             let worst = b.iter().zip(x).map(|(a, b)| a.distance(*b)).fold(0.0f32, f32::max);
             assert!(worst < 2e-3, "frame {f} differs by {worst}");
@@ -518,7 +526,7 @@ mod tests {
         let top = rest.iter().map(|p| p.y).fold(f32::MIN, f32::max);
         for level in 0..=MAX_LIGHTNESS {
             let Input { physics, cloth, hair, bodies, .. } = e.physics_input();
-            let mut sim = Sim::new(&physics, cloth, hair, &bodies);
+            let mut sim = Sim::new(&physics, cloth, hair, &bodies, None, None);
             sim.set_lightness(level);
             let mut last = None;
             for k in 1..=10 {
@@ -537,12 +545,14 @@ mod tests {
         }
         // Back to level 0 gives the settings' own quality again.
         let Input { physics, cloth, hair, bodies, .. } = e.physics_input();
-        let mut sim = Sim::new(&physics, cloth, hair, &bodies);
-        let base = sim.cloths[0].quality;
-        sim.set_lightness(4);
-        assert!(sim.cloths[0].quality.iterations < base.iterations && !sim.cloths[0].quality.self_collision);
+        let mut sim = Sim::new(&physics, cloth, hair, &bodies, None, None);
+        let quality = |sim: &Sim| sim.cloth.as_ref().unwrap().quality;
+        let base = quality(&sim);
+        sim.set_lightness(MAX_LIGHTNESS);
+        assert!(quality(&sim).iterations < base.iterations);
+        assert!(quality(&sim).self_collision, "folds never pass through each other, however light");
         sim.set_lightness(0);
-        assert_eq!(sim.cloths[0].quality, base);
+        assert_eq!(quality(&sim), base);
     }
 
     #[test]

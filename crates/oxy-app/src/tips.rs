@@ -14,6 +14,7 @@
 
 use crate::pose::{GizmoMode, Handle};
 use crate::settings::{PanelSide, QuickBar, ShelfPosition, UpdateMode};
+use crate::widgets::SwitchExt as _;
 use egui::{Pos2, Response, Ui};
 use oxy_render::MatcapPreset;
 use oxy_sculpt::{BrushKind, Falloff};
@@ -430,7 +431,7 @@ pub fn button_on_km(ui: &mut Ui, km: &crate::keymap::Keymap, enabled: bool, name
 }
 
 pub fn check_km(ui: &mut Ui, km: &crate::keymap::Keymap, on: &mut bool, name: &str, cmd: Cmd) -> Response {
-    hover(ui.checkbox(on, menu_text_km(km, name, cmd)), cmd.tip_in(km))
+    hover(ui.switch(on, menu_text_km(km, name, cmd)), cmd.tip_in(km))
 }
 
 pub fn menu_text_km(km: &crate::keymap::Keymap, name: &str, cmd: Cmd) -> String {
@@ -442,16 +443,25 @@ pub fn button(ui: &mut Ui, name: &str, cmd: Cmd) -> Response {
     hover(ui.button(menu_text(name, cmd)), cmd.tip())
 }
 
+/// A menu row with a picture in front of its name.
+pub fn icon_item(ui: &mut Ui, icon: crate::widgets::Icon, name: &str, cmd: Cmd) -> Response {
+    let side = egui::Vec2::splat(18.0);
+    let picture = egui::Atom::paint(side, move |ui, args| {
+        crate::widgets::paint_icon(ui.painter(), args.rect, icon, ui.visuals().text_color());
+    });
+    hover(ui.add(egui::Button::new((picture, menu_text(name, cmd)))), cmd.tip())
+}
+
 pub fn button_on(ui: &mut Ui, enabled: bool, name: &str, cmd: Cmd) -> Response {
     hover(ui.add_enabled(enabled, egui::Button::new(menu_text(name, cmd))), cmd.tip())
 }
 
 pub fn check(ui: &mut Ui, on: &mut bool, name: &str, cmd: Cmd) -> Response {
-    hover(ui.checkbox(on, menu_text(name, cmd)), cmd.tip())
+    hover(ui.switch(on, menu_text(name, cmd)), cmd.tip())
 }
 
 pub fn check_plain(ui: &mut Ui, on: &mut bool, label: &str, tip: &str) -> Response {
-    hover(ui.checkbox(on, label), tip)
+    hover(ui.switch(on, label), tip)
 }
 
 /// Top-level or nested menu whose button itself explains the menu.
@@ -677,12 +687,14 @@ pub fn gizmo_handle_tip(mode: GizmoMode, handle: Handle) -> &'static str {
         (GizmoMode::Rotate, Handle::Axis(1)) => "Drag along the green ring to turn around the Y axis. Shift snaps.",
         (GizmoMode::Rotate, Handle::Axis(2)) => "Drag along the blue ring to turn around the Z axis. Shift snaps.",
         (GizmoMode::Rotate, Handle::Center) => {
-            "Drag along the outer ring to turn around the view direction. Shift snaps."
+            "Drag along the dashed outer ring to turn around the view direction. Shift snaps."
         }
         (GizmoMode::Scale, Handle::Axis(0)) => "Drag to scale left and right. Masked parts stay put.",
         (GizmoMode::Scale, Handle::Axis(1)) => "Drag to scale up and down. Masked parts stay put.",
         (GizmoMode::Scale, Handle::Axis(2)) => "Drag to scale forward and back. Masked parts stay put.",
-        (GizmoMode::Scale, Handle::Center) => "Drag to scale evenly. Masked parts stay put.",
+        (GizmoMode::Scale, Handle::Center) => {
+            "Drag outward to grow, inward to shrink, evenly in all directions. Masked parts stay put."
+        }
         (GizmoMode::Move, Handle::Plane(_)) => "Drag to move in this plane (along both of its axes). Shift snaps.",
         (GizmoMode::Scale, Handle::Plane(_)) => "Drag to scale along both axes of this plane. Shift snaps.",
         (GizmoMode::Rotate, Handle::Plane(_)) => "Drag to spin around the view direction.",

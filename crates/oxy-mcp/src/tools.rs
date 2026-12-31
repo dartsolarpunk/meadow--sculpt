@@ -669,7 +669,7 @@ pub fn tool_defs() -> Vec<Value> {
             "Select brush",
             W,
             true,
-            "Select a brush by name or key (draw, clay, clay_strips, smooth, inflate, flatten, amplify, scene_project, pinch, crease, layer, grab, snake_hook, topological_move, polish, planar_trim, noise, mask, paint).",
+            "Select a brush by name or key (draw, clay, clay_strips, smooth, inflate, flatten, amplify, scene_project, pinch, crease, layer, grab, snake_hook, topological_move, polish, planar_trim, noise, sharp_crease, kelvin_grab, kelvin_twist, kelvin_scale, curve_move, mask, paint, paint_groups), or a tool from the same shelf (insert_primitive, tube, plane_clip, line_split, cut_away).",
             &json!({"name": {"type": "string"}}),
             &["name"],
         ),

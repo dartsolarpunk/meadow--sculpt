@@ -11,6 +11,7 @@
 
 use crate::collider::closest_on_triangle;
 use glam::Vec3;
+use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
 /// One dense vertex's anchor on the proxy: triangle, barycentric weights of its second and
@@ -83,7 +84,7 @@ pub fn nearest_points(from: &[Vec3], to: &[Vec3]) -> Vec<u32> {
     for (i, p) in to.iter().enumerate() {
         grid.entry(key(*p, cell)).or_default().push(i as u32);
     }
-    from.iter()
+    from.par_iter()
         .map(|&p| {
             ring_search(p, cell, &grid, |i| to[i as usize].distance_squared(p))
                 .unwrap_or_else(|| brute(to.len(), |i| to[i as usize].distance_squared(p)))

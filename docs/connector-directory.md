@@ -36,7 +36,7 @@ reviewers run every tool.
 |---|---|
 | Remote server over HTTPS | **Meets** once deployed (Cloudflare Workers) |
 | OAuth 2.0 for authenticated services; Claude's client details (401 + `resource_metadata`, RFC 9728/8414 metadata, DCR, PKCE S256, `claude.ai` callback and port-agnostic loopback for Claude Code, form-encoded `/token`, rotating refresh, `invalid_grant`) | **Meets** (tested locally, RFC 0092) |
-| Every tool has a `title` and `readOnlyHint` or `destructiveHint` | **Meets**: all 38 connector tools (and the 9 local-only ones) carry `title` and `annotations`; a test enforces it |
+| Every tool has a `title` and `readOnlyHint` or `destructiveHint` | **Meets**: all 40 connector tools (and the 9 local-only ones) carry `title` and `annotations`; a test enforces it |
 | Tool names ≤ 64 characters | **Meets** (longest exposed: `physics_apply_frame`, 19); a test enforces ≤ 64 |
 | Separate read and write tools | **Meets**: `physics` split into a read tool and write tools; deleting split out of `piece_edit` and `edit_strokes` |
 | No catch-all request tool | **Likely fails, by the owner's choice**: `run_command` and `run_menu` stay on the connector (marked destructive) so Claude can control everything; see [below](#run_command-and-run_menu-are-generic-command-runners) |
@@ -58,7 +58,7 @@ The connector offers exactly the Claude panel's tools: `oxy_mcp::tool_defs()`
 minus `HIDDEN_TOOLS` in `crates/oxy-app/src/claude_host.rs` (`screenshot`,
 `scene_state`, `changes`, `get_geometry`, `set_geometry`, `patch_geometry`,
 `get_viewport_state`, `set_viewport_image`, `clear_viewport_image`), served
-by `claude_host::mcp_tools()`. That is 38 tools, plus the relay's own
+by `claude_host::mcp_tools()`. That is 43 tools, plus the relay's own
 `meadow_status` while the app is away. The relay forwards the app's
 `tools/list` unchanged, so titles and annotations reach Claude as the app
 writes them.
@@ -110,9 +110,14 @@ user's sculpt data or files, even if undoable).
 | `run_command` | Run app command | D | no | generic command runner, kept (see below) |
 | `list_menus` | List menus | R | yes |  |
 | `run_menu` | Choose menu item | D | no | generic menu runner, kept (see below) |
+| `screen_controls` | List controls on screen | R | yes |  |
+| `use_control` | Use control on screen | D | no | presses or sets one control; the user's own are refused |
+| `viewport_gesture` | Press or drag in viewport | D | no | the tool in hand, worked by pointer |
 | `transform_piece` | Move, rotate or scale piece | D | no |  |
 | `piece_edit` | Edit piece | W | no | rename, show, hide, duplicate, solo |
 | `delete_piece` | Delete piece | D | no | split out of `piece_edit` |
+| `select_pieces` | Select whole objects | W | yes | picks objects; can put them in a new group |
+| `cloth_pins` | Paint cloth pins | D | no | strength 0 erases pins; undoable |
 | `physics_get` | Get physics settings | R | yes | split out of `physics` |
 | `physics_set` | Set physics settings or role | W | yes | settings or a piece's role; undoable |
 | `physics_playback` | Play physics or stop bake | W | yes | play, pause, frame, stop_bake; changes no piece |
@@ -177,6 +182,10 @@ annotated **destructive**, with their descriptions saying that a command may
 change or remove the user's work. `list_commands` and `list_menus` are
 read-only. That is honest, and Claude asks before each call unless the user
 allows the tool.
+
+`use_control` and `viewport_gesture` are the same kind of tool: they work the
+interface itself, so the owner's "every tool" holds for panels and hand tools
+too. What was said for the runners goes for them, below included.
 
 **For a directory listing this likely still fails.** The review criteria
 reject the "catch-all request tool" shape ("Don't ship a catch-all

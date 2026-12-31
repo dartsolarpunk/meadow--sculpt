@@ -12,6 +12,11 @@
 //! is the opposite of what a selection means to most people, so finishing
 //! turns the mask round: only what was selected can then be changed. Opening
 //! the tool again turns it back.
+//!
+//! With the pointer (`Editor::select_objects`) the tool picks whole objects instead: a tap or a
+//! box picks them, Add keeps what was picked, and a group can be picked as one. The picked
+//! objects are the active piece and `piece_pick`, the same pick as in the Pieces list, so the
+//! transform handles, groups, Join and the cloth window all work on them.
 
 use crate::editor::{Drag, Editor, PointerButton, SelectAction, SelectShape};
 use glam::{Vec2, Vec3};
@@ -85,17 +90,144 @@ impl Editor {
         self.gizmo = None;
         self.select_curve = None;
         self.select_tool = true;
+        if self.select_objects {
+            self.status = self.select_hint().into();
+            return;
+        }
+        self.show_part_selection();
+        self.status = self.select_hint().into();
+    }
+
+    /// Show the active piece's selected part, to change it.
+    fn show_part_selection(&mut self) {
         self.view.show_mask = true;
         // Sculpting in a selection turned the mask round; show the selection again.
         let id = self.scene.active().id;
         if self.selection_outside.take() == Some(id) && self.has_selection() {
             self.invert_mask();
         }
+    }
+
+    /// Whether the Select tool's pointer is picking objects.
+    pub fn pointer_picking(&self) -> bool {
+        self.select_objects && self.select_tool_active()
+    }
+
+    /// Switch the Select tool between the pointer (whole objects) and shapes (part of one).
+    pub fn set_select_objects(&mut self, on: bool) {
+        if self.select_objects == on {
+            return;
+        }
+        if self.select_tool && self.has_selection() && on {
+            // As when the tool is left: only the selected part can change.
+            self.invert_mask();
+            self.selection_outside = Some(self.scene.active().id);
+        }
+        self.select_objects = on;
+        if self.select_tool && !on {
+            self.show_part_selection();
+        }
         self.status = self.select_hint().into();
+    }
+
+    /// The pointer picked object `i` (with its group, if whole groups are picked).
+    pub fn pick_object(&mut self, i: usize, combine: SelectCombine) {
+        let Some(id) = self.scene.pieces.get(i).map(|p| p.id) else { return };
+        let group = self.select_groups.then(|| self.scene.group_of(id)).flatten();
+        let ids: Vec<u64> = match group {
+            Some(g) => self.scene.pieces_in_group(g),
+            None => vec![id],
+        };
+        // Tapping a picked object again while adding takes it out.
+        let had = self.selected_piece_ids();
+        let combine = if combine == SelectCombine::Add && ids.iter().all(|i| had.contains(i)) {
+            SelectCombine::Remove
+        } else {
+            combine
+        };
+        self.pick_objects(&ids, combine);
+        if combine == SelectCombine::New {
+            self.selected_group = group;
+        }
+    }
+
+    /// Pick `ids`: instead of, besides or out of what is picked. At least one object stays
+    /// picked, since the tools always have one to work on.
+    pub fn pick_objects(&mut self, ids: &[u64], combine: SelectCombine) {
+        let ids: Vec<u64> = ids.iter().copied().filter(|&id| self.scene.get(id).is_some_and(|p| p.visible)).collect();
+        let mut picked = self.selected_piece_ids();
+        match combine {
+            SelectCombine::New => picked = ids,
+            SelectCombine::Add => {
+                picked.extend(ids.iter().filter(|id| !picked.contains(id)).copied().collect::<Vec<_>>())
+            }
+            SelectCombine::Remove => picked.retain(|id| !ids.contains(id)),
+        }
+        let Some((&first, rest)) = picked.split_first() else {
+            self.status = "One object always stays picked. Tap another one to pick that instead.".into();
+            return;
+        };
+        if let Some(i) = self.scene.index_of(first) {
+            self.scene.set_active(i);
+        }
+        self.piece_pick = rest.to_vec();
+        self.piece_select_anchor = Some(first);
+        self.selected_group = None;
+        self.status = match rest.len() {
+            0 => format!("Picked {}", self.scene.active().name),
+            n => format!("{} objects picked", n + 1),
+        };
+    }
+
+    /// A tap or box with the pointer is done.
+    fn finish_objects(&mut self, combine: SelectCombine, points: &[Vec2], tapped: bool) {
+        if tapped {
+            let (o, d) = self.camera.ray(self.canvas_local(points[0]), self.canvas_size());
+            match self.pick_piece(o, d) {
+                Some((i, _)) => self.pick_object(i, combine),
+                None if combine == SelectCombine::New => {
+                    self.piece_pick.clear();
+                    self.selected_group = None;
+                    self.status = self.select_hint().into();
+                }
+                None => {}
+            }
+            return;
+        }
+        let origin = Vec2::new(self.canvas[0], self.canvas[1]);
+        let (a, b) = (points[0] - origin, points[points.len() - 1] - origin);
+        let (min, max) = (a.min(b), a.max(b));
+        let (camera, size) = (self.camera, self.canvas_size());
+        // An object is in the box when any of its surface is.
+        let ids: Vec<u64> = self
+            .scene
+            .pieces
+            .iter()
+            .filter(|p| {
+                p.visible
+                    && p.mesh
+                        .positions
+                        .par_iter()
+                        .any(|&v| camera.project(v, size).is_some_and(|s| s.cmpge(min).all() && s.cmple(max).all()))
+            })
+            .map(|p| p.id)
+            .collect();
+        if ids.is_empty() {
+            self.status = "No object in that box. Draw it over the objects you want.".into();
+            return;
+        }
+        self.pick_objects(&ids, combine);
     }
 
     /// What to do next in the viewport, for the current shape.
     pub fn select_hint(&self) -> &'static str {
+        if self.select_objects {
+            return match self.select_combine {
+                SelectCombine::New => "Tap an object to pick it, or drag a box over several",
+                SelectCombine::Add => "Tap each object to add it; tap it again to take it out",
+                SelectCombine::Remove => "Tap a picked object to take it out",
+            };
+        }
         match self.selection_shape {
             SelectShape::Rectangle => "Drag a box over the part you want",
             SelectShape::Lasso => "Draw around the part you want",
@@ -109,6 +241,15 @@ impl Editor {
     /// selected part can be changed.
     pub fn finish_select_tool(&mut self) {
         self.select_tool = false;
+        if self.select_objects {
+            let n = self.selected_piece_ids().len();
+            self.status = if n > 1 {
+                format!("{n} objects picked: Transform moves them together")
+            } else {
+                format!("Working on {}", self.scene.try_active().map_or("nothing", |p| p.name.as_str()))
+            };
+            return;
+        }
         if self.has_selection() {
             self.invert_mask();
             self.selection_outside = Some(self.scene.active().id);
@@ -127,12 +268,16 @@ impl Editor {
 
     /// Leave the Select tool and put the transform handles on the selection.
     pub fn move_selection(&mut self) {
-        if self.has_selection() {
+        if self.has_selection() || self.select_objects {
             self.finish_select_tool();
         }
         self.select_tool = false;
         self.gizmo = Some(crate::pose::GizmoMode::Combined);
-        self.status = "Drag the handles: only the selected part moves".into();
+        self.status = if self.select_objects {
+            "Drag the handles: everything picked moves together".into()
+        } else {
+            "Drag the handles: only the selected part moves".into()
+        };
     }
 
     /// Nothing selected and nothing held still, whichever way round it was.
@@ -199,7 +344,7 @@ impl Editor {
         self.drag = Drag::Select {
             action: SelectAction::Area(combine),
             points: vec![p],
-            shape: self.selection_shape,
+            shape: if self.select_objects { SelectShape::Rectangle } else { self.selection_shape },
             click_group: None,
             pan_from: None,
         };
@@ -228,7 +373,12 @@ impl Editor {
     /// The shape is drawn: select what is in it.
     pub(crate) fn finish_area(&mut self, combine: SelectCombine, points: &[Vec2], shape: SelectShape) {
         let tap = TAP_PT * self.pixels_per_point.max(0.1);
-        if points.len() < 2 || points.iter().all(|p| p.distance(points[0]) < tap) {
+        let tapped = points.len() < 2 || points.iter().all(|p| p.distance(points[0]) < tap);
+        if self.select_objects {
+            self.finish_objects(combine, points, tapped);
+            return;
+        }
+        if tapped {
             if !self.tap_picks_piece(points[0]) {
                 self.status = self.select_hint().into();
             }

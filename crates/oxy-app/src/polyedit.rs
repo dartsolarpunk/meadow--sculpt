@@ -2535,6 +2535,7 @@ impl Editor {
             (GizmoMode::Rotate, Handle::Axis(a)) => layout.rings.as_ref().and_then(|r| r.tangent_at(a, local)),
             (GizmoMode::Rotate, Handle::Center) => Some(local - layout.center),
             (_, Handle::Axis(a)) => layout.axes[a].map(|e| e - layout.center),
+            (GizmoMode::Scale, Handle::Center) => layout.scale_grab(local),
             _ => None,
         };
         let size = self.canvas_size();
@@ -3592,17 +3593,17 @@ mod tests {
         e.undo();
         assert_eq!(e.poly_selection(), &[front]);
 
-        // Shift+drag the even-scale circle: inset.
+        // Shift+drag the even-scale ring: inset.
         let mut e = editor();
         start(&mut e);
         let front = face_towards(&e, Vec3::Z);
         e.poly_toggle_pick(Some(Element::Face(front, [0, 0])));
         e.gizmo = Some(GizmoMode::Combined);
         let layout = e.gizmo_layout().unwrap();
-        let ring = layout.center + Vec2::new(layout.scale_ring.unwrap(), 0.0);
+        let ring = layout.center + Vec2::splat(layout.scale_ring.unwrap() * std::f32::consts::FRAC_1_SQRT_2);
         assert_eq!(layout.pick(ring, 6.0), Some(crate::pose::Handle::ScaleAll));
         e.modifiers.shift = true;
-        drag(&mut e, ring, ring - Vec2::new(60.0, 0.0));
+        drag(&mut e, ring, ring.lerp(layout.center, 0.4));
         e.modifiers.shift = false;
         let c = cage(&e);
         assert_eq!(c.faces.len(), 10, "inset rim of four faces");

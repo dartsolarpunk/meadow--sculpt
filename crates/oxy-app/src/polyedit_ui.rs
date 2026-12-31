@@ -3,6 +3,7 @@
 use crate::editor::{Drag, Editor};
 use crate::panel_kit::FitScreen;
 use crate::polyedit::{EdgeAction, ElementMode, FaceAction, Pending, PointAction, PolyAreaTool, outline_edges};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, RichText, Stroke};
 use glam::{Vec2, Vec3};
 use oxy_mesh::polyedit::{EdgeReach, Reach, face_normal};
@@ -106,7 +107,7 @@ fn poly_edit_body(ui: &mut egui::Ui, ed: &mut Editor, subdivide: &mut Option<(u3
         if let Some(pe) = &mut ed.poly_edit
             && pe.area_tool != PolyAreaTool::Off
         {
-            ui.checkbox(&mut pe.area_front_only, "Front only")
+            ui.switch(&mut pe.area_front_only, "Front only")
                 .on_hover_text("Limit this area selection to visible elements. Turn off to select through the piece.");
         }
     }
@@ -186,7 +187,7 @@ fn poly_edit_body(ui: &mut egui::Ui, ed: &mut Editor, subdivide: &mut Option<(u3
     // Soft selection: the gizmo also moves points near the pick.
     if let Some(pe) = ed.poly_edit.as_mut() {
         ui.horizontal(|ui| {
-            ui.checkbox(&mut pe.soft, "Soft selection").on_hover_text(
+            ui.switch(&mut pe.soft, "Soft selection").on_hover_text(
                 "The gizmo also moves points near what's picked, less the further they are, for smooth bulges and bends instead of sharp steps. The dots show how much each moves.",
             );
         });
@@ -242,7 +243,7 @@ fn poly_edit_body(ui: &mut egui::Ui, ed: &mut Editor, subdivide: &mut Option<(u3
                 });
                 ui.end_row();
                 ui.label("");
-                ui.checkbox(&mut pe.each, "Each face on its own").on_hover_text(
+                ui.switch(&mut pe.each, "Each face on its own").on_hover_text(
                     "Extrude, inset and bevel every face separately, instead of touching faces as one block",
                 );
                 ui.end_row();
@@ -292,7 +293,7 @@ fn poly_edit_body(ui: &mut egui::Ui, ed: &mut Editor, subdivide: &mut Option<(u3
             }
         }
         if pe.edge_action == EdgeAction::InsertLoop {
-            ui.checkbox(&mut pe.loop_pair, "Two loops").on_hover_text(
+            ui.switch(&mut pe.loop_pair, "Two loops").on_hover_text(
                 "Cut two loops at once, the same distance in from each end of the edge; dragging moves them together, in or out. Shift+click puts them at thirds.",
             );
         }
@@ -393,7 +394,7 @@ fn poly_edit_body(ui: &mut egui::Ui, ed: &mut Editor, subdivide: &mut Option<(u3
     ui.add_space(4.0);
     egui::Grid::new("poly_edit_options").num_columns(2).show(ui, |ui| {
         ui.label("Symmetry");
-        ui.checkbox(&mut pe.mirror, "Mirror across X")
+        ui.switch(&mut pe.mirror, "Mirror across X")
             .on_hover_text("Do the same to the matching faces on the other side of the piece's X symmetry plane");
         ui.end_row();
     });

@@ -140,6 +140,8 @@
 //!   and bits 5–6 hold horizontal and vertical flips. Earlier readers ignore
 //!   those bits.
 //! - `RROT` (optional): f32 fine rotation in radians for the immediately preceding REFI.
+//! - `PHPN` (optional, after `PHYS`): painted cloth pins, a byte per vertex of each painted
+//!   body, and which body pins which cloth; see [`crate::physics`]. Older readers skip it.
 //! - `PBAK` (optional, after `PHYS`): baked physics frames with a stamp of the scene they
 //!   were baked from; see [`crate::bake`] for the layout. A stamp that doesn't match the
 //!   file's own pieces and `PHYS` loads the bake as stale. Older readers skip it.
@@ -626,6 +628,9 @@ pub fn encode(scene: &SceneData) -> Vec<u8> {
     }
     if let Some(physics) = &scene.physics {
         sections.push((*b"PHYS", physics.encode(scene.pieces.len())));
+        if let Some(pins) = physics.encode_pins(scene.pieces.len()) {
+            sections.push((*b"PHPN", pins));
+        }
     }
     if let Some(bake) = &scene.physics_bake {
         sections.push((*b"PBAK", bake.encode(bake_stamp(scene))));
@@ -1456,10 +1461,12 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         let viewport_appearance = &tag == b"VAPP";
         let matcap_colors = &tag == b"MCOL";
         let physics = &tag == b"PHYS";
+        let physics_pins = &tag == b"PHPN";
         let physics_bake = &tag == b"PBAK";
         let piece_groups = &tag == b"GRPS";
         let optional = piece_groups
             || physics
+            || physics_pins
             || physics_bake
             || morph
             || render_material
@@ -1494,6 +1501,10 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
         }
         if physics && (raw_len > crate::physics::MAX_BYTES as u64 || scene.physics.is_some()) {
             log::warn!("ignoring oversized or repeated scene physics");
+            continue;
+        }
+        if physics_pins && (raw_len > crate::physics::MAX_PINS_BYTES || scene.physics.is_none()) {
+            log::warn!("ignoring oversized or orphaned painted pins");
             continue;
         }
         if piece_groups && (raw_len > crate::groups::MAX_BYTES || groups.is_some()) {
@@ -2151,6 +2162,12 @@ pub fn decode_with_budget(data: &[u8], mut remaining: u64) -> Result<SceneData> 
                 Some(saved) => scene.physics = Some(saved),
                 None => log::warn!("ignoring unsupported or damaged scene physics"),
             },
+            b"PHPN" => {
+                let n = scene.pieces.len();
+                if !scene.physics.as_mut().is_some_and(|p| p.decode_pins(&raw, n)) {
+                    log::warn!("ignoring unsupported or damaged painted pins");
+                }
+            }
             b"PBAK" => match crate::bake::SavedBake::decode(&raw, scene.pieces.len()) {
                 Some((saved, stamp)) => {
                     bake_stamp_read = Some(stamp);
@@ -2209,7 +2226,12 @@ pub fn bake_stamp(scene: &SceneData) -> u64 {
         b.update(&(bytes.len() as u64).to_le_bytes());
     };
     match &scene.physics {
-        Some(physics) => feed(&physics.encode(scene.pieces.len())),
+        Some(physics) => {
+            feed(&physics.encode(scene.pieces.len()));
+            if let Some(pins) = physics.encode_pins(scene.pieces.len()) {
+                feed(&pins);
+            }
+        }
         None => feed(b"no physics"),
     }
     for p in &scene.pieces {

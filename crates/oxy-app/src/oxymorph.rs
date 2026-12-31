@@ -1,6 +1,7 @@
 //! OxyMorph (RFC 0056): sculpt and mix two editable variants.
 
 use crate::panel_kit::FitScreen;
+use crate::widgets::SwitchExt as _;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
@@ -1203,16 +1204,16 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor, ui_action: &mut Optio
                 action = Some(Action::Bind);
             }
             ui.separator();
-            ui.add_enabled(ready, egui::Checkbox::new(&mut compare, "Compare A / Mix / B"))
+            ui.add_enabled(ready, crate::widgets::Switch::new(&mut compare, "Compare A / Mix / B"))
                 .on_hover_text("Sculpt A and B in the outer panes. Paint the mix in the center.");
             show_mix |= compare;
-            ui.add_enabled(ready && !compare, egui::Checkbox::new(&mut show_mix, "Preview mix"));
+            ui.add_enabled(ready && !compare, crate::widgets::Switch::new(&mut show_mix, "Preview mix"));
             if show_mix {
                 ui.add(egui::Slider::new(&mut mix, 0.0..=1.0).text("Mix (A to B)"));
                 ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut blend_paint, "Blend vertex paint")
+                    ui.switch(&mut blend_paint, "Blend vertex paint")
                         .on_hover_text("Paint follows the same pins as the shape.");
-                    ui.checkbox(&mut blend_material, "Blend materials")
+                    ui.switch(&mut blend_material, "Blend materials")
                         .on_hover_text("The whole result follows the mix slider.");
                 });
                 ui.horizontal(|ui| {
@@ -1233,7 +1234,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor, ui_action: &mut Optio
                     ui.add(egui::Slider::new(&mut strength, 0.0..=1.0).text("Strength"));
                 }
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut show_map, "Show paint map")
+                    ui.switch(&mut show_map, "Show paint map")
                         .on_hover_text("Blue pins A, orange pins B, and gray follows the global mix.");
                     if ui.add_enabled(!state.undo.is_empty(), egui::Button::new("Undo paint")).clicked() {
                         action = Some(Action::PaintHistory { redo: false });

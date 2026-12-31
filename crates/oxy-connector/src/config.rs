@@ -1,6 +1,7 @@
 //! The relay address the user typed, and the device token kept on disk.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Where the app connects: the relay's WebSocket for devices.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +96,19 @@ pub struct DeviceStore {
 }
 
 pub const FILE_NAME: &str = "claude_connector_device";
+/// The one-time pairing code being shown, kept until it is used or runs out.
+pub const CODE_FILE_NAME: &str = "claude_connector_code";
+
+/// A pairing code that was shown and may not have been used yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedCode {
+    pub code: String,
+    /// On the clock, not since the app started: a tablet sleeps, and the app
+    /// may be closed behind the browser the code is typed into.
+    pub expires: SystemTime,
+    /// Claude apps paired when the code was made. One more means it was used.
+    pub grants: usize,
+}
 
 /// The relay's device token shape: `msd_<32 hex>_<64 hex>`.
 pub fn valid_device_token(token: &str) -> bool {
@@ -125,28 +139,35 @@ impl DeviceStore {
         if !valid_device_token(token) {
             return Err(std::io::Error::other("not a device token"));
         }
-        let dir = self.path.parent().ok_or_else(|| std::io::Error::other("no folder"))?;
-        std::fs::create_dir_all(dir)?;
-        let tmp = self.path.with_extension("tmp");
-        {
-            use std::io::Write;
-            let mut options = std::fs::OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            let mut file = options.open(&tmp)?;
-            file.write_all(format!("{}\n{token}\n", relay.mcp_url).as_bytes())?;
-            file.sync_all()?;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-        }
-        std::fs::rename(&tmp, &self.path)
+        write_private(&self.path, &format!("{}\n{token}\n", relay.mcp_url))
+    }
+
+    fn code_path(&self) -> PathBuf {
+        self.path.with_file_name(CODE_FILE_NAME)
+    }
+
+    /// Keep `code` (or, with `None`, forget the kept one).
+    pub fn save_code(&self, relay: &RelayUrl, code: Option<&SavedCode>) -> std::io::Result<()> {
+        let path = self.code_path();
+        let Some(c) = code else {
+            return match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            };
+        };
+        let expires = c.expires.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        write_private(&path, &format!("{}\n{}\n{expires}\n{}\n", relay.mcp_url, c.code, c.grants))
+    }
+
+    /// The kept code for `relay`, while it still works.
+    pub fn load_code(&self, relay: &RelayUrl, now: SystemTime) -> Option<SavedCode> {
+        let text = std::fs::read_to_string(self.code_path()).ok()?;
+        let mut lines = text.lines().map(str::trim);
+        let saved_for = lines.next()?;
+        let code = lines.next()?.to_owned();
+        let expires = UNIX_EPOCH.checked_add(Duration::from_secs(lines.next()?.parse().ok()?))?;
+        let grants = lines.next()?.parse().ok()?;
+        (saved_for == relay.mcp_url && !code.is_empty() && expires > now).then_some(SavedCode { code, expires, grants })
     }
 
     pub fn clear(&self) -> std::io::Result<()> {
@@ -154,8 +175,35 @@ impl DeviceStore {
             let _ = std::fs::write(&self.path, vec![0u8; meta.len() as usize]);
             std::fs::remove_file(&self.path)?;
         }
+        let _ = std::fs::remove_file(self.code_path());
         Ok(())
     }
+}
+
+/// Replace `path` in one step with a file only this user can read.
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    let dir = path.parent().ok_or_else(|| std::io::Error::other("no folder"))?;
+    std::fs::create_dir_all(dir)?;
+    let tmp = path.with_extension("tmp");
+    {
+        use std::io::Write;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&tmp)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(&tmp, path)
 }
 
 #[cfg(test)]
@@ -208,8 +256,20 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(store.path()).unwrap().permissions().mode() & 0o777, 0o600);
         }
+        // The code being shown is kept the same way, until it runs out.
+        let now = SystemTime::now();
+        let expires = UNIX_EPOCH + Duration::from_secs(now.duration_since(UNIX_EPOCH).unwrap().as_secs() + 600);
+        let code = SavedCode { code: "ABCD-EFGH".into(), expires, grants: 1 };
+        store.save_code(&relay, Some(&code)).unwrap();
+        assert_eq!(store.load_code(&relay, now), Some(code.clone()));
+        assert_eq!(store.load_code(&other, now), None);
+        assert_eq!(store.load_code(&relay, expires), None);
+        store.save_code(&relay, None).unwrap();
+        store.save_code(&relay, None).unwrap();
+        assert_eq!(store.load_code(&relay, now), None);
+        store.save_code(&relay, Some(&code)).unwrap();
         store.clear().unwrap();
-        assert!(store.load(&relay).is_none());
+        assert!(store.load(&relay).is_none() && store.load_code(&relay, now).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -24,7 +24,7 @@
 
 use crate::editor::{Drag, Editor, JobResult};
 use glam::{Vec2, Vec3};
-use meadow_sim::{Cloth, Collider, Embedding, Environment, Fabric, Hair, HairParams, Preset, Quality, Wind};
+use meadow_sim::{Environment, Fabric, Preset, Wind};
 use oxy_doc::Piece;
 use oxy_doc::bake::{ClothBake, HairBake, Quantized, SavedBake};
 use oxy_doc::physics::{ClothRole, HairRole, Physics, Role};
@@ -37,17 +37,16 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+mod cases;
 mod live;
+mod sim;
+
+use sim::{BodyInput, ClothInput, HairInput, Sim, SimFrame, SimState, on_pool, refined};
+pub(crate) use sim::{PROXY_ABOVE, finer};
 
 /// Points per simulated fur guide.
 const STRAND_POINTS: usize = 8;
-const QUALITY: [Quality; 3] = [Quality::REALTIME, Quality::BALANCED, Quality::HIGH];
-/// Cloth pieces with more vertices than this are simulated as a decimated proxy whose motion
-/// is carried back to every vertex (`meadow_sim::Embedding`).
-pub(crate) const PROXY_ABOVE: usize = 60_000;
-/// Triangle budget of that proxy (about 15,000 vertices).
-const PROXY_TRIANGLES: usize = 30_000;
-
 /// What the timeline knows: the cache, the frame on screen and playback state.
 pub(crate) struct Timeline {
     pub frame: u32,
@@ -122,6 +121,8 @@ struct Run {
 struct Preview {
     generation: u64,
     cloth: Vec<(u64, Arc<Vec<Vec3>>)>,
+    /// The mesh those positions are for, per cloth piece.
+    meshes: Vec<(u64, Arc<Mesh>)>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -149,7 +150,20 @@ struct ClothTrack {
     rest: Arc<Vec<Vec3>>,
     /// Frames after the first (the first is the rest pose).
     frames: Arc<Vec<Quantized>>,
-    template: Option<Mesh>,
+    /// The mesh the positions are for: the piece's, or the finer one it was simulated on.
+    template: Mesh,
+    /// Where the piece's own vertices are in the template, if that is a finer one.
+    original: Option<Arc<Vec<u32>>>,
+}
+
+impl ClothTrack {
+    /// The piece's own vertices out of all the simulated ones.
+    fn own(&self, x: Vec<Vec3>) -> Vec<Vec3> {
+        match &self.original {
+            Some(own) => own.iter().map(|&i| x.get(i as usize).copied().unwrap_or_default()).collect(),
+            None => x,
+        }
+    }
 }
 
 struct HairTrack {
@@ -199,30 +213,13 @@ pub struct Outcome {
     cancelled: bool,
 }
 
-struct ClothInput {
-    piece: u64,
-    positions: Vec<Vec3>,
-    triangles: Vec<[u32; 3]>,
-    pins: Vec<f32>,
-    role: ClothRole,
-    thickness: f32,
-}
-
-struct HairInput {
-    piece: u64,
-    coat: Arc<Coat>,
-    mesh: Arc<Mesh>,
-    rig: GuideRig,
-    role: HairRole,
-}
-
 struct Input {
     document: u64,
     physics: Physics<u64>,
     sources: Vec<(u64, [u64; 3], usize)>,
     cloth: Vec<ClothInput>,
     hair: Vec<HairInput>,
-    bodies: Vec<(Vec<Vec3>, Vec<[u32; 3]>)>,
+    bodies: Vec<BodyInput>,
 }
 
 fn versions(piece: &Piece) -> [u64; 3] {
@@ -330,251 +327,6 @@ pub(crate) fn can_be(piece: &Piece, role: Role) -> bool {
     }
 }
 
-/// The solvers set up for one scene, stepped a frame at a time: the bake runs it over the whole
-/// range, and live playback (`live`) steps it just ahead of the playhead.
-pub(crate) struct Sim {
-    env: Environment,
-    dt: f32,
-    steps: u32,
-    h: f32,
-    cloth_in: Vec<ClothInput>,
-    cloths: Vec<Cloth>,
-    /// Dense pieces run on a decimated proxy: its embedding in the full mesh, per piece.
-    proxies: Vec<Option<Embedding>>,
-    hair_in: Vec<HairInput>,
-    hairs: Vec<Hair>,
-    hair_rest: Vec<Vec<Vec<Vec3>>>,
-    /// The solver quality the settings ask for, per cloth (live playback may run lighter).
-    base_quality: Vec<Quality>,
-    field: Vec<Vec3>,
-}
-
-/// One simulated frame: every cloth piece's positions on its full mesh and every hair piece's
-/// guide headings.
-pub(crate) struct SimFrame {
-    pub cloth: Vec<Vec<Vec3>>,
-    pub hair: Vec<Vec<Vec2>>,
-}
-
-/// The moving part of a simulation (positions and velocities), to carry it into a rebuilt
-/// `Sim` when settings or colliders change during live playback.
-#[derive(Clone, Default)]
-pub(crate) struct SimState {
-    cloth: Vec<(u64, Vec<Vec3>, Vec<Vec3>)>,
-    hair: Vec<(u64, Vec<Vec3>, Vec<Vec3>)>,
-}
-
-impl Sim {
-    fn new(
-        p: &Physics<u64>,
-        cloth_in: Vec<ClothInput>,
-        hair_in: Vec<HairInput>,
-        bodies: &[(Vec<Vec3>, Vec<[u32; 3]>)],
-    ) -> Self {
-        let env = environment(p);
-        let fps = f32::from(p.fps.max(1));
-        let dt = 1.0 / fps;
-        // Enough steps that each is no longer than the solvers' 1/60 s tuning, times the substeps.
-        let steps = (u32::from(p.substeps.max(1)) * (60.0 / fps).ceil().max(1.0) as u32).max(1);
-        let h = dt / steps as f32;
-        let mut cloths = Vec::new();
-        let mut proxies: Vec<Option<Embedding>> = Vec::new();
-        let mut base_quality = Vec::new();
-        for c in &cloth_in {
-            let (positions, triangles, pins, proxy) = if c.positions.len() > PROXY_ABOVE {
-                let coarse =
-                    oxy_topo::decimate(&Mesh::new(c.positions.clone(), c.triangles.clone()), PROXY_TRIANGLES).to_data();
-                let embedding = Embedding::new(&c.positions, &coarse.positions, &coarse.triangles);
-                let nearest = meadow_sim::nearest_points(&coarse.positions, &c.positions);
-                let pins = nearest.iter().map(|&i| c.pins.get(i as usize).copied().unwrap_or(0.0)).collect::<Vec<_>>();
-                (coarse.positions, coarse.triangles, pins, Some(embedding))
-            } else {
-                (c.positions.clone(), c.triangles.clone(), c.pins.clone(), None)
-            };
-            proxies.push(proxy);
-            let mut fabric = cloth_fabric(&c.role);
-            fabric.margin = c.thickness;
-            fabric.thickness = c.thickness * 0.5;
-            let mut quality = QUALITY[usize::from(p.quality.min(2))];
-            quality.self_collision = c.role.self_collision;
-            base_quality.push(quality);
-            let edge = mean_edge(&positions, &triangles).max(1e-6);
-            let mut cloth = Cloth::new(positions, triangles, fabric, quality);
-            cloth.gravity = env.gravity;
-            cloth.up = env.up;
-            cloth.ground = env.ground.map(|g| g - c.thickness);
-            cloth.air_drag = env.air_drag;
-            cloth.collision_reach = 2.0 * edge;
-            let cell = 4.0 * c.thickness + cloth.collision_reach;
-            for (bp, bt) in bodies {
-                cloth.add_collider(Collider::new(bp, bt, cell));
-            }
-            cloth.pin_weights(&pins);
-            cloths.push(cloth);
-        }
-        let mut hairs = Vec::new();
-        let mut hair_rest = Vec::new();
-        for hi in &hair_in {
-            let rest = hi.rig.rest_strands(&hi.coat, &hi.mesh);
-            let mean = hi.rig.lengths.iter().sum::<f32>() / hi.rig.len().max(1) as f32;
-            let r = hi.role;
-            let params = HairParams {
-                gravity: env.gravity,
-                damping: 1.0 - 0.5 * r.damping.clamp(0.0, 1.0),
-                // Pulled back to the groom a little each substep: soft fur blows over, stiff fur shivers.
-                rest_shape: 0.004 + 0.25 * r.stiffness * r.stiffness,
-                rest_shape_root: 1.0,
-                rest_shape_tip: 0.15,
-                bend_compliance: 2e-4 + (1.0 - r.stiffness) * 1e-2,
-                collision_radius: 0.03 * mean,
-                wind_drag: 0.8 * r.wind_response,
-                air_drag: env.air_drag,
-                substeps: 2,
-                ..HairParams::default()
-            };
-            let mut hair = Hair::new(&rest, params);
-            if r.collide {
-                let cell = (0.5 * mean).max(1e-4);
-                hair.add_collider(Collider::new(&hi.mesh.positions, &hi.mesh.triangles, cell));
-                for (bp, bt) in bodies {
-                    hair.add_collider(Collider::new(bp, bt, cell));
-                }
-            }
-            hairs.push(hair);
-            hair_rest.push(rest);
-        }
-        Self {
-            env,
-            dt,
-            steps,
-            h,
-            cloth_in,
-            cloths,
-            proxies,
-            hair_in,
-            hairs,
-            hair_rest,
-            base_quality,
-            field: Vec::new(),
-        }
-    }
-
-    /// A cloth's positions on its full mesh (through the proxy, pinned vertices exactly in place).
-    fn dense(&self, i: usize) -> Vec<Vec3> {
-        let x = &self.cloths[i].x;
-        match &self.proxies[i] {
-            Some(embedding) => {
-                let c = &self.cloth_in[i];
-                embedding
-                    .apply(x, &c.positions)
-                    .into_iter()
-                    .zip(&c.positions)
-                    .zip(&c.pins)
-                    .map(|((p, r), w)| p.lerp(*r, w.clamp(0.0, 1.0)))
-                    .collect()
-            }
-            None => x.to_vec(),
-        }
-    }
-
-    /// Simulate from frame `k - 1` to frame `k` (frames counted from the range start, which is
-    /// frame 0, the rest pose). Returns `None` if the simulation became unstable.
-    fn frame(&mut self, k: u32) -> Option<SimFrame> {
-        let (dt, h) = (self.dt, self.h);
-        for s in 0..self.steps {
-            let t = k.saturating_sub(1) as f32 * dt + s as f32 * h;
-            for cloth in &mut self.cloths {
-                self.env.wind_field(&cloth.x, t, &mut self.field);
-                cloth.wind_field = std::mem::take(&mut self.field);
-                cloth.step(h);
-                self.field = std::mem::take(&mut cloth.wind_field);
-            }
-            for hair in &mut self.hairs {
-                self.env.wind_field(&hair.x, t, &mut self.field);
-                hair.wind_field = std::mem::take(&mut self.field);
-                hair.step(h);
-                self.field = std::mem::take(&mut hair.wind_field);
-            }
-        }
-        if self.cloths.iter().any(|c| !c.x.iter().all(|p| p.is_finite()))
-            || self.hairs.iter().any(|h| !h.x.iter().all(|p| p.is_finite()))
-        {
-            return None;
-        }
-        let cloth = (0..self.cloths.len()).map(|i| self.dense(i)).collect();
-        let hair = self
-            .hairs
-            .iter()
-            .enumerate()
-            .map(|(i, hair)| {
-                let hi = &self.hair_in[i];
-                hi.rig.directions(&hi.coat, &hi.mesh, &self.hair_rest[i], |s| hair.strand(s))
-            })
-            .collect();
-        Some(SimFrame { cloth, hair })
-    }
-
-    /// Positions and velocities of every simulated piece.
-    pub(crate) fn state(&self) -> SimState {
-        SimState {
-            cloth: self.cloth_in.iter().zip(&self.cloths).map(|(c, s)| (c.piece, s.x.clone(), s.v.clone())).collect(),
-            hair: self
-                .hair_in
-                .iter()
-                .zip(&self.hairs)
-                .map(|(h, s)| {
-                    let (x, prev) = s.state();
-                    (h.piece, x, prev)
-                })
-                .collect(),
-        }
-    }
-
-    /// Carry `state` over: each piece that was simulated before with the same point count
-    /// continues from where it was; the rest start from their rest pose.
-    pub(crate) fn restore(&mut self, state: &SimState) {
-        for (c, s) in self.cloth_in.iter().zip(&mut self.cloths) {
-            if let Some((_, x, v)) =
-                state.cloth.iter().find(|(id, x, v)| *id == c.piece && x.len() == s.x.len() && v.len() == s.v.len())
-            {
-                s.set_state(x, v);
-            }
-        }
-        for (h, s) in self.hair_in.iter().zip(&mut self.hairs) {
-            if let Some((_, x, prev)) = state.hair.iter().find(|(id, x, _)| *id == h.piece && x.len() == s.x.len()) {
-                s.set_state(x, prev);
-            }
-        }
-    }
-
-    /// Lighten (`level` > 0) or restore (`level` 0) the cloth solvers' work per step, for live
-    /// playback on slow devices: each level drops toward the real-time quality, then halves the
-    /// constraint iterations, and finally skips self-collision.
-    pub(crate) fn set_lightness(&mut self, level: u8) {
-        for (cloth, base) in self.cloths.iter_mut().zip(&self.base_quality) {
-            let mut q = *base;
-            let rt = Quality::REALTIME;
-            if level >= 1 {
-                q.substeps = q.substeps.min(rt.substeps.max(q.substeps / 2));
-                q.iterations = q.iterations.min(rt.iterations.max(q.iterations / 2));
-                q.dihedral = q.dihedral && level < 2;
-            }
-            if level >= 2 {
-                q.substeps = q.substeps.min(rt.substeps);
-                q.iterations = q.iterations.min(rt.iterations);
-            }
-            if level >= 3 {
-                q.iterations = (q.iterations / 2).max(2);
-                q.substeps = 1;
-            }
-            if level >= 4 {
-                q.self_collision = false;
-            }
-            cloth.quality = q;
-        }
-    }
-}
-
 /// Run the bake. Called on the worker thread; also directly by tests.
 fn simulate(
     input: Input,
@@ -587,9 +339,12 @@ fn simulate(
     if let Ok(mut l) = live.lock() {
         l.total = total;
     }
-    let mut sim = Sim::new(&p, cloth_in, hair_in, &bodies);
+    if let Ok(mut p) = preview.lock() {
+        p.meshes = cloth_in.iter().map(|c| (c.piece, Arc::new(c.mesh.clone()))).collect();
+    }
+    let mut sim = Sim::new(&p, cloth_in, hair_in, &bodies, None, None);
     let mut published = Instant::now();
-    let mut cloth_frames: Vec<Vec<Quantized>> = sim.cloths.iter().map(|_| Vec::new()).collect();
+    let mut cloth_frames: Vec<Vec<Quantized>> = sim.cloth_in.iter().map(|_| Vec::new()).collect();
     let mut hair_frames: Vec<Vec<Vec<Vec2>>> = sim.hairs.iter().map(|_| Vec::new()).collect();
     let mut done = 1;
     let mut cancelled = false;
@@ -637,9 +392,10 @@ fn simulate(
             .zip(cloth_frames)
             .map(|(c, frames)| ClothTrack {
                 piece: c.piece,
-                rest: Arc::new(c.positions),
+                rest: Arc::new(c.mesh.positions.clone()),
                 frames: Arc::new(frames),
-                template: None,
+                template: c.mesh,
+                original: c.original,
             })
             .collect(),
         hair: hair_in
@@ -711,16 +467,22 @@ pub(crate) fn restore_bake(ed: &mut Editor, saved: SavedBake) -> String {
             stale = true;
             continue;
         };
-        let n = piece.mesh.vertex_count();
-        if t.frames.len() != frames || t.frames.iter().any(|f| f.len() != n) {
-            stale = true;
-            continue;
-        }
+        // A coarse piece was simulated on a finer copy, which is made the same way again.
+        let fits = |n: usize| t.frames.len() == frames && t.frames.iter().all(|f| f.len() == n);
+        let (template, original) = match refined(&piece.mesh, physics.quality) {
+            Some((mesh, original)) if fits(mesh.vertex_count()) => (mesh, Some(original)),
+            _ if fits(piece.mesh.vertex_count()) => (piece.mesh.clone(), None),
+            _ => {
+                stale = true;
+                continue;
+            }
+        };
         cloth.push(ClothTrack {
             piece: piece.id,
-            rest: Arc::new(piece.mesh.positions.clone()),
+            rest: Arc::new(template.positions.clone()),
             frames: t.frames,
-            template: Some(piece.mesh.clone()),
+            template,
+            original,
         });
     }
     for t in saved.hair {
@@ -794,7 +556,7 @@ pub(crate) fn live_bake(ed: &Editor) -> Option<BakeView> {
     Some(BakeView {
         start: cache.start,
         end: cache.end,
-        cloth: cache.cloth.iter().map(|t| (t.piece, t.frames.iter().map(Quantized::decode).collect())).collect(),
+        cloth: cache.cloth.iter().map(|t| (t.piece, t.frames.iter().map(|f| t.own(f.decode())).collect())).collect(),
         hair: cache.hair.iter().map(|t| (t.piece, Arc::clone(&t.coat), t.rig.clone(), Arc::clone(&t.frames))).collect(),
     })
 }
@@ -826,10 +588,7 @@ pub(crate) fn finish(ed: &mut Editor, outcome: Outcome) -> String {
     }
     ed.timeline.run = None;
     ed.timeline.live_run = None;
-    let mut cache = outcome.cache;
-    for track in &mut cache.cloth {
-        track.template = ed.scene.get(track.piece).map(|p| p.mesh.clone());
-    }
+    let cache = outcome.cache;
     let mb = cache.bytes() as f32 / 1_048_576.0;
     let what = if outcome.cancelled { "Bake stopped" } else { "Baked" };
     let status = format!(
@@ -927,18 +686,30 @@ impl Editor {
         let mut hair = Vec::new();
         let mut bodies = Vec::new();
         let mut sources = Vec::new();
+        let body = |piece: &Piece| BodyInput {
+            piece: piece.id,
+            topology: piece.mesh.topology_version(),
+            positions: piece.mesh.positions.clone(),
+            triangles: piece.mesh.triangles.clone(),
+            paint: physics.paint_of(piece.id).cloned(),
+        };
         for piece in self.scene.pieces.iter().filter(|p| p.visible && p.mesh.triangle_count() > 0) {
             let role = physics.role_of(piece.id);
             match role {
                 Role::Cloth(c) if can_be(piece, role) => {
-                    let thickness = if c.thickness > 0.0 { c.thickness } else { auto_thickness(&piece.mesh) };
+                    let (mesh, original) = match refined(&piece.mesh, physics.quality) {
+                        Some((mesh, original)) => (mesh, Some(original)),
+                        None => (piece.mesh.clone(), None),
+                    };
+                    let thickness = if c.thickness > 0.0 { c.thickness } else { auto_thickness(&mesh) };
                     cloth.push(ClothInput {
                         piece: piece.id,
-                        positions: piece.mesh.positions.clone(),
-                        triangles: piece.mesh.triangles.clone(),
-                        pins: pin_weights(&piece.mesh, &c, up),
+                        pins: pin_weights(&mesh, &c, up),
+                        mesh,
+                        original,
                         role: c,
                         thickness,
+                        pin_to: physics.pin_target(piece.id),
                     });
                 }
                 Role::Hair(h) if can_be(piece, role) => {
@@ -947,7 +718,7 @@ impl Editor {
                         continue;
                     };
                     // The host is still a body for cloth.
-                    bodies.push((piece.mesh.positions.clone(), piece.mesh.triangles.clone()));
+                    bodies.push(body(piece));
                     hair.push(HairInput {
                         piece: piece.id,
                         coat: Arc::new(coat),
@@ -957,7 +728,7 @@ impl Editor {
                     });
                 }
                 Role::None => continue,
-                _ => bodies.push((piece.mesh.positions.clone(), piece.mesh.triangles.clone())),
+                _ => bodies.push(body(piece)),
             }
             sources.push((piece.id, versions(piece), fur_key(piece)));
         }
@@ -992,7 +763,7 @@ impl Editor {
         self.timeline.preview_shown = 0;
         self.timeline.show_bar = true;
         self.start_job("Bake physics".into(), Vec::new(), move || {
-            let mut outcome = simulate(input, &stop, &live, &preview)?;
+            let mut outcome = on_pool(|| simulate(input, &stop, &live, &preview))?;
             outcome.token = token;
             Ok(JobResult::Physics(Box::new(outcome)))
         });
@@ -1178,18 +949,18 @@ impl Editor {
     fn refresh_display(&mut self) {
         // While baking, the viewport follows the bake.
         if let Some(run) = &self.timeline.run {
-            let latest =
-                run.preview.lock().ok().and_then(|p| {
-                    (p.generation != self.timeline.preview_shown).then(|| (p.generation, p.cloth.clone()))
-                });
-            if let Some((generation, cloth)) = latest {
+            let latest = run.preview.lock().ok().and_then(|p| {
+                (p.generation != self.timeline.preview_shown).then(|| (p.generation, p.cloth.clone(), p.meshes.clone()))
+            });
+            if let Some((generation, cloth, meshes)) = latest {
                 self.timeline.preview_shown = generation;
                 let mut display = std::mem::take(&mut self.timeline.display);
                 for (id, positions) in cloth {
                     match display.iter_mut().find(|(d, _)| *d == id) {
                         Some((_, mesh)) => mesh.replace_positions((*positions).clone()),
                         None => {
-                            if let Some(mut mesh) = self.scene.get(id).map(|p| p.mesh.clone())
+                            if let Some(mut mesh) =
+                                meshes.iter().find(|(m, _)| *m == id).map(|(_, mesh)| (**mesh).clone())
                                 && mesh.vertex_count() == positions.len()
                             {
                                 mesh.replace_positions((*positions).clone());
@@ -1227,10 +998,9 @@ impl Editor {
             match display.iter_mut().find(|(id, _)| *id == track.piece) {
                 Some((_, mesh)) => mesh.replace_positions(positions),
                 None => {
-                    if let Some(mut mesh) = track.template.clone() {
-                        mesh.replace_positions(positions);
-                        display.push((track.piece, mesh));
-                    }
+                    let mut mesh = track.template.clone();
+                    mesh.replace_positions(positions);
+                    display.push((track.piece, mesh));
                 }
             }
         }
@@ -1274,15 +1044,23 @@ impl Editor {
         let mut cloth = Vec::new();
         for track in &cache.cloth {
             if let Some(p) = cache.cloth_at(track.piece, frame) {
-                cloth.push((track.piece, p));
+                cloth.push((track.piece, p, track.original.is_some().then(|| track.template.clone())));
             }
         }
         let fur: Vec<_> = cache.hair.iter().filter_map(|t| Some((t.piece, cache.hair_at(t, frame)?))).collect();
         let mut steps = Vec::new();
         let doc = &mut self.documents[self.active_document];
-        for (id, positions) in cloth {
+        let mut finer = Vec::new();
+        for (id, positions, template) in cloth {
             let Some(piece) = doc.scene.get_mut(id) else { continue };
-            let previous = piece.mesh.clone();
+            let previous = match template {
+                Some(mesh) => {
+                    // The folds need the finer mesh the piece was simulated on.
+                    finer.push(format!("{} now has {} points", piece.name, mesh.vertex_count()));
+                    piece.replace_mesh(mesh)
+                }
+                None => piece.mesh.clone(),
+            };
             piece.mesh.replace_positions(positions);
             steps.push(Step::Topology { piece: id, previous, previous_multires: None });
         }
@@ -1301,6 +1079,9 @@ impl Editor {
         self.anim_rest();
         self.timeline.stale = true;
         self.status = format!("Frame {frame} applied to {n} piece{} (one undo step).", if n == 1 { "" } else { "s" });
+        if !finer.is_empty() {
+            self.status.push_str(&format!(" {} to hold its folds.", finer.join(", ")));
+        }
     }
 
     /// Screenshot scenes (`--demo` with `MEADOW_DEMO_PHYSICS=clothesline|hair|unbaked|live[:frame]`):
@@ -1442,7 +1223,7 @@ mod tests {
     /// A small towel pinned along its top edge above a sphere, in gusty wind.
     fn towel_scene(e: &mut Editor) -> u64 {
         let mut scene = Scene::new(Piece::new("Body", primitives::icosphere(2, 0.3)));
-        let mut towel = primitives::plane(10, 0.6);
+        let mut towel = primitives::plane(32, 0.6);
         let hung = towel.positions.iter().map(|p| Vec3::new(p.x, 0.9 + (p.z - 0.3), 0.4)).collect();
         towel.replace_positions(hung);
         let towel = Piece::new("Towel", towel);

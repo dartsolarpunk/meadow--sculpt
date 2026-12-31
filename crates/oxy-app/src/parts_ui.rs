@@ -31,7 +31,7 @@ pub fn show_parts_bin_drawer(ctx: &egui::Context, ed: &mut Editor, _canvas: Rect
         return;
     }
 
-    let slot_size = if ed.layout == UiLayout::Touch { 64.0 } else { 54.0 };
+    let slot_size = if ed.layout == UiLayout::Touch { 52.0 } else { 54.0 };
     let mut open = true;
     let screen = ctx.content_rect();
     let response = egui::Window::new("Recipe Box")
@@ -127,6 +127,7 @@ fn draw_part_slot(ui: &mut egui::Ui, ed: &mut Editor, file: &str, slot_size: f32
 
 fn draw_part_tile(ui: &mut egui::Ui, name: &str, slot_size: f32) -> egui::Response {
     let (slot_rect, resp) = ui.allocate_exact_size(Vec2::splat(slot_size), Sense::click_and_drag());
+    crate::widgets::named(&resp, None, name);
     let p = ui.painter();
     let visuals = ui.visuals();
     let bg = if resp.hovered() { visuals.widgets.hovered.bg_fill } else { visuals.widgets.inactive.bg_fill };

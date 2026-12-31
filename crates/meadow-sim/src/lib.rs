@@ -8,13 +8,15 @@
 // Solvers walk several parallel per-point arrays at once; index loops read clearest.
 #![allow(clippy::needless_range_loop)]
 
+pub mod bvh;
 pub mod cloth;
 pub mod collider;
+pub mod contact;
 pub mod env;
 pub mod hair;
 pub mod proxy;
 
-pub use cloth::{Cloth, Fabric, Preset, Quality};
+pub use cloth::{Cloth, Fabric, Held, Preset, Quality};
 pub use collider::{Collider, Contact};
 pub use env::{Environment, Wind, WindZone};
 pub use hair::{Hair, HairParams};

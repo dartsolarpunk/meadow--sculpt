@@ -5,6 +5,7 @@
 
 use crate::editor::Editor;
 use crate::tips;
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, Rect, RichText, Sense, Stroke, Ui, vec2};
 use glam::Vec3;
 use oxy_mesh::color_filter::ColorFilter;
@@ -147,7 +148,7 @@ pub fn color_filter_window(ctx: &egui::Context, ed: &mut Editor) {
             });
             ui.separator();
             tips::hover(
-                ui.checkbox(&mut ed.color_filter_use_mask, "Use mask"),
+                ui.switch(&mut ed.color_filter_use_mask, "Use mask"),
                 "When on, masked vertices keep their color. Turn off to filter the whole piece.",
             );
         });
@@ -164,6 +165,7 @@ fn filter_row(ui: &mut Ui, ed: &mut Editor, kind: ColorFilter) {
     let dragging = ed.color_filter_drag.as_ref().filter(|d| d.kind == kind).map(|d| d.amount);
     let (rect, resp) = ui.allocate_exact_size(vec2(width, BAR_H), Sense::click_and_drag());
     let resp = tips::hover(resp, kind.help());
+    crate::widgets::named_area(&resp, &format!("{} amount", kind.label()));
     if resp.drag_started() && ed.color_filter_begin(kind) {
         let origin = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos());
         if let Some(d) = ed.color_filter_drag.as_mut() {

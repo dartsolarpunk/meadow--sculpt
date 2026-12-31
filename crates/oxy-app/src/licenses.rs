@@ -58,8 +58,9 @@ pub const ASSET_CREDITS: &[(&str, &str)] = &[
          and its bundled plugins are OxyBrush code (MIT OR Apache-2.0).",
     ),
     (
-        "Meadow Sculpt icon, splash and intro art",
-        "Made for Meadow Sculpt by DART Meadow; covered by the Meadow Sculpt license.",
+        "Meadow Sculpt icons, splash and intro art",
+        "Made for Meadow Sculpt by DART Meadow; covered by the Meadow Sculpt license. The figures in the Human \
+         icons are renders of the Human Base Meshes above (CC0).",
     ),
 ];
 

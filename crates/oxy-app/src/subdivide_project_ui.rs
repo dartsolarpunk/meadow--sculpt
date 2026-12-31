@@ -1,4 +1,5 @@
 use crate::editor::Editor;
+use crate::widgets::SwitchExt as _;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Draft {
@@ -68,7 +69,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
             ui.label("Levels to add");
             ui.add(egui::DragValue::new(&mut draft.levels).range(1..=5));
         });
-        ui.checkbox(&mut draft.transfer_color, "Transfer vertex color");
+        ui.switch(&mut draft.transfer_color, "Transfer vertex color");
         let triangles = draft.first_level_triangles.saturating_mul(4usize.pow(draft.levels - 1));
         ui.label(format!("{triangles} triangles at the top level"));
         let issue = if ed.multires_level().is_some_and(|(active, count)| active + 1 < count) {

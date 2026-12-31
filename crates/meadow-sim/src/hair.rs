@@ -404,7 +404,7 @@ mod tests {
             Vec3::new(1.0, 0.0, 1.0),
             Vec3::new(-1.0, 0.0, 1.0),
         ];
-        hair.add_collider(Collider::new(&quad, &[[0, 2, 1], [0, 3, 2]], 0.25));
+        hair.add_collider(Collider::new(&quad, &[[0, 2, 1], [0, 3, 2]]));
         for _ in 0..180 {
             hair.step(1.0 / 60.0);
         }

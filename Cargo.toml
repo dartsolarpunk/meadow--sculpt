@@ -74,6 +74,10 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
+# The cloth and hair solvers: too slow to work with, or to test, at opt-level 1.
+[profile.dev.package.meadow-sim]
+opt-level = 3
+
 [profile.release]
 debug = 1
 

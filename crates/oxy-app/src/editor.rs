@@ -871,6 +871,8 @@ pub(crate) enum NavigationInput {
 pub enum Drag {
     None,
     OxyMorphPaint,
+    /// Painting cloth pins (`pin_paint`).
+    PinPaint,
     ClothPull,
     FurComb(Box<crate::fur::CombStroke>),
     /// A Paint Groups stroke: painting face group `group` on `piece`, whose
@@ -1531,6 +1533,10 @@ pub struct Editor {
     /// selection (see `select_tool`).
     pub select_tool: bool,
     pub select_combine: crate::select_tool::SelectCombine,
+    /// The Select tool's pointer is on: taps pick whole objects, not parts of one.
+    pub select_objects: bool,
+    /// The pointer picks the whole group of an object it taps.
+    pub select_groups: bool,
     /// Select the far side of the model too.
     pub select_through: bool,
     /// With symmetry on, select the mirrored part as well.
@@ -1653,12 +1659,15 @@ pub struct Editor {
     pub(crate) cloth: Option<crate::cloth_ui::Session>,
     /// The Drape garment window (Tessera cloth on a whole piece).
     pub(crate) drape: Option<crate::drape_ui::Session>,
+    pub(crate) pin_paint: Option<crate::pin_paint::PinPaint>,
     /// Physics animation: baked frames, the play bar and playback.
     pub(crate) timeline: crate::physics_anim::Timeline,
     /// The Claude panel: chat, setup and the Share view switch (RFC 0092).
     pub(crate) claude: crate::claude_panel::ClaudeState,
     /// What the app did, for agents following along (`activity` tool).
     pub(crate) activity: crate::activity::Activity,
+    /// The app's own controls, as an agent works them.
+    pub(crate) screen: crate::agent_screen::Screen,
     pub(crate) cloth_brush: bool,
     pub(crate) cloth_dense: bool,
     pub deform: crate::deform_ui::DeformSettings,
@@ -1941,7 +1950,7 @@ pub struct Editor {
     /// What color the brush icons' clay is, and the custom one.
     pub brush_icon_color: crate::settings::BrushIconColor,
     pub brush_icon_custom: [u8; 3],
-    /// Chrome-and-gold icons or the painted ones (Theme window > Colors > Icons).
+    /// Silver-and-gold icons or the painted ones (Theme window > Colors > Icons).
     pub icon_style: crate::settings::IconStyle,
     /// Maximum triangles allowed during subdivision (0 = unlimited).
     pub max_triangles: usize,
@@ -2063,6 +2072,8 @@ impl Default for Editor {
             selection_shape: SelectShape::Rectangle,
             select_tool: false,
             select_combine: Default::default(),
+            select_objects: false,
+            select_groups: false,
             select_through: false,
             select_mirror: true,
             selection_outside: None,
@@ -2123,9 +2134,11 @@ impl Default for Editor {
             show_deform: false,
             cloth: None,
             drape: None,
+            pin_paint: None,
             timeline: Default::default(),
             claude: Default::default(),
             activity: Default::default(),
+            screen: Default::default(),
             cloth_brush: false,
             cloth_dense: false,
             deform: Default::default(),
@@ -2522,6 +2535,7 @@ impl Editor {
                 | Drag::ShapeCut { .. }
                 | Drag::GroupPaint { .. }
                 | Drag::OxyMorphPaint
+                | Drag::PinPaint
                 | Drag::ClothPull
                 | Drag::FurComb(_)
         )
@@ -2538,6 +2552,7 @@ impl Editor {
                 | Drag::ShapeCut { .. }
                 | Drag::GroupPaint { .. }
                 | Drag::OxyMorphPaint
+                | Drag::PinPaint
                 | Drag::ClothPull
                 | Drag::FurComb(_)
                 | Drag::Gizmo(_)
@@ -3385,6 +3400,13 @@ impl Editor {
             } else {
                 self.drag_for_nav(Some(action.unwrap_or(NavAction::Orbit)), button)
             };
+            return;
+        }
+        if self.pin_painting().is_some() {
+            let action = self.keymap.nav_action(NavButton::Left, self.active_modifiers());
+            if action.is_some() || !self.pin_stroke_start(p) {
+                self.drag = self.drag_for_nav(Some(action.unwrap_or(NavAction::Orbit)), button);
+            }
             return;
         }
         let cloth_modifiers = self.active_modifiers();
@@ -4810,6 +4832,10 @@ impl Editor {
                 self.oxymorph_paint_move(pos);
                 true
             }
+            Drag::PinPaint => {
+                self.pin_stroke_move(pos);
+                true
+            }
             Drag::Orbit => {
                 // Orbit around the cursor: the pivot is picked where the
                 // press was, on the drag's first move.
@@ -5275,6 +5301,11 @@ impl Editor {
             self.oxymorph_paint_end(false);
             return;
         }
+        if matches!(self.drag, Drag::PinPaint) {
+            self.drag = Drag::None;
+            self.pin_stroke_end(false);
+            return;
+        }
         if self.shot_navigation().is_some() {
             self.drag = Drag::None;
             self.finish_shot_edit();
@@ -5509,6 +5540,15 @@ impl Editor {
         if matches!(self.drag, Drag::OxyMorphPaint) {
             self.drag = Drag::None;
             self.oxymorph_paint_end(true);
+            return;
+        }
+        if matches!(self.drag, Drag::PinPaint) {
+            self.drag = Drag::None;
+            self.pin_stroke_end(true);
+            return;
+        }
+        if matches!(self.drag, Drag::None) && self.pin_paint.is_some() {
+            self.pin_paint_close();
             return;
         }
         self.insert_preview = None;
@@ -6493,7 +6533,7 @@ impl Editor {
         }
     }
 
-    fn primitive(which: &str) -> (String, Mesh) {
+    pub(crate) fn primitive(which: &str) -> (String, Mesh) {
         match which {
             "human_female" => ("Human (female)".into(), base_mesh(HUMAN_FEMALE)),
             "human_male" => ("Human (male)".into(), base_mesh(HUMAN_MALE)),
@@ -11584,18 +11624,28 @@ impl Editor {
             let (p1, t1) = ring(1);
             let (p2, t2) = ring(2);
             let length_px = self.gizmo_handle_px();
-            pose::Rings { points: [p0, p1, p2], tangents: [t0, t1, t2], view_radius: length_px * 1.25 }
+            let view_at = if combined { pose::COMBINED_VIEW_RING_AT } else { pose::VIEW_RING_AT };
+            pose::Rings { points: [p0, p1, p2], tangents: [t0, t1, t2], view_radius: length_px * view_at }
         });
         let (axes, planes) = if mode == GizmoMode::Rotate { ([None; 3], [None; 3]) } else { (axes, planes) };
-        // The combined gizmo's scale cubes along each axis, and the even
-        // scale circle round the centre.
+        // The combined gizmo's scale cubes along each axis.
         let cubes: [Option<Vec2>; 3] = std::array::from_fn(|a| {
             if !combined || axes[a].is_none() {
                 return None;
             }
             self.camera.project(pivot + axis_dirs[a] * length * pose::CUBE_AT, size)
         });
-        let scale_ring = combined.then_some(pose::SCALE_RING_PT * self.pixels_per_point * self.gizmo_scale());
+        // The brown ring that scales evenly, just outside the axis rings. It
+        // grows and shrinks with what it scales while it is dragged.
+        let grown = match &self.drag {
+            Drag::Gizmo(g) if g.handle == Handle::Center && g.mode == GizmoMode::Scale => {
+                g.current.linear.x_axis.length()
+            }
+            Drag::MultiGizmo(g) => g.even_scale(),
+            _ => 1.0,
+        };
+        let scale_ring = matches!(mode, GizmoMode::Combined | GizmoMode::Scale)
+            .then_some(self.gizmo_handle_px() * pose::SCALE_RING_AT * grown);
         Some(pose::Layout { pivot, center, axes, planes, axis_dirs, length, rings, cubes, scale_ring })
     }
 
@@ -11614,6 +11664,7 @@ impl Editor {
                 layout.cubes[axis].map(|p| p - layout.center)
             }
             (_, Handle::Axis(axis)) => layout.axes[axis].map(|p| p - layout.center),
+            (GizmoMode::Scale, Handle::Center) => layout.scale_grab(local),
             _ => None,
         };
         let screen_plane = match axis_handle {
@@ -22406,7 +22457,7 @@ mod tests {
         assert!(layout.axes.iter().all(Option::is_some), "arrows");
         assert!(layout.cubes.iter().all(Option::is_some), "scale cubes");
         assert!(layout.rings.is_some(), "rings");
-        assert!(layout.scale_ring.is_some(), "even-scale circle");
+        assert!(layout.scale_ring.is_some(), "even-scale ring");
         let size = e.canvas_size();
 
         // The X arrow moves along X.

@@ -2,6 +2,7 @@
 //! while a cancellable worker builds the ordered preview from the last committed mesh.
 
 use crate::editor::{Drag, Editor};
+use crate::widgets::SwitchExt as _;
 use glam::{Vec2, Vec3};
 use oxy_doc::Piece;
 use oxy_mesh::Mesh;
@@ -756,7 +757,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                 ui.add(egui::Slider::new(&mut settings.physics.steps, 1..=80));
                 ui.end_row();
             });
-            ui.checkbox(&mut settings.physics.preserve_size, "Preserve size")
+            ui.switch(&mut settings.physics.preserve_size, "Preserve size")
                 .on_hover_text("Resist changes in surface area and preserve enclosed volume on closed cloth.");
             ui.horizontal_wrapped(|ui| {
                 ui.label("Colliders");
@@ -777,7 +778,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                         for piece in ed.scene.pieces.iter().filter(|p| collider_candidate(p, session.source.piece)) {
                             any = true;
                             let mut checked = colliders.contains(&piece.id);
-                            if ui.push_id(piece.id, |ui| ui.checkbox(&mut checked, &piece.name)).inner.changed() {
+                            if ui.push_id(piece.id, |ui| ui.switch(&mut checked, &piece.name)).inner.changed() {
                                 if checked {
                                     colliders.insert(piece.id);
                                 } else {
@@ -797,7 +798,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                 collider_candidate(piece, session.source.piece) && collider_levels(piece).is_some()
             });
             if offers_base {
-                ui.checkbox(&mut base_colliders, "Use base levels for colliders")
+                ui.switch(&mut base_colliders, "Use base levels for colliders")
                     .on_hover_text("Use the lowest subdivision level to speed up collision. The coarse surface may differ from the sculpt.");
             }
             let collider_triangles: usize = pieces().map(|piece| {
@@ -818,7 +819,7 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
                 ui.weak(format!("{collider_triangles} collider triangles"));
             }
             ui.horizontal(|ui| {
-                ui.checkbox(&mut ground, "Ground plane");
+                ui.switch(&mut ground, "Ground plane");
                 if ground {
                     ui.label("Height");
                     ui.add(egui::DragValue::new(&mut ground_height).speed(0.02));

@@ -11,14 +11,18 @@
 use egui::{Color32, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
 use oxy_sculpt::BrushKind;
 
-/// The chrome-and-gold icon set (Midnight Meadow): metal passes over the
-/// same vector icons, chrome brush balls, the play bar transport.
+/// The drawn silver-and-gold pictures.
+#[path = "icon_art.rs"]
+mod art;
+/// The silver-and-gold icon style (Midnight Meadow) and the line versions of
+/// the newer icons.
 #[path = "chrome_icons.rs"]
 mod chrome;
-pub use chrome::{Ink, brush_chrome_image, chrome_icons, set_chrome_icons};
+pub use art::ON_GOLD;
+pub use chrome::{Ink, chrome_icons, set_chrome_icons};
 
 /// The Theme window's Icons choice, explained.
-pub const ICON_STYLE_TIP: &str = "How the icons are drawn: polished silver chrome with gold for what is active (the brushes as chrome balls with their effect in gold), or the earlier painted icons: flat line icons and clay brush balls in the Brush icons color.";
+pub const ICON_STYLE_TIP: &str = "How the icons are drawn: sculpted silver with gold details (each brush shows what it does to a piece of clay), or the earlier painted icons: flat line icons and clay brush balls in the Brush icons color.";
 
 pub const ACCENT: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x4F);
 pub const MASK_BLUE: Color32 = Color32::from_rgb(110, 150, 255);
@@ -48,8 +52,22 @@ fn clay_edge() -> Color32 {
 const GHOST: Color32 = Color32::from_gray(150);
 
 pub(crate) fn preview_tint_checkbox(ui: &mut Ui, enabled: &mut bool) {
-    ui.checkbox(enabled, "Preview tint")
+    ui.switch(enabled, "Preview tint")
         .on_hover_text("Tint primitive, Tube and OxySpheres previews blue. Turn off to see their viewport material.");
+}
+
+/// Say what a control the app draws itself is, for screen readers and for an
+/// agent (`agent_screen`). `on` is for the ones that toggle.
+pub fn named(response: &egui::Response, on: Option<bool>, name: &str) {
+    response.widget_info(|| match on {
+        Some(on) => egui::WidgetInfo::selected(Role::Button, response.enabled(), on, name),
+        None => egui::WidgetInfo::labeled(Role::Button, response.enabled(), name),
+    });
+}
+
+/// The same for a surface worked by dragging: a bar, a curve, a canvas.
+pub fn named_area(response: &egui::Response, name: &str) {
+    response.widget_info(|| egui::WidgetInfo::labeled(Role::Unknown, response.enabled(), name));
 }
 
 /// One-line explanation of each brush, shown in tooltips.
@@ -324,12 +342,28 @@ pub enum Icon {
     Sphere,
     Cube,
     Plane,
+    Cylinder,
+    Cone,
+    Torus,
+    Disc,
+    Tube,
+    /// OxySpheres: balls that run into each other.
+    Spheres,
+    Text,
     /// A standing figure (the human base meshes).
-    Human,
+    HumanFemale,
+    HumanMale,
     /// An empty frame: a scene with no pieces.
     Empty,
     Open,
     Import,
+    Save,
+    Export,
+    /// A sculpting tool (the Sculpt workspace).
+    Sculpt,
+    /// The on-screen Smooth and Invert keys.
+    Smooth,
+    Invert,
     Orbit,
     Pan,
     Zoom,
@@ -392,7 +426,7 @@ impl Icon {
     /// and the contact sheet. [`Icon::index`] keeps it complete: a new variant
     /// doesn't compile until it has an index, and the test checks every index
     /// is listed here.
-    pub const ALL: [Icon; 58] = {
+    pub const ALL: [Icon; 71] = {
         use crate::editor::SelectShape;
         [
             Icon::Undo,
@@ -410,7 +444,8 @@ impl Icon {
             Icon::Sphere,
             Icon::Cube,
             Icon::Plane,
-            Icon::Human,
+            Icon::HumanFemale,
+            Icon::HumanMale,
             Icon::Empty,
             Icon::Open,
             Icon::Import,
@@ -453,6 +488,18 @@ impl Icon {
             Icon::ShowUi,
             Icon::Mirror,
             Icon::Levels,
+            Icon::Cylinder,
+            Icon::Cone,
+            Icon::Torus,
+            Icon::Disc,
+            Icon::Tube,
+            Icon::Spheres,
+            Icon::Text,
+            Icon::Save,
+            Icon::Export,
+            Icon::Sculpt,
+            Icon::Smooth,
+            Icon::Invert,
         ]
     };
 
@@ -475,57 +522,71 @@ impl Icon {
             Icon::Sphere => 12,
             Icon::Cube => 13,
             Icon::Plane => 14,
-            Icon::Human => 15,
-            Icon::Empty => 16,
-            Icon::Open => 17,
-            Icon::Import => 18,
-            Icon::Orbit => 19,
-            Icon::Pan => 20,
-            Icon::Zoom => 21,
-            Icon::Solo => 22,
-            Icon::Shading => 23,
-            Icon::PaintStroke => 24,
-            Icon::Xray => 25,
-            Icon::Wireframe => 26,
-            Icon::Transform => 27,
-            Icon::Lens => 28,
-            Icon::Floor => 29,
-            Icon::PanelRight => 30,
-            Icon::PanelLeft => 31,
-            Icon::ModeFaces => 32,
-            Icon::ModeEdges => 33,
-            Icon::ModePoints => 34,
-            Icon::ModeAuto => 35,
-            Icon::Selection(_) => 36,
-            Icon::CutLine => 37,
-            Icon::Grip => 38,
-            Icon::ChevronDown => 39,
-            Icon::ChevronRight => 40,
-            Icon::ChevronUp => 41,
-            Icon::ExpandAll => 42,
-            Icon::CollapseAll => 43,
-            Icon::TransportFirst => 44,
-            Icon::TransportBack => 45,
-            Icon::Play => 46,
-            Icon::Pause => 47,
-            Icon::TransportForward => 48,
-            Icon::TransportLast => 49,
-            Icon::Stop => 50,
-            Icon::Loop => 51,
-            Icon::Gear => 52,
-            Icon::Live => 53,
-            Icon::HideUi => 54,
-            Icon::ShowUi => 55,
-            Icon::Mirror => 56,
-            Icon::Levels => 57,
+            Icon::HumanFemale => 15,
+            Icon::HumanMale => 16,
+            Icon::Empty => 17,
+            Icon::Open => 18,
+            Icon::Import => 19,
+            Icon::Orbit => 20,
+            Icon::Pan => 21,
+            Icon::Zoom => 22,
+            Icon::Solo => 23,
+            Icon::Shading => 24,
+            Icon::PaintStroke => 25,
+            Icon::Xray => 26,
+            Icon::Wireframe => 27,
+            Icon::Transform => 28,
+            Icon::Lens => 29,
+            Icon::Floor => 30,
+            Icon::PanelRight => 31,
+            Icon::PanelLeft => 32,
+            Icon::ModeFaces => 33,
+            Icon::ModeEdges => 34,
+            Icon::ModePoints => 35,
+            Icon::ModeAuto => 36,
+            Icon::Selection(_) => 37,
+            Icon::CutLine => 38,
+            Icon::Grip => 39,
+            Icon::ChevronDown => 40,
+            Icon::ChevronRight => 41,
+            Icon::ChevronUp => 42,
+            Icon::ExpandAll => 43,
+            Icon::CollapseAll => 44,
+            Icon::TransportFirst => 45,
+            Icon::TransportBack => 46,
+            Icon::Play => 47,
+            Icon::Pause => 48,
+            Icon::TransportForward => 49,
+            Icon::TransportLast => 50,
+            Icon::Stop => 51,
+            Icon::Loop => 52,
+            Icon::Gear => 53,
+            Icon::Live => 54,
+            Icon::HideUi => 55,
+            Icon::ShowUi => 56,
+            Icon::Mirror => 57,
+            Icon::Levels => 58,
+            Icon::Cylinder => 59,
+            Icon::Cone => 60,
+            Icon::Torus => 61,
+            Icon::Disc => 62,
+            Icon::Tube => 63,
+            Icon::Spheres => 64,
+            Icon::Text => 65,
+            Icon::Save => 66,
+            Icon::Export => 67,
+            Icon::Sculpt => 68,
+            Icon::Smooth => 69,
+            Icon::Invert => 70,
         }
     }
 }
 
-/// Paint an icon into `rect` with color `c`: in the chrome-and-gold icon
-/// style (the default, see [`chrome_icons`]) as polished metal, silver for
-/// `c` near the text color, gold for a warm accent, dimmer for weak or
-/// disabled colors; in the painted style as flat lines in `c`.
+/// Paint an icon into `rect` with color `c`: in the silver-and-gold icon
+/// style (the default, see [`chrome_icons`]) as its drawn picture, silver for
+/// `c` near the text color, all gold for a warm accent, dark for
+/// [`ON_GOLD`], fainter for weak or disabled colors; in the painted style as
+/// flat lines in `c`.
 pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
     if chrome_icons() {
         chrome::paint_chrome_icon(p, rect, icon, c);
@@ -745,7 +806,7 @@ pub(crate) fn paint_icon_ink(p: &Painter, rect: Rect, icon: Icon, ink: &Ink) {
                 p.circle_filled(ctr + off, rad * (1.0 - 0.75 * t), ink.body(t));
             }
         }
-        Icon::Human => {
+        Icon::HumanFemale | Icon::HumanMale => {
             // A clay figure: head, body, arms and legs.
             let fill = ink.body(0.7);
             let limb = Stroke::new(r * 0.22, fill);
@@ -986,7 +1047,19 @@ pub(crate) fn paint_icon_ink(p: &Painter, rect: Rect, icon: Icon, ink: &Ink) {
         | Icon::HideUi
         | Icon::ShowUi
         | Icon::Mirror
-        | Icon::Levels => chrome::paint_extra_icon(p, rect, icon, ink),
+        | Icon::Levels
+        | Icon::Cylinder
+        | Icon::Cone
+        | Icon::Torus
+        | Icon::Disc
+        | Icon::Tube
+        | Icon::Spheres
+        | Icon::Text
+        | Icon::Save
+        | Icon::Export
+        | Icon::Sculpt
+        | Icon::Smooth
+        | Icon::Invert => chrome::paint_extra_icon(p, rect, icon, ink),
     }
 }
 
@@ -1012,6 +1085,147 @@ pub fn drag_handle(ui: &mut Ui, tooltip: &str) -> Response {
     crate::tips::hover(response, tooltip)
 }
 
+static MEADOW_STYLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turn the Midnight Meadow controls on or off (set by `apply_theme`).
+pub fn set_meadow_style(on: bool) {
+    MEADOW_STYLE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether controls are drawn in silver and gold on navy: gold buttons for
+/// what is chosen, switches for checkboxes, sculpted slider handles.
+pub fn meadow_style() -> bool {
+    MEADOW_STYLE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether fingers use this interface (the Touch layout's row height).
+pub fn touch_sized(ui: &Ui) -> bool {
+    ui.spacing().interact_size.y >= TOUCH_ROW
+}
+
+/// Row height from which an interface counts as one for fingers.
+pub const TOUCH_ROW: f32 = 27.0;
+
+/// A polished gold face: lit from above, with a bright line along the top edge.
+pub fn gold_shape(rect: Rect, corner: f32) -> Shape {
+    let corner = corner.min(rect.height() * 0.5);
+    let (top, bottom) = (Color32::from_rgb(0xFA, 0xD4, 0x88), Color32::from_rgb(0xCF, 0x92, 0x3A));
+    let edge = [
+        pos2(rect.left() + corner.max(2.0), rect.top() + 0.75),
+        pos2(rect.right() - corner.max(2.0), rect.top() + 0.75),
+    ];
+    Shape::Vec(vec![
+        gradient_shape(rect, corner, top, bottom),
+        Shape::line_segment(edge, Stroke::new(1.0, Color32::from_white_alpha(90))),
+        Shape::rect_stroke(
+            rect,
+            corner,
+            Stroke::new(1.0, Color32::from_rgb(0x9A, 0x66, 0x22)),
+            egui::StrokeKind::Inside,
+        ),
+    ])
+}
+
+/// A button for one choice of a few (Raise or Carve, Move or Rotate, X, Y or
+/// Z): gold with dark text while chosen in Midnight Meadow, the theme's
+/// selected look elsewhere. `style` sets its text and size.
+pub fn choice_button(
+    ui: &mut Ui,
+    on: bool,
+    text: egui::RichText,
+    style: impl FnOnce(egui::Button<'static>) -> egui::Button<'static>,
+) -> Response {
+    if !(on && meadow_style()) {
+        return ui.add(style(egui::Button::selectable(on, text)));
+    }
+    let face = ui.painter().add(Shape::Noop);
+    let button = egui::Button::selectable(true, text.color(ON_GOLD));
+    let response = ui.add(style(button).fill(Color32::TRANSPARENT).stroke(Stroke::NONE));
+    let corner = ui.visuals().widgets.inactive.corner_radius.nw as f32;
+    ui.painter().set(face, gold_shape(response.rect, corner));
+    response
+}
+
+/// An on/off switch with its label: a checkbox to everything but the eye.
+/// Themes other than Midnight Meadow keep the plain checkbox.
+pub struct Switch<'a> {
+    on: &'a mut bool,
+    text: egui::WidgetText,
+}
+
+impl<'a> Switch<'a> {
+    pub fn new(on: &'a mut bool, text: impl Into<egui::WidgetText>) -> Self {
+        Self { on, text: text.into() }
+    }
+}
+
+impl egui::Widget for Switch<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let Switch { on, text } = self;
+        if !meadow_style() {
+            return ui.add(egui::Checkbox::new(on, text));
+        }
+        let row = ui.spacing().interact_size.y;
+        let h = (row * 0.6).clamp(13.0, 17.0);
+        let track = vec2((h * 1.75).round(), h);
+        let label = text.text().to_owned();
+        let gap = if label.is_empty() { 0.0 } else { 6.0 };
+        let room = ui.available_width() - track.x - gap;
+        let galley = (!label.is_empty()).then(|| text.into_galley(ui, None, room, egui::TextStyle::Button));
+        let text_size = galley.as_ref().map_or(Vec2::ZERO, |g| g.size());
+        let size = vec2(track.x + gap + text_size.x, text_size.y.max(row));
+        let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+        if response.clicked() {
+            *on = !*on;
+            response.mark_changed();
+        }
+        let enabled = ui.is_enabled();
+        response.widget_info(|| egui::WidgetInfo::selected(Role::CheckBox, enabled, *on, &label));
+        if ui.is_rect_visible(rect) {
+            let at = ui.ctx().animate_bool_responsive(response.id, *on);
+            let v = ui.visuals();
+            let p = ui.painter();
+            let track = Rect::from_min_size(pos2(rect.left(), rect.center().y - h * 0.5), track);
+            if at > 0.5 {
+                p.add(gold_shape(track, h * 0.5));
+            } else {
+                let edge = if response.hovered() {
+                    v.widgets.hovered.bg_stroke
+                } else {
+                    Stroke::new(1.0, v.window_stroke.color)
+                };
+                p.rect(track, h * 0.5, v.extreme_bg_color, edge, egui::StrokeKind::Inside);
+            }
+            // A silver knob: a soft shadow, the ball, and the light on its upper left.
+            let r = h * 0.5 - 2.0;
+            let knob = pos2(track.left() + h * 0.5 + at * (track.width() - h), track.center().y);
+            let silver = lerp_color(Color32::from_rgb(134, 148, 168), Color32::from_rgb(232, 238, 245), at);
+            p.circle_filled(knob + vec2(0.0, 0.8), r + 0.6, Color32::from_black_alpha(90));
+            p.circle_filled(knob, r, silver);
+            p.circle_filled(knob + vec2(-r, -r) * 0.28, r * 0.42, Color32::from_white_alpha(110));
+            if response.has_focus() {
+                p.rect_stroke(track.expand(2.0), h, v.selection.stroke, egui::StrokeKind::Outside);
+            }
+            if let Some(galley) = galley {
+                let min = pos2(track.right() + gap, rect.center().y - galley.size().y * 0.5);
+                p.galley(min, galley, v.text_color());
+            }
+        }
+        response
+    }
+}
+
+/// `ui.switch(&mut on, "Label")`, in place of `ui.checkbox`.
+pub trait SwitchExt {
+    fn switch(&mut self, on: &mut bool, text: impl Into<egui::WidgetText>) -> Response;
+}
+
+impl SwitchExt for Ui {
+    fn switch(&mut self, on: &mut bool, text: impl Into<egui::WidgetText>) -> Response {
+        self.add(Switch::new(on, text))
+    }
+}
+
 /// Square icon button with hover highlight, tooltip and screen-reader label.
 pub fn icon_button(ui: &mut Ui, icon: Icon, selected: bool, enabled: bool, tooltip: &str) -> Response {
     let size = Vec2::splat(ui.spacing().interact_size.y.max(26.0));
@@ -1030,7 +1244,11 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, selected: bool, enabled: bool, toolt
             Color32::TRANSPARENT
         };
         let stroke = if selected && studio_style() { selected_stroke } else { Stroke::NONE };
-        if metal_style() && enabled && (selected || response.hovered()) {
+        if meadow_style() {
+            // Quiet: the icon itself turns gold, on a faint plate.
+            let bg = if selected { accent.gamma_multiply(0.16) } else { bg };
+            ui.painter().rect_filled(rect, 7.0, bg);
+        } else if metal_style() && enabled && (selected || response.hovered()) {
             if selected {
                 accent_glow(ui.painter(), rect, 6.0, accent);
             }
@@ -1048,15 +1266,17 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, selected: bool, enabled: bool, toolt
         } else {
             v.text_color()
         };
-        paint_icon(ui.painter(), rect.shrink(5.0), icon, fg);
+        paint_icon(ui.painter(), rect.shrink(ICON_INSET), icon, fg);
     }
     crate::tips::hover(response, tooltip)
 }
 
-/// Compact square icon button (e.g. for section headers).
+/// Room between an icon button's edge and its icon.
+const ICON_INSET: f32 = 4.0;
+
 /// Side of [`small_icon_button`]: bigger where fingers use it.
 pub fn small_icon_side(ui: &Ui) -> f32 {
-    if ui.spacing().interact_size.y >= 36.0 { 34.0 } else { 22.0 }
+    if touch_sized(ui) { 26.0 } else { 22.0 }
 }
 
 /// An icon button inside a list row: as tall as the row, its icon no bigger
@@ -1070,7 +1290,7 @@ pub fn row_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
         if response.hovered() {
             ui.painter().rect_filled(rect.shrink(1.0), 6.0, v.widgets.hovered.weak_bg_fill);
         }
-        let side = h.min(34.0) - if h >= 36.0 { 10.0 } else { 4.0 };
+        let side = h.min(34.0) - if touch_sized(ui) { 8.0 } else { 4.0 };
         paint_icon(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(side)), icon, v.text_color());
     }
     crate::tips::hover(response, tooltip)
@@ -1090,6 +1310,7 @@ pub fn row_name(ui: &mut Ui, name: &str, width: f32, color: Color32, selected: b
     response
 }
 
+/// Compact square icon button (e.g. for section headers).
 pub fn small_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
     let size = Vec2::splat(small_icon_side(ui));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -1144,8 +1365,8 @@ pub fn more_arrows<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>) {
 /// A text toggle chip (e.g. the X/Y/Z symmetry axes).
 pub fn chip(ui: &mut Ui, on: &mut bool, text: &str, tooltip: &str) -> Response {
     // Big enough to hit easily, with a pen too.
-    let mut r =
-        ui.add(egui::Button::selectable(*on, egui::RichText::new(text).strong().size(15.0)).min_size(vec2(32.0, 28.0)));
+    let side = if touch_sized(ui) { vec2(28.0, 26.0) } else { vec2(30.0, 26.0) };
+    let mut r = choice_button(ui, *on, egui::RichText::new(text).strong().size(14.0), |b| b.min_size(side));
     if r.clicked() {
         *on = !*on;
         r.mark_changed();
@@ -1189,8 +1410,7 @@ pub fn brush_row(ui: &mut Ui, k: BrushKind, selected: bool, key: Option<&str>) -
         ui.painter().rect(rect, 6.0, bg, stroke, egui::StrokeKind::Inside);
         // Centred where the 58 px tile's picture is centred (29 px in).
         let icon = Rect::from_center_size(pos2(rect.left() + 29.0, rect.center().y), Vec2::splat(BRUSH_ROW_ICON));
-        let tex = brush_texture(ui.ctx(), k);
-        ui.painter().image(tex.id(), icon, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        paint_brush(ui.painter(), icon, k);
         let text_color = if selected { Color32::WHITE } else { v.text_color() };
         ui.painter().text(
             pos2(icon.right() + 8.0, rect.center().y),
@@ -1233,13 +1453,10 @@ pub fn brush_icon_button_sensed(
         if sculptor_style() && selected {
             ui.painter().rect_filled(rect.shrink(1.0), 8.0, Color32::from_rgb(40, 42, 48));
         }
-        let tex = brush_texture(ui.ctx(), k);
-        ui.painter().image(
-            tex.id(),
-            rect.shrink(2.0),
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
+        if meadow_style() && (selected || response.hovered()) {
+            ui.painter().rect_filled(rect.shrink(1.0), 6.0, ui.visuals().widgets.inactive.weak_bg_fill);
+        }
+        paint_brush(ui.painter(), rect.shrink(2.0), k);
         let accent = ui.visuals().selection.stroke.color;
         let stroke = if selected {
             if sculptor_style() { Stroke::new(1.0, Color32::from_rgb(72, 76, 85)) } else { Stroke::new(1.5, accent) }
@@ -1290,7 +1507,7 @@ pub fn card(ui: &mut Ui, width: f32, icon: Icon, title: &str, subtitle: &str, to
 /// Button you drag on to navigate (orbit, pan, zoom), like dragging in the
 /// viewport. Handy with a pen or touch screen. Read `drag_delta()`.
 pub fn drag_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
-    let size = Vec2::splat(ui.spacing().interact_size.y.max(30.0));
+    let size = Vec2::splat(ui.spacing().interact_size.y.max(28.0));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     response.widget_info(|| egui::WidgetInfo::labeled(Role::Button, true, tooltip));
     if ui.is_rect_visible(rect) {
@@ -1303,7 +1520,10 @@ pub fn drag_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
         } else {
             v.widgets.inactive.weak_bg_fill
         };
-        if metal_style() {
+        if meadow_style() {
+            let held = response.dragged() || response.hovered();
+            ui.painter().rect_filled(rect, 7.0, if held { bg } else { Color32::TRANSPARENT });
+        } else if metal_style() {
             if response.dragged() {
                 accent_glow(ui.painter(), rect, rounding(6.0), accent);
             }
@@ -1311,7 +1531,7 @@ pub fn drag_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
         } else {
             ui.painter().rect_filled(rect, rounding(6.0), bg);
         }
-        paint_icon(ui.painter(), rect.shrink(6.0), icon, v.text_color());
+        paint_icon(ui.painter(), rect.shrink(ICON_INSET), icon, v.text_color());
     }
     if response.hovered() || response.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -1445,11 +1665,66 @@ pub fn cached_texture(
     t
 }
 
-/// Brush preview texture: a chrome ball with the brush's effect in gold in
-/// the chrome-and-gold icon style, the painted clay ball otherwise.
+/// Paint a brush's icon into `rect`, at exactly the size it has on screen.
+pub fn paint_brush(p: &Painter, rect: Rect, k: BrushKind) {
+    if chrome_icons() {
+        art::paint_brush_art(p, rect, k, false);
+    } else {
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        p.image(brush_texture(p.ctx(), k).id(), rect, uv, Color32::WHITE);
+    }
+}
+
+/// The current brush on the round main button: dark on polished gold in
+/// Midnight Meadow, its plain icon elsewhere.
+pub fn paint_main_button(p: &Painter, rect: Rect, k: BrushKind) {
+    if !(meadow_style() && chrome_icons()) {
+        paint_brush(p, rect, k);
+        return;
+    }
+    let r = rect.width() * 0.5;
+    for (grow, alpha) in [(3.0, 0.10), (1.5, 0.16)] {
+        p.circle_filled(rect.center(), r + grow, Color32::from_rgb(0xF0, 0xB9, 0x5C).gamma_multiply(alpha));
+    }
+    p.add(gold_shape(rect, r));
+    art::paint_brush_art(p, rect.shrink(r * 0.26), k, true);
+}
+
+/// A tall little toggle: an icon with its name under it (the shelf rail's
+/// Smooth, Mask and Invert).
+pub fn captioned_toggle(ui: &mut Ui, icon: Icon, label: &str, on: bool, size: Vec2) -> Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(Role::Button, true, on, label));
+    if ui.is_rect_visible(rect) {
+        let v = ui.visuals();
+        let ink = if on && meadow_style() {
+            ui.painter().add(gold_shape(rect, 7.0));
+            ON_GOLD
+        } else {
+            let (bg, stroke) = if on {
+                selected_look(v, 0.45)
+            } else if response.hovered() {
+                (v.widgets.hovered.weak_bg_fill, Stroke::NONE)
+            } else {
+                (Color32::TRANSPARENT, Stroke::NONE)
+            };
+            ui.painter().rect(rect, 7.0, bg, stroke, egui::StrokeKind::Inside);
+            v.text_color()
+        };
+        let side = (size.y - 16.0).min(size.x - 8.0);
+        let at = Rect::from_center_size(pos2(rect.center().x, rect.top() + 2.0 + side * 0.5), Vec2::splat(side));
+        paint_icon(ui.painter(), at, icon, ink);
+        let font = egui::FontId::proportional(9.0);
+        ui.painter().text(rect.center_bottom() - vec2(0.0, 2.0), egui::Align2::CENTER_BOTTOM, label, font, ink);
+    }
+    response
+}
+
+/// Brush preview texture: its drawn picture in the silver-and-gold icon
+/// style, the painted clay ball otherwise.
 pub fn brush_texture(ctx: &egui::Context, k: BrushKind) -> egui::TextureHandle {
     if chrome_icons() {
-        return cached_texture(ctx, ("brush_chrome", k.label()), || brush_chrome_image(k, chrome::BRUSH_ICON_PX));
+        return art::brush_picture_texture(ctx, k);
     }
     let clay = brush_clay();
     let sheen = metal_style();
@@ -1492,6 +1767,15 @@ pub fn tile_icon(ui: &mut Ui, preview: TilePreview<'_>, tooltip: &str, hover: &s
     tile_captioned(ui, preview, None, tooltip, size, hover)
 }
 
+/// The plate and outline behind a tile's picture.
+fn tile_plate(v: &egui::Visuals) -> (Color32, Stroke) {
+    if meadow_style() {
+        (v.widgets.inactive.weak_bg_fill, Stroke::new(1.0, v.window_stroke.color))
+    } else {
+        (Color32::from_gray(45), Stroke::new(1.0, Color32::from_gray(52)))
+    }
+}
+
 fn tile_captioned(
     ui: &mut Ui,
     preview: TilePreview<'_>,
@@ -1507,9 +1791,9 @@ fn tile_captioned(
         let v = ui.visuals();
         let accent = v.selection.stroke.color;
         let img = Rect::from_min_size(rect.min, Vec2::splat(size));
-        let stroke =
-            if response.hovered() { Stroke::new(1.0, accent) } else { Stroke::new(1.0, Color32::from_gray(52)) };
-        ui.painter().rect(img, 6.0, Color32::from_gray(45), stroke, egui::StrokeKind::Inside);
+        let (plate, edge) = tile_plate(v);
+        let stroke = if response.hovered() { Stroke::new(1.0, accent) } else { edge };
+        ui.painter().rect(img, 6.0, plate, stroke, egui::StrokeKind::Inside);
         match preview {
             TilePreview::Texture(t) => {
                 ui.painter().image(
@@ -1524,7 +1808,12 @@ fn tile_captioned(
                 ui.painter().rect_filled(img.shrink(5.0), 4.0, color);
             }
             TilePreview::Icon(icon) => {
-                paint_icon(ui.painter(), img.shrink(size * 0.30), icon, v.text_color());
+                paint_icon(
+                    ui.painter(),
+                    img.shrink(size * if chrome_icons() { 0.18 } else { 0.30 }),
+                    icon,
+                    v.text_color(),
+                );
             }
             TilePreview::Empty => {
                 ui.painter().text(
@@ -1645,7 +1934,7 @@ pub fn thumb_sized_sensed(
             } else {
                 Stroke::NONE
             };
-            ui.painter().rect(img, 5.0, Color32::from_gray(45), stroke, egui::StrokeKind::Inside);
+            ui.painter().rect(img, 5.0, tile_plate(v).0, stroke, egui::StrokeKind::Inside);
             if let Some(t) = tex {
                 ui.painter().image(
                     t.id(),
@@ -1662,10 +1951,11 @@ pub fn thumb_sized_sensed(
                     v.weak_text_color(),
                 );
             }
+            // A little over the tile's own width: the gap beside it is wider.
             let galley = egui::WidgetText::from(egui::RichText::new(label).size(10.0)).into_galley(
                 ui,
                 Some(egui::TextWrapMode::Truncate),
-                size,
+                size + 6.0,
                 egui::TextStyle::Small,
             );
             ui.painter().galley(
@@ -1901,7 +2191,19 @@ impl Bar<'_> {
         let slider = if sculptor_style() { self.0.trailing_fill(true) } else { self.0 };
         let response = ui.add(slider);
         let rail = ui.visuals().widgets.inactive.bg_fill;
-        if studio_style() {
+        if meadow_style() {
+            // Made before the shapes are locked for repainting.
+            let handle = art::handle_texture(ui.ctx(), slider_handle_side(ui.spacing().slider_rail_height));
+            let v = ui.visuals();
+            let fade = ui.opacity();
+            let look = SculptedSlider {
+                groove: v.extreme_bg_color.gamma_multiply(fade),
+                edge: v.window_stroke.color.gamma_multiply(fade),
+                handle: handle.id(),
+                fade,
+            };
+            ui.ctx().graphics_mut(|g| sculpted_slider(g.entry(layer), start, &look));
+        } else if studio_style() {
             ui.ctx().graphics_mut(|g| solid_handle(g.entry(layer), start, rail));
         } else if sculptor_style() {
             let accent = ui.visuals().selection.stroke.color;
@@ -1909,6 +2211,59 @@ impl Bar<'_> {
         }
         response
     }
+}
+
+/// Side of the sculpted slider handle for a rail `rail` points high.
+fn slider_handle_side(rail: f32) -> f32 {
+    rail.clamp(15.0, 24.0)
+}
+
+/// Colors of a [`sculpted_slider`].
+struct SculptedSlider {
+    groove: Color32,
+    edge: Color32,
+    /// The drawn handle.
+    handle: egui::TextureId,
+    /// Under 1 while the slider is disabled.
+    fade: f32,
+}
+
+/// Repaints the slider among the shapes from `start` on (see [`Bar`]): a slim
+/// groove, gold up to the value, and a sculpted silver handle.
+fn sculpted_slider(list: &mut egui::layers::PaintList, start: usize, look: &SculptedSlider) {
+    let (mut rail, mut handle) = (None, None);
+    for (i, c) in list.all_entries().enumerate().skip(start) {
+        let Shape::Rect(r) = &c.shape else { continue };
+        if rail.is_none() && r.stroke.width == 0.0 && r.rect.width() > r.rect.height() {
+            rail = Some((i, r.rect));
+        } else if rail.is_some() && r.stroke.width > 0.0 && r.rect.height() > r.rect.width() {
+            handle = Some((i, r.rect));
+            break;
+        }
+    }
+    let (Some((rail_at, rail)), Some((handle_at, handle))) = (rail, handle) else { return };
+    let h = (rail.height() * 0.34).clamp(4.0, 10.0);
+    let groove = Rect::from_center_size(rail.center(), vec2(rail.width(), h));
+    let round = h * 0.5;
+    let at = handle.center().x;
+    for i in rail_at..handle_at {
+        list.mutate_shape(egui::layers::ShapeIdx(i), |c| {
+            c.shape = if i == rail_at {
+                let edge = Stroke::new(1.0, look.edge);
+                Shape::Rect(egui::epaint::RectShape::new(groove, round, look.groove, edge, egui::StrokeKind::Inside))
+            } else {
+                let mut gold = groove;
+                gold.max.x = at.clamp(gold.left() + 1.0, gold.right());
+                let tone = |r, g, b| Color32::from_rgb(r, g, b).gamma_multiply(look.fade);
+                gradient_shape(gold, round.min(gold.width() * 0.5), tone(0xF6, 0xCB, 0x78), tone(0xC0, 0x86, 0x34))
+            };
+        });
+    }
+    let knob = Rect::from_center_size(pos2(at, rail.center().y), Vec2::splat(slider_handle_side(rail.height())));
+    list.mutate_shape(egui::layers::ShapeIdx(handle_at), |c| {
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        c.shape = Shape::image(look.handle, knob, uv, Color32::WHITE.gamma_multiply(look.fade));
+    });
 }
 
 /// Repaints the slider handle among the shapes from `start` on as a solid
@@ -2186,7 +2541,8 @@ mod tests {
                     paint_icon_ink(p, rect.translate(off), icon, &ink);
                 }
             });
-            assert!(chrome >= flat, "{icon:?}: the chrome set paints its metal passes ({chrome} < {flat})");
+            assert!(chrome >= flat, "{icon:?}: every metal pass paints ({chrome} < {flat})");
+            assert!(shapes_painted(|p| chrome::paint_chrome_icon(p, rect, icon, text)) > 0, "{icon:?} shows");
         }
         // The play bar's transport, the Live switch and the view tools all have icons.
         for icon in [Icon::Play, Icon::Pause, Icon::Stop, Icon::Loop, Icon::Live, Icon::HideUi, Icon::Mirror] {
@@ -2195,26 +2551,59 @@ mod tests {
     }
 
     #[test]
-    fn every_brush_has_a_chrome_icon_with_its_effect_in_gold() {
-        let images: Vec<_> = BrushKind::ALL.iter().map(|k| brush_chrome_image(*k, 48)).collect();
-        for (k, img) in BrushKind::ALL.iter().zip(&images) {
-            assert_eq!(img.pixels.len(), 48 * 48);
-            assert_eq!(img.pixels[0].a(), 0, "{k:?}: corners are transparent");
-            assert_eq!(img.pixels[24 * 48 + 24].a(), 255, "{k:?}: center is opaque");
-        }
-        for i in 0..images.len() {
-            for j in i + 1..images.len() {
-                assert!(images[i].pixels != images[j].pixels, "{:?} vs {:?}", BrushKind::ALL[i], BrushKind::ALL[j]);
+    fn the_sculpted_slider_has_a_slim_groove_a_gold_fill_and_a_drawn_handle() {
+        let rail = Color32::from_gray(38);
+        let outline = Stroke::new(1.0, Color32::from_gray(190));
+        let clip = Rect::EVERYTHING;
+        let look = SculptedSlider { groove: Color32::BLACK, edge: rail, handle: egui::TextureId::default(), fade: 1.0 };
+        for fill in [50.0, 3.0] {
+            let mut list = egui::layers::PaintList::default();
+            list.add(clip, rect_shape(Rect::from_min_size(pos2(10.0, 0.0), vec2(120.0, 22.0)), rail, Stroke::NONE));
+            list.add(clip, rect_shape(Rect::from_min_size(pos2(10.0, 0.0), vec2(fill, 22.0)), rail, Stroke::NONE));
+            let handle = Rect::from_min_size(pos2(8.0 + fill, -1.0), vec2(6.0, 24.0));
+            list.add(clip, rect_shape(handle, rail, outline));
+            list.add(clip, rect_shape(Rect::from_min_size(pos2(140.0, 0.0), vec2(40.0, 18.0)), rail, outline));
+            sculpted_slider(&mut list, 0, &look);
+            assert!(rect_at(&list, 0).rect.height() <= 10.0, "slim");
+            assert_eq!(rect_at(&list, 0).rect.width(), 120.0, "as long as it was");
+            for i in [1, 2] {
+                let shape = &list.all_entries().nth(i).unwrap().shape;
+                assert!(matches!(shape, Shape::Mesh(_)), "{i}: {shape:?}");
             }
+            let knob = list.all_entries().nth(2).unwrap().shape.visual_bounding_rect();
+            assert!((knob.center().x - handle.center().x).abs() < 0.1, "{knob:?} on {handle:?}");
+            assert_eq!(rect_at(&list, 3).stroke, outline, "the value box is unchanged");
         }
-        // Draw raises a bump in the middle: there the ball is gold (warm), at its rim silver-violet.
-        let draw = &images[BrushKind::ALL.iter().position(|k| *k == BrushKind::Draw).unwrap()];
-        let warm = |c: Color32| c.r() as i32 - c.b() as i32;
-        let gold = (20..28).map(|x| warm(draw.pixels[22 * 48 + x])).sum::<i32>();
-        assert!(gold > 0, "Draw's bump is gold");
-        // The painted clay balls stay available.
-        let clay = brush_preview_image(BrushKind::Draw, 48, CLAY_LINEAR);
-        assert_ne!(clay.pixels, draw.pixels);
+    }
+
+    #[test]
+    fn a_switch_is_a_checkbox_with_a_label_you_can_tap() {
+        for meadow in [true, false] {
+            set_meadow_style(meadow);
+            let ctx = egui::Context::default();
+            let mut on = false;
+            let mut rect = Rect::NOTHING;
+            let mut frame = |events: Vec<egui::Event>, on: &mut bool| {
+                let raw = egui::RawInput { events, ..Default::default() };
+                let mut out = ctx.run_ui(raw, |ui| rect = ui.switch(on, "Keep proportions").rect);
+                out.textures_delta.clear();
+                rect
+            };
+            let rect = frame(vec![], &mut on);
+            assert!(rect.width() > 100.0, "the label is part of it: {rect:?}");
+            let at = rect.right_center() - vec2(6.0, 0.0);
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            frame(vec![egui::Event::PointerMoved(at)], &mut on);
+            frame(vec![press(true)], &mut on);
+            frame(vec![press(false)], &mut on);
+            assert!(on, "meadow {meadow}");
+        }
+        set_meadow_style(false);
     }
 
     #[test]

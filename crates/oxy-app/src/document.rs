@@ -216,6 +216,8 @@ pub struct Document {
     pub custom_gizmo_rotation: Option<Mat3>,
     pub(crate) kept_pivot_of: Option<u64>,
     pub piece_pick: Vec<u64>,
+    /// Painted cloth pins by object and topology, so they follow when an object's points change.
+    pub(crate) pin_memory: HashMap<u64, crate::pin_paint::PinMemory>,
     pub piece_select_anchor: Option<u64>,
     pub folded_pieces: HashSet<u64>,
     /// The group picked in the Pieces list: its pieces are the active piece
@@ -477,6 +479,7 @@ impl Document {
             custom_gizmo_rotation: None,
             kept_pivot_of: None,
             piece_pick: Vec::new(),
+            pin_memory: HashMap::new(),
             piece_select_anchor: None,
             folded_pieces: HashSet::new(),
             selected_group: None,

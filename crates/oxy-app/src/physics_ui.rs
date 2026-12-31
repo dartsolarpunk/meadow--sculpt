@@ -1,6 +1,7 @@
 //! The play bar over the viewport and the Physics & animation window (see `physics_anim`).
 
 use crate::editor::Editor;
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use glam::Vec3;
 use meadow_sim::Preset;
@@ -51,7 +52,7 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
     ui.horizontal_wrapped(|ui| {
         ui.label("Fabric");
         for (i, preset) in Preset::ALL.into_iter().enumerate() {
-            if ui.selectable_label(c.preset == i as u8, preset.label()).clicked() {
+            if crate::widgets::choice_button(ui, c.preset == i as u8, preset.label().into(), |b| b).clicked() {
                 // A preset comes with its own stiffness and friction.
                 *c = ClothRole { preset: i as u8, friction: None, stiffness: None, ..*c };
                 changed = true;
@@ -63,7 +64,9 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         ui.label("Stiffness");
         let mut k = c.stiffness.unwrap_or(1.0);
         let r = ui
-            .add(egui::Slider::new(&mut k, 0.1..=10.0).logarithmic(true).custom_formatter(|v, _| format!("{v:.2}×")))
+            .add(crate::widgets::Bar(
+                egui::Slider::new(&mut k, 0.1..=10.0).logarithmic(true).custom_formatter(|v, _| format!("{v:.2}×")),
+            ))
             .on_hover_text("Stretch and bend stiffness, as a multiple of the fabric's.");
         if r.changed() {
             c.stiffness = ((k - 1.0).abs() > 1e-3).then_some(k);
@@ -73,7 +76,7 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         ui.label("Friction");
         let mut fr = c.friction.unwrap_or(fabric.friction);
         let r = ui
-            .add(egui::Slider::new(&mut fr, 0.0..=1.0))
+            .add(crate::widgets::Bar(egui::Slider::new(&mut fr, 0.0..=1.0)))
             .on_hover_text("0 slides freely over the bodies, 1 sticks where it lands.");
         if r.changed() {
             c.friction = Some(fr);
@@ -83,7 +86,7 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         ui.label("Thickness");
         let mut auto = c.thickness <= 0.0;
         ui.horizontal(|ui| {
-            if ui.checkbox(&mut auto, "Auto").on_hover_text("About 1% of the piece's size.").changed() {
+            if ui.switch(&mut auto, "Auto").on_hover_text("About 1% of the piece's size.").changed() {
                 c.thickness = if auto { 0.0 } else { 0.01 };
                 changed = true;
             }
@@ -106,15 +109,17 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
             }
         });
     }
-    changed |= ui.checkbox(&mut c.pin_mask, "Pin masked vertices").changed();
+    changed |= ui.switch(&mut c.pin_mask, "Pin masked vertices").changed();
     let mut above = c.pin_above.is_some();
     let mut height = c.pin_above.unwrap_or(0.95);
     ui.horizontal(|ui| {
-        changed |= ui.checkbox(&mut above, "Pin above").changed();
+        changed |= ui.switch(&mut above, "Pin above").changed();
         changed |= ui
             .add_enabled(
                 above,
-                egui::Slider::new(&mut height, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+                crate::widgets::Bar(
+                    egui::Slider::new(&mut height, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+                ),
             )
             .on_hover_text("Pin every vertex above this fraction of the piece's height.")
             .changed();
@@ -134,7 +139,7 @@ pub(crate) fn cloth_role_ui(ui: &mut Ui, c: &mut ClothRole, groups: &[u32]) -> b
         });
     }
     changed |= ui
-        .checkbox(&mut c.self_collision, "Self-collision")
+        .switch(&mut c.self_collision, "Self-collision")
         .on_hover_text("Keep folds from passing through each other (slower).")
         .changed();
     changed
@@ -177,6 +182,7 @@ enum Icon {
 /// A square button with a painted icon (no font glyphs needed).
 fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    crate::widgets::named(&response, Some(on), tip);
     let v = ui.visuals();
     let accent = v.selection.stroke.color;
     let fill = if response.is_pointer_button_down_on() {
@@ -191,7 +197,7 @@ fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui:
     let painter = ui.painter();
     painter.rect(rect, CornerRadius::same(6), fill, Stroke::NONE, StrokeKind::Inside);
     let color = if on { accent } else { v.text_color() };
-    // The shared icon set: chrome and gold (gold when on), or flat in the painted style.
+    // The shared icon set: silver and gold (gold when on), or flat in the painted style.
     use crate::widgets::Icon as W;
     let icon = match icon {
         Icon::First => W::TransportFirst,
@@ -206,7 +212,7 @@ fn icon_button(ui: &mut Ui, icon: Icon, on: bool, size: f32, tip: &str) -> egui:
         Icon::Collapse => W::ChevronDown,
         Icon::Expand => W::ChevronUp,
     };
-    crate::widgets::paint_icon(painter, rect.shrink(size * 0.18), icon, color);
+    crate::widgets::paint_icon(painter, rect.shrink(size * 0.14), icon, color);
     response.on_hover_text(tip)
 }
 
@@ -225,7 +231,7 @@ fn play_bar(ctx: &egui::Context, ed: &mut Editor) {
         return;
     }
     let touch = crate::ui::slim_touch(ed) || ed.layout == crate::settings::UiLayout::Touch;
-    let button = if touch { 34.0 } else { 26.0 };
+    let button = if touch { 28.0 } else { 26.0 };
     // Along the bottom edge, level with the Hide UI button in the bottom-left corner and
     // clear of it; the right edge of the viewport has the view tools column.
     use crate::ui::{HIDE_BUTTON, OVERLAY_GAP, OVERLAY_MARGIN};
@@ -365,6 +371,7 @@ fn live_switch(ui: &mut Ui, ed: &mut Editor, size: f32) {
     let v = ui.visuals().clone();
     let accent = v.selection.stroke.color;
     let (rect, response) = ui.allocate_exact_size(vec2(size * 1.9, size), Sense::click());
+    crate::widgets::named(&response, Some(on), "Live physics");
     let painter = ui.painter();
     let fill = if on {
         v.selection.bg_fill.gamma_multiply(0.6)
@@ -429,6 +436,7 @@ fn track(ui: &mut Ui, ed: &mut Editor, p: &Physics<u64>, size: f32, after: f32) 
     // Leave room for the end field and whatever follows the track in this row.
     let w = (ui.available_width() - 56.0 - after).max(120.0);
     let (rect, response) = ui.allocate_exact_size(vec2(w, size), Sense::click_and_drag());
+    crate::widgets::named_area(&response, "Timeline: drag to a frame");
     let e = ui
         .add(egui::DragValue::new(&mut end).range(start..=start + oxy_doc::physics::MAX_FRAMES - 1).speed(0.25))
         .on_hover_text("Range end");
@@ -656,14 +664,14 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                         });
                         ui.end_row();
                         ui.label("Substeps");
-                        ui.add(egui::Slider::new(&mut p.substeps, 1..=16))
+                        ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.substeps, 1..=16)))
                             .on_hover_text("Solver steps per frame: more is steadier and slower.");
                         ui.end_row();
                     });
                 });
                 egui::CollapsingHeader::new("Environment").default_open(true).show(ui, |ui| {
                     egui::Grid::new("phys_env").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                        ui.checkbox(&mut p.gravity, "Gravity");
+                        ui.switch(&mut p.gravity, "Gravity");
                         ui.horizontal(|ui| {
                             ui.add_enabled_ui(p.gravity, |ui| {
                                 axis_combo(ui, "phys_gravity_dir", &mut p.gravity_dir);
@@ -677,10 +685,10 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                         });
                         ui.end_row();
                         ui.label("Air drag");
-                        ui.add(egui::Slider::new(&mut p.air_drag, 0.0..=5.0))
+                        ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.air_drag, 0.0..=5.0)))
                             .on_hover_text("Velocity lost to the air each second.");
                         ui.end_row();
-                        ui.checkbox(&mut p.floor, "Floor");
+                        ui.switch(&mut p.floor, "Floor");
                         ui.add_enabled(
                             p.floor,
                             egui::DragValue::new(&mut p.floor_height).speed(0.01).prefix("height "),
@@ -689,7 +697,7 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                     });
                 });
                 egui::CollapsingHeader::new("Wind").default_open(true).show(ui, |ui| {
-                    ui.checkbox(&mut p.wind, "Wind");
+                    ui.switch(&mut p.wind, "Wind");
                     ui.add_enabled_ui(p.wind, |ui| {
                         egui::Grid::new("phys_wind").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                             // Heading about the up axis and rise above the horizon, in degrees.
@@ -698,11 +706,11 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                             let mut rise = d.y.clamp(-1.0, 1.0).asin().to_degrees();
                             ui.label("Blows toward");
                             let h = ui
-                                .add(egui::Slider::new(&mut heading, -180.0..=180.0).suffix("°"))
+                                .add(crate::widgets::Bar(egui::Slider::new(&mut heading, -180.0..=180.0).suffix("°")))
                                 .on_hover_text("0° is +Z, 90° is +X.");
                             ui.end_row();
                             ui.label("Rise");
-                            let r = ui.add(egui::Slider::new(&mut rise, -60.0..=60.0).suffix("°"));
+                            let r = ui.add(crate::widgets::Bar(egui::Slider::new(&mut rise, -60.0..=60.0).suffix("°")));
                             ui.end_row();
                             if h.changed() || r.changed() {
                                 let (hs, hc) = heading.to_radians().sin_cos();
@@ -710,19 +718,23 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                                 p.wind_dir = Vec3::new(hs * rc, rs, hc * rc);
                             }
                             ui.label("Speed");
-                            ui.add(egui::Slider::new(&mut p.wind_speed, 0.0..=30.0).suffix(" m/s"));
+                            ui.add(crate::widgets::Bar(
+                                egui::Slider::new(&mut p.wind_speed, 0.0..=30.0).suffix(" m/s"),
+                            ));
                             ui.end_row();
                             ui.label("Gusts");
-                            ui.add(egui::Slider::new(&mut p.gust, 0.0..=1.0));
+                            ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.gust, 0.0..=1.0)));
                             ui.end_row();
                             ui.label("Gust rate");
-                            ui.add(egui::Slider::new(&mut p.gust_rate, 0.0..=3.0).suffix(" /s"));
+                            ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.gust_rate, 0.0..=3.0).suffix(" /s")));
                             ui.end_row();
                             ui.label("Turbulence");
-                            ui.add(egui::Slider::new(&mut p.turbulence, 0.0..=1.5));
+                            ui.add(crate::widgets::Bar(egui::Slider::new(&mut p.turbulence, 0.0..=1.5)));
                             ui.end_row();
                             ui.label("Swirl size");
-                            ui.add(egui::Slider::new(&mut p.turbulence_scale, 0.02..=5.0).logarithmic(true));
+                            ui.add(crate::widgets::Bar(
+                                egui::Slider::new(&mut p.turbulence_scale, 0.02..=5.0).logarithmic(true),
+                            ));
                             ui.end_row();
                             ui.label("Seed");
                             ui.horizontal(|ui| {
@@ -733,7 +745,7 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                             });
                             ui.end_row();
                             let mut zone = p.wind_zone.is_some();
-                            ui.checkbox(&mut zone, "Wind zone");
+                            ui.switch(&mut zone, "Wind zone");
                             let mut z = p.wind_zone.unwrap_or(WindZone { center: Vec3::ZERO, radius: 2.0, inner: 0.5 });
                             ui.add_enabled_ui(zone, |ui| {
                                 ui.vertical(|ui| {
@@ -743,10 +755,12 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                                             ui.add(egui::DragValue::new(c).speed(0.01));
                                         }
                                     });
-                                    ui.add(
+                                    ui.add(crate::widgets::Bar(
                                         egui::Slider::new(&mut z.radius, 0.05..=50.0).logarithmic(true).text("radius"),
-                                    );
-                                    ui.add(egui::Slider::new(&mut z.inner, 0.0..=1.0).text("full strength"));
+                                    ));
+                                    ui.add(crate::widgets::Bar(
+                                        egui::Slider::new(&mut z.inner, 0.0..=1.0).text("full strength"),
+                                    ));
                                 });
                             });
                             p.wind_zone = zone.then_some(z);
@@ -807,20 +821,23 @@ fn window(ctx: &egui::Context, ed: &mut Editor) {
                                     let mut changed = false;
                                     egui::Frame::group(ui.style()).show(ui, |ui| {
                                         changed |= ui
-                                            .add(egui::Slider::new(&mut h.stiffness, 0.0..=1.0).text("Stiffness"))
+                                            .add(crate::widgets::Bar(
+                                                egui::Slider::new(&mut h.stiffness, 0.0..=1.0).text("Stiffness"),
+                                            ))
                                             .changed();
                                         changed |= ui
-                                            .add(egui::Slider::new(&mut h.damping, 0.0..=1.0).text("Damping"))
+                                            .add(crate::widgets::Bar(
+                                                egui::Slider::new(&mut h.damping, 0.0..=1.0).text("Damping"),
+                                            ))
                                             .changed();
                                         changed |= ui
-                                            .add(
+                                            .add(crate::widgets::Bar(
                                                 egui::Slider::new(&mut h.wind_response, 0.0..=3.0)
                                                     .text("Wind response"),
-                                            )
+                                            ))
                                             .changed();
-                                        changed |= ui
-                                            .checkbox(&mut h.collide, "Collide with the body and colliders")
-                                            .changed();
+                                        changed |=
+                                            ui.switch(&mut h.collide, "Collide with the body and colliders").changed();
                                     });
                                     if changed {
                                         p.set_role(*id, Role::Hair(h));

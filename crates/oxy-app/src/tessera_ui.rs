@@ -6,6 +6,7 @@
 //! add-on's Remesh tab; the window itself is Meadow Sculpt's own.
 
 use crate::editor::{Editor, JobResult};
+use crate::widgets::SwitchExt as _;
 use egui::{RichText, Slider};
 use oxy_topo::tessera::{
     BoolOp, BooleanProjectionSettings, ProjectionRemeshSettings, SymmetryMode, SymmetrySide, boolean_projection_with,
@@ -159,7 +160,7 @@ fn remesh_settings(ui: &mut egui::Ui, s: &mut ProjectionRemeshSettings, predicte
     ui.horizontal(|ui| {
         let mut auto = s.crease_angle.is_none();
         if crate::tips::hover(
-            ui.checkbox(&mut auto, "Auto crease angle"),
+            ui.switch(&mut auto, "Auto crease angle"),
             "Pick the crease angle from the piece's own folds.",
         )
         .changed()
@@ -190,14 +191,11 @@ fn remesh_settings(ui: &mut egui::Ui, s: &mut ProjectionRemeshSettings, predicte
     });
     ui.horizontal_wrapped(|ui| {
         crate::tips::hover(
-            ui.checkbox(&mut s.preserve_sharp, "Keep sharp edges"),
+            ui.switch(&mut s.preserve_sharp, "Keep sharp edges"),
             "Never join or move across sharp edges.",
         );
-        crate::tips::hover(ui.checkbox(&mut s.preserve_boundary, "Keep open borders"), "Border vertices stay put.");
-        crate::tips::hover(
-            ui.checkbox(&mut s.all_quads, "All quads"),
-            "Leave no triangles (adds one subdivision step).",
-        );
+        crate::tips::hover(ui.switch(&mut s.preserve_boundary, "Keep open borders"), "Border vertices stay put.");
+        crate::tips::hover(ui.switch(&mut s.all_quads, "All quads"), "Leave no triangles (adds one subdivision step).");
     });
     ui.horizontal(|ui| {
         ui.label("Symmetry");
@@ -291,10 +289,10 @@ pub(crate) fn window(ctx: &egui::Context, ed: &mut Editor) {
             });
             ui.horizontal_wrapped(|ui| {
                 crate::tips::hover(
-                    ui.checkbox(&mut ed.tessera.boolean.retessellate, "Retessellate"),
+                    ui.switch(&mut ed.tessera.boolean.retessellate, "Retessellate"),
                     "Run Projection Remesh (settings above) on the result.",
                 );
-                crate::tips::hover(ui.checkbox(&mut ed.tessera.keep_tool, "Keep the other piece"), "Don't use it up.");
+                crate::tips::hover(ui.switch(&mut ed.tessera.keep_tool, "Keep the other piece"), "Don't use it up.");
             });
             ui.horizontal(|ui| {
                 for (label, op) in

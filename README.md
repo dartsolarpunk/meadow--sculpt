@@ -1,4 +1,4 @@
-<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: a chrome DART Meadow M with a gold leaf over a sculpted night meadow of teal and emerald hills, a winding path and purple and orange flowers, under an indigo-violet sky"></p>
+<p align="center"><img src="packaging/meadow/meadow-sculpt-512.png" width="160" alt="Meadow Sculpt icon: the DART Meadow M in brushed silver with a gold leaf, over a sculpted meadow of green hills, purple and gold flowers and a winding path under a teal and violet sky"></p>
 <h1 align="center">Meadow Sculpt</h1>
 <p align="center">Digital sculpting for Android, Windows, macOS and Linux, by DART Meadow.<br>Built on <a href="https://github.com/crisprintsstuff/OxyBrush">OxyBrush</a>.</p>
 
@@ -14,17 +14,22 @@ What Meadow Sculpt adds:
 - **Built for a finger.** The right side has **Tools** (Transform, Select) apart from **View** (Turn, Slide, Zoom, Fit),
   each with its name. Transform and Select open their settings as a pane in the right sidebar. Panels and windows fit
   the screen and scroll only up and down.
-- **The Midnight Meadow look (default).** Deep blue-purple-black panels with soft gradients, gold for whatever is
-  active or selected, soft violet on hover and an indigo-black viewport, with a chrome-and-gold icon set: silver
-  metal icons with gold accents, the brushes as chrome balls with their effect picked out in gold, and the play bar
-  transport and Live switch to match. **Settings > Appearance > Colors > Icons** switches back to the painted icons
-  (flat line icons and the clay brush balls). Dark Meadow, Meadow Steel, Meadow Bronze, Meadow Navy and the other
-  OxyBrush looks are all still there (Theme window > Looks); an install still on the old Dark Meadow default moves to
-  Midnight Meadow once.
-- **The Midnight Meadow icon.** The chrome logo M with a gold leaf over a sculpted meadow, on the desktop, the Android
-  launcher (adaptive, with a themed monochrome layer) and the launch splash, plus a wordmark
-  (`packaging/meadow/meadow-sculpt-wordmark.png`). All of it is rendered procedurally by
-  `python3 packaging/meadow/make-icon.py` (numpy and Pillow, no external renderer).
+- **The Midnight Meadow look (default).** Deep navy panels with soft gradients, gold for whatever is active or
+  selected, silver-blue on hover and a navy viewport, with its own icon set: sculpted silver with gold details for
+  the tools, shapes, workspace and play bar, and every brush shown as what it does to a piece of clay. Chosen buttons
+  are polished gold, on/off settings are switches, and sliders have a slim gold track with a sculpted handle.
+  **Settings > Appearance > Colors > Icons** switches back to the painted icons (flat line icons and clay brush
+  balls). Dark Meadow, Meadow Steel, Meadow Bronze, Meadow Navy and the other OxyBrush looks are all still there
+  (Theme window > Looks); an install still on the old Dark Meadow default moves to Midnight Meadow once.
+- **Slim on a tablet.** In the Touch layout the top bar, side strips, buttons and rows are about a third smaller than
+  they were, so the model gets the room; a tap just beside a small control still counts. Settings > Appearance >
+  Interface scale makes everything bigger or smaller together.
+- **The app icon.** The DART Meadow M in brushed silver with its gold leaf, over a sculpted flower meadow, on the
+  desktop, the Android launcher (adaptive, with a one-color layer for themed icons) and the launch splash, plus a wordmark
+  (`packaging/meadow/meadow-sculpt-wordmark.png`). It is drawn as vectors by
+  `python3 packaging/meadow/make-icon.py`; the icons inside the app come from
+  `python3 packaging/meadow/make-icons.py` (numpy, Pillow and librsvg; no other renderer). The two figures in the set
+  are renders of Blender's Human Base Meshes (CC0), which the app also ships as starting shapes.
 - **A night-meadow welcome.** Tapping the icon opens on the Midnight Meadow backdrop with the icon in the middle (no white
   flash), then goes straight into the app with a start splash over it: a card where the icon's meadow, tree,
   mantis, hummingbird (its wings beating in a fast figure-eight blur, like the studio site's) and butterflies come
@@ -99,22 +104,22 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   keeping the current groom (0) to letting long fur hang freely (1). One undo step.
 - **Cloth Filter → Fabric** sets stretch and bend resistance from the Tessera garment presets:
   Silk, Cotton, Denim, Leather and Cape.
-- **Tools → Drape garment…** is the quick way into the cloth simulation, with the play bar: the
-  active piece (any imported shirt, skirt, cape or plane) falls under gravity onto the other
-  visible pieces, or the ones you tick, as bodies. Choose a fabric preset (with its stiffness and
-  friction, or your own), contact thickness, pins (masked vertices, everything above a height, or
-  a face group) and self-collision; **Single piece** simulates the garment alone. The scene part
-  of the window (frame range, frame rate, quality, gravity, wind and floor) is the same setting
-  as in Physics & animation: there is one set of settings, and the window just shows the ones a
-  drape needs. **Simulate** makes the garment a Cloth piece and the ticked pieces Colliders (one
-  undo step), then bakes the frame range onto the timeline in the background, the viewport
-  following the bake; it ends on the last frame, and the play bar plays and scrubs it. **Apply
-  frame** keeps the frame on screen as the garment's shape (one undo step). To try other
-  settings, change them here or in Physics & animation: the bake is marked **Settings changed**
-  and an orange **Rebake** button appears in both windows and on the play bar, one tap away.
-  Garments over 60,000 vertices are simulated on a decimated proxy whose motion is carried back
-  to every vertex. Only vertices collide with the bodies, so keep the thickness at least a
-  third of the garment's edge length (Auto does this).
+- **Tools → Drape garment…** is the quick way into the cloth simulation, with the play bar. It lists
+  every visible object with **Cloth**, **Solid** and **Ignore**: whatever is added or imported is solid
+  from the start, so cloth lands on it and never passes through. Objects picked with **Select → Whole
+  objects** come first. Choose a fabric preset (with its stiffness and friction, or your own), contact
+  thickness and self-collision. The scene part of the window (frame range, frame rate, quality, gravity,
+  wind and floor) is the same setting as in Physics & animation. **Simulate** bakes the frame range onto
+  the timeline in the background, the viewport following the bake; the play bar plays and scrubs it.
+  **Apply frame** keeps the frame on screen as the cloth's shape (one undo step). After a change, the
+  bake is marked **Settings changed** and an orange **Rebake** button is one tap away. Cloth over 60,000
+  vertices is simulated on a decimated proxy whose motion is carried back to every vertex, and cloth
+  under 600 on a finer mesh.
+- **Pins you paint.** In Drape garment, **Pin to** names the object that holds the cloth and **Paint
+  pins…** paints how strongly: red is fully pinned, then yellow, green and blue, down to the object's own
+  color where the cloth is free. A belt painted on a character's waist holds jeans or a skirt while the
+  rest hangs, folds and collides. With **Live** on, the pins go along when the object is moved or posed.
+  Masked vertices, everything above a height or a face group of the cloth can be pinned too.
 - **Tools → Physics & animation…** turns the solvers into animation. Set the scene's
   environment (gravity on or off with strength and direction; wind direction, speed, gusts,
   turbulence and a seed so the same settings always give the same motion, with an optional wind
@@ -161,8 +166,11 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   turns and scales them together, as one undo step per drag. The Transform pane then shows **Move / Rotate / Scale**
   fields for all of them (world axes, about their middle); **Apply** or Enter applies them as one undo step.
 - **The gimbal on each object** is the combined gizmo: arrows move along an axis, squares move in a plane, the centre
-  dot moves in the view, the coloured rings turn about an axis and the outer ring about the view, the cubes scale
-  along an axis and the circle round the centre scales evenly. The pane has the typed values for the piece.
+  dot moves in the view, the coloured rings turn about an axis and the dashed outer ring about the view, the cubes scale
+  along an axis and the brown ring round them, always facing you, scales evenly. The pane has the typed values for the piece.
+- **Pick whole objects.** **Select → Whole objects** is a plain pointer: tap an object, drag a box over several, add or
+  remove more, pick a whole group with one tap, or put the picked objects in a new group. They show in amber, and can
+  then be moved together or opened in the cloth window.
 - **Snapping.** **Snap** in the Transform pane, then **Move**, **Rotate** and **Scale** next to it switch each kind on or
   off on its own. **Steps** sets the move step and the scale step (any decimal, e.g. 0.25 or 0.1), the angle
   (e.g. 15°), the decimal places the fields show, and the **Handle size** (Large for fingers on a tablet; the
@@ -219,10 +227,15 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
 ## Claude in the app
 
 **Claude** (top bar, or **☰ > Claude…** under Plugins) shows both ways to work with Claude, step by step. **Chat here with an API key** opens a chat with Claude, who can run the app for you: menus and commands, brushes, pieces,
-transforms, physics (roles, settings, bake, play), export, the camera and strokes in the viewport. Every change is one
-undo step labelled **Claude:**, and each tool call shows in the chat as it runs. Type with the keyboard, or on a
-tablet tap the box to bring up the on-screen keyboard (its dictation key works too; a hands-free voice mode is
-designed but not in this build).
+transforms, physics (roles, settings, bake, play), export, the camera and strokes in the viewport, and the buttons and
+sliders inside every panel and window (fur, Tessera, cloth, garments, lights, plugin panels) and the tools worked by
+hand in the view. Every change is one undo step labelled **Claude:**, and each tool call shows in the chat as it runs.
+Type with the keyboard, or on a tablet tap the box to bring up the on-screen keyboard; its microphone works too (a
+hands-free voice mode is designed but not in this build). Installing or running outside code, updates, web pages, file
+choosers and questions about unsaved work stay with you.
+
+- **Attach** pictures, and on Android video clips. Claude's API takes no video, so a clip goes as up to 16 still frames
+  without sound. **Claude app** beside an attachment hands it to the Claude app through Android's share.
 
 - **Your own key, off by default.** On the first visit, tick *Let Claude use the internet* and paste an API key
   from the [Anthropic Console](https://platform.claude.com) (API keys). The key stays on this device, in its own file

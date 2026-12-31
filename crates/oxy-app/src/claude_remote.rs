@@ -14,7 +14,7 @@ use oxy_connector::{Command, RelayUrl, State};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
@@ -196,8 +196,7 @@ fn tick_with(
     v.code = st
         .pairing
         .as_ref()
-        .filter(|(_, until)| *until > now)
-        .map(|(code, until)| (code.clone(), until.duration_since(now).as_secs()));
+        .and_then(|(code, until)| Some((code.clone(), until.duration_since(SystemTime::now()).ok()?.as_secs())));
     if st.notice.is_some() {
         v.notice.clone_from(&st.notice);
     }

@@ -8,6 +8,7 @@
 //! saved their own Anthropic API key, and never in automated runs. The key
 //! lives in its own file beside the settings (`oxy_claude::KeyStore`).
 
+use crate::claude_attach::MOST_PICTURES;
 use crate::claude_panel::{ClaudeState, Item, Request};
 use crate::editor::Editor;
 use oxy_claude::{ChatEvent, Conversation, Effort, KeyStore, ToolHost, ToolOutput, UserMessage};
@@ -34,6 +35,9 @@ const HIDDEN_TOOLS: &[&str] = &[
     "clear_viewport_image",
 ];
 
+/// What the picker brought: ready attachments, and what couldn't be used.
+type Picked = Result<(Vec<crate::claude_attach::Attached>, Vec<String>), String>;
+
 /// The worker, the in-process tool inbox and the chat history.
 #[derive(Default)]
 pub struct Session {
@@ -42,6 +46,7 @@ pub struct Session {
     conversation: Arc<Mutex<Conversation>>,
     loaded: bool,
     store: Option<KeyStore>,
+    attaching: Option<Receiver<Picked>>,
     /// "Connect to Claude (remote)": the relay connection (RFC 0092 §6).
     pub(crate) remote: crate::claude_remote::Remote,
 }
@@ -195,7 +200,7 @@ pub fn tick(session: &mut Session, ed: &mut Editor, wake: Option<Arc<dyn Fn() + 
         }
         if let Some(store) = &session.store {
             load_prefs(&mut ed.claude, store);
-            ed.claude.key_hint = store.load().map(|k| k.masked());
+            ed.claude.has_key = store.load().is_some();
         }
         if ed.claude.model.is_empty() {
             ed.claude.model = oxy_claude::DEFAULT_MODEL.into();
@@ -220,6 +225,7 @@ pub fn tick(session: &mut Session, ed: &mut Editor, wake: Option<Arc<dyn Fn() + 
     for request in requests {
         handle(session, ed, request, wake.clone(), automated);
     }
+    take_attached(session, ed);
     // Drain the worker.
     if let Some(worker) = &session.worker {
         while let Ok(event) = worker.events.try_recv() {
@@ -235,6 +241,35 @@ pub fn tick(session: &mut Session, ed: &mut Editor, wake: Option<Arc<dyn Fn() + 
     }
     if session.worker.is_some() || !automated {
         ed.claude.running = session.worker.is_some();
+    }
+}
+
+/// Bring picked pictures into the message being written, once they are ready.
+fn take_attached(session: &mut Session, ed: &mut Editor) {
+    use std::sync::mpsc::TryRecvError;
+    let result = match session.attaching.as_ref().map(Receiver::try_recv) {
+        None | Some(Err(TryRecvError::Empty)) => return,
+        Some(Err(TryRecvError::Disconnected)) => Err("the picker closed".to_owned()),
+        Some(Ok(result)) => result,
+    };
+    session.attaching = None;
+    let c = &mut ed.claude;
+    c.attaching = false;
+    let (picked, mut problems) = match result {
+        Ok(got) => got,
+        Err(e) => (Vec::new(), vec![format!("Nothing was attached: {e}.")]),
+    };
+    let mut count: usize = c.attached.iter().map(|a| a.send.pictures.len()).sum();
+    for a in picked {
+        count += a.send.pictures.len();
+        if count > MOST_PICTURES {
+            problems.push(format!("One message carries at most {MOST_PICTURES} pictures. Send these first."));
+            break;
+        }
+        c.attached.push(a);
+    }
+    for problem in problems {
+        c.notice(problem, true);
     }
 }
 
@@ -255,8 +290,8 @@ fn handle(
             Ok(key) => match &session.store {
                 Some(store) => match store.save(&key) {
                     Ok(()) => {
-                        ed.claude.key_hint = Some(key.masked());
-                        ed.claude.notice(format!("API key saved on this device ({}).", key.masked()), false);
+                        ed.claude.has_key = true;
+                        ed.claude.notice("API key saved on this device.", false);
                     }
                     Err(e) => ed.claude.notice(format!("Couldn't save the key: {e}"), true),
                 },
@@ -268,7 +303,8 @@ fn handle(
             if let Some(store) = &session.store {
                 match store.clear() {
                     Ok(()) => {
-                        ed.claude.key_hint = None;
+                        ed.claude.has_key = false;
+                        ed.claude.show_options = false;
                         ed.claude.notice("API key removed from this device.", false);
                     }
                     Err(e) => ed.claude.notice(format!("Couldn't remove the key: {e}"), true),
@@ -278,6 +314,20 @@ fn handle(
         Request::Stop => {
             if let Some(worker) = &session.worker {
                 worker.cancel.store(true, Ordering::Relaxed);
+            }
+        }
+        Request::Attach => {
+            if session.attaching.is_none() && !automated {
+                let pick = crate::dialogs::pick_media();
+                let (tx, rx) = channel();
+                std::thread::spawn(move || {
+                    let _ = tx.send(pick().map(crate::claude_attach::prepare));
+                    if let Some(wake) = wake {
+                        wake();
+                    }
+                });
+                session.attaching = Some(rx);
+                ed.claude.attaching = true;
             }
         }
         Request::NewChat => {
@@ -290,15 +340,15 @@ fn handle(
             }
         }
         Request::Send(text) => {
-            if session.worker.is_some() || text.trim().is_empty() {
+            if session.worker.is_some() || (text.trim().is_empty() && ed.claude.attached.is_empty()) {
                 return;
             }
             if automated || !ed.claude.enabled {
-                ed.claude.notice("Turn Claude on first (Setup, below).", true);
+                ed.claude.notice("Turn Claude on first, under Chat here.", true);
                 return;
             }
             let Some(key) = session.store.as_ref().and_then(KeyStore::load) else {
-                ed.claude.notice("Add your Anthropic API key first (Setup, below).", true);
+                ed.claude.notice("Add your Anthropic API key first, under Chat here.", true);
                 return;
             };
             let Some(wake) = wake else { return };
@@ -306,9 +356,19 @@ fn handle(
                 session.inbox = Some(crate::agent::Inbox::in_process(CLAUDE_LABEL, Arc::clone(&wake)));
             }
             let Some(host) = session.inbox.as_ref().map(crate::agent::Inbox::client) else { return };
-            ed.claude.transcript.push(Item::User { text: text.clone(), with_view: ed.claude.share_view });
+            let attached = std::mem::take(&mut ed.claude.attached);
+            ed.claude.transcript.push(Item::User {
+                text: text.clone(),
+                with_view: ed.claude.share_view,
+                attached: attached.iter().map(|a| (a.thumb.clone(), a.send.name.clone())).collect(),
+            });
             ed.claude.running = true;
-            start_worker(session, ed, key, text, host, wake);
+            let user = UserMessage {
+                text,
+                attached: attached.into_iter().map(|a| a.send).collect(),
+                ..UserMessage::default()
+            };
+            start_worker(session, ed, key, user, host, wake);
         }
     }
 }
@@ -330,7 +390,7 @@ fn start_worker(
     session: &mut Session,
     ed: &mut Editor,
     key: oxy_claude::ApiKey,
-    text: String,
+    mut user: UserMessage,
     host: Box<dyn oxy_mcp::Host>,
     wake: Arc<dyn Fn() + Send + Sync>,
 ) {
@@ -356,7 +416,6 @@ fn start_worker(
     let spawned = std::thread::Builder::new().name("claude-chat".into()).spawn(move || {
         let mut host = PanelHost { host, tools: panel_tools() };
         // With sharing on, each message carries what the viewport shows now.
-        let mut user = UserMessage { text, ..UserMessage::default() };
         if share {
             let snap = host.call("view_snapshot", &Value::Object(Default::default()));
             if !snap.is_error

@@ -7,6 +7,7 @@ use crate::gizmo_ops::{HANDLE_SCALES, Orientation, PivotChoice};
 use crate::panel_kit::{caption, cells, columns_for, note, row};
 use crate::pose::GizmoMode;
 use crate::tips::{self, Cmd, plain};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, RichText, Ui};
 
 pub(crate) const AXIS_COLORS: [Color32; 3] =
@@ -19,9 +20,15 @@ const MODES: [GizmoMode; 4] = [GizmoMode::Move, GizmoMode::Rotate, GizmoMode::Sc
 fn mode_hint(mode: GizmoMode) -> &'static str {
     match mode {
         GizmoMode::Move => "Drag an arrow to move along it, a square to slide flat, or the middle to move freely.",
-        GizmoMode::Rotate => "Drag a colored ring to turn around it, or the outer ring to turn it flat to the screen.",
-        GizmoMode::Scale => "Drag a cube to stretch along it, or the middle to change the size evenly.",
-        GizmoMode::Combined => "Arrows move, rings turn, cubes stretch, and the circle in the middle changes the size.",
+        GizmoMode::Rotate => {
+            "Drag a colored ring to turn around it, or the dashed outer ring to turn it flat to the screen."
+        }
+        GizmoMode::Scale => {
+            "Drag a cube to stretch along it, or the brown ring to change the size evenly in all directions."
+        }
+        GizmoMode::Combined => {
+            "Arrows move, colored rings turn and cubes stretch. The brown ring changes the size in all directions, and the dashed ring outside it turns the piece flat to the screen."
+        }
     }
 }
 
@@ -181,7 +188,7 @@ fn totals(ui: &mut Ui, ed: &mut Editor) {
                 n.scale = glam::Vec3::splat(n.scale[a]);
             }
         });
-        if ui.checkbox(&mut n.uniform, "Keep proportions").changed() && n.uniform {
+        if ui.switch(&mut n.uniform, "Keep proportions").changed() && n.uniform {
             n.scale = glam::Vec3::splat(n.scale.x);
         }
     }
@@ -272,7 +279,7 @@ fn quick_moves(ui: &mut Ui, ed: &mut Editor) {
 
 fn snapping(ui: &mut Ui, ed: &mut Editor) {
     crate::widgets::section(ui, "Snap to steps", plain::GIZMO_SNAP, false, |ui| {
-        ui.checkbox(&mut ed.gizmo_snap, "Snap while dragging");
+        ui.switch(&mut ed.gizmo_snap, "Snap while dragging");
         crate::gimbal_ui::snap_rows(ui, ed);
     });
 }
@@ -292,7 +299,7 @@ fn pivot(ui: &mut Ui, ed: &mut Editor) {
         });
         let mut follows = ed.gizmo_pivot_follows;
         if ui
-            .checkbox(&mut follows, "Follow the mask")
+            .switch(&mut follows, "Follow the mask")
             .on_hover_text("On: after each change the pivot moves to the edge of the mask (or the centre of what moves). Off: it stays where it is until you move it or pick a pivot here.")
             .changed()
         {

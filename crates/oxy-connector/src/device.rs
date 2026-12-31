@@ -14,7 +14,7 @@
 
 use oxy_mcp::ToolResult;
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 /// What the remote connector may do in the app. The app implements it with
 /// the same in-process tool layer as the Claude panel.
@@ -63,7 +63,7 @@ pub enum Event {
     },
     Pairing {
         code: Option<String>,
-        expires_at: Option<Instant>,
+        expires_at: Option<SystemTime>,
     },
     Grants(usize),
     /// A call from Claude came in (its tool name, for the activity line).
@@ -74,7 +74,7 @@ pub enum Event {
 }
 
 /// One frame from the relay: what to send back and what happened.
-pub fn handle_frame(text: &str, tools: &mut dyn Tools, now: Instant) -> (Option<String>, Vec<Event>) {
+pub fn handle_frame(text: &str, tools: &mut dyn Tools, now: SystemTime) -> (Option<String>, Vec<Event>) {
     let Ok(msg) = serde_json::from_str::<Value>(text) else {
         return (None, vec![Event::RelayError("the relay sent something that isn't JSON".into())]);
     };
@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn calls_are_answered_with_mcp_results_and_the_relays_call_id() {
         let mut tools = Fake { calls: Vec::new() };
-        let now = Instant::now();
+        let now = SystemTime::now();
         let frame = json!({"t": "call", "cid": 42, "body": {"jsonrpc": "2.0", "id": "x", "method": "tools/call", "params": {"name": "view_snapshot", "arguments": {"a": 1}}}});
         let (reply, events) = handle_frame(&frame.to_string(), &mut tools, now);
         let reply: Value = serde_json::from_str(&reply.unwrap()).unwrap();
@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn relay_events_are_reported() {
         let mut tools = Fake { calls: Vec::new() };
-        let now = Instant::now();
+        let now = SystemTime::now();
         let ev = |s: &str| handle_frame(s, &mut Fake { calls: Vec::new() }, now).1;
         assert_eq!(
             ev(r#"{"t":"registered","device":"d","device_token":"msd_x"}"#),

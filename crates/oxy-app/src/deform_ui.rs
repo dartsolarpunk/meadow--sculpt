@@ -6,6 +6,7 @@
 use crate::editor::Editor;
 use crate::panel_kit::FitScreen;
 use crate::tips::{self, Cmd};
+use crate::widgets::SwitchExt as _;
 use egui::{Color32, Rect, RichText, Sense, Stroke, Ui, vec2};
 use glam::Vec3;
 use oxy_history::Step;
@@ -403,7 +404,7 @@ pub fn deform_window(ctx: &egui::Context, ed: &mut Editor) {
                 if tips::button_on(ui, last, "Repeat on other pieces", Cmd::DeformRepeatOthers).clicked() {
                     ed.deform_repeat_others();
                 }
-                tips::hover(ui.checkbox(&mut ed.deform.use_mask, "Use mask"), crate::tips::plain::DEFORM_USE_MASK);
+                tips::hover(ui.switch(&mut ed.deform.use_mask, "Use mask"), crate::tips::plain::DEFORM_USE_MASK);
             });
             if let Some(last) = ed.deform_last {
                 ui.label(
@@ -444,6 +445,7 @@ fn deform_row(ui: &mut Ui, ed: &mut Editor, kind: Deformer) {
         let dragging = ed.deform_drag.as_ref().filter(|d| d.kind == kind).map(|d| d.amount);
         let (rect, resp) = ui.allocate_exact_size(vec2(width, AXIS_SIZE.y), Sense::click_and_drag());
         let resp = tips::hover(resp, kind.help());
+        crate::widgets::named_area(&resp, &format!("{} amount", kind.label()));
         if resp.drag_started() && ed.deform_begin(kind) {
             // Measure from where the press was, so the movement that
             // started the drag counts too.
