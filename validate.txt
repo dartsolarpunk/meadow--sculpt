@@ -1,0 +1,40 @@
+App Bundle information
+------------
+Feature modules:
+	Feature module: base
+		File: dex/classes.dex
+		File: lib/arm64-v8a/libmeadow_sculpt.so
+		File: lib/x86_64/libmeadow_sculpt.so
+		File: res/drawable-xxxhdpi-v4/splash_icon.webp
+		File: res/drawable/splash_background.xml
+		File: res/mipmap-anydpi-v26/ic_launcher.xml
+		File: res/mipmap-anydpi-v26/ic_launcher_round.xml
+		File: res/mipmap-hdpi-v4/ic_launcher.png
+		File: res/mipmap-hdpi-v4/ic_launcher_background.png
+		File: res/mipmap-hdpi-v4/ic_launcher_foreground.png
+		File: res/mipmap-hdpi-v4/ic_launcher_monochrome.png
+		File: res/mipmap-hdpi-v4/ic_launcher_round.png
+		File: res/mipmap-mdpi-v4/ic_launcher.png
+		File: res/mipmap-mdpi-v4/ic_launcher_background.png
+		File: res/mipmap-mdpi-v4/ic_launcher_foreground.png
+		File: res/mipmap-mdpi-v4/ic_launcher_monochrome.png
+		File: res/mipmap-mdpi-v4/ic_launcher_round.png
+		File: res/mipmap-xhdpi-v4/ic_launcher.png
+		File: res/mipmap-xhdpi-v4/ic_launcher_background.png
+		File: res/mipmap-xhdpi-v4/ic_launcher_foreground.png
+		File: res/mipmap-xhdpi-v4/ic_launcher_monochrome.png
+		File: res/mipmap-xhdpi-v4/ic_launcher_round.png
+		File: res/mipmap-xxhdpi-v4/ic_launcher.png
+		File: res/mipmap-xxhdpi-v4/ic_launcher_background.png
+		File: res/mipmap-xxhdpi-v4/ic_launcher_foreground.png
+		File: res/mipmap-xxhdpi-v4/ic_launcher_monochrome.png
+		File: res/mipmap-xxhdpi-v4/ic_launcher_round.png
+		File: res/mipmap-xxxhdpi-v4/ic_launcher.png
+		File: res/mipmap-xxxhdpi-v4/ic_launcher_background.png
+		File: res/mipmap-xxxhdpi-v4/ic_launcher_foreground.png
+		File: res/mipmap-xxxhdpi-v4/ic_launcher_monochrome.png
+		File: res/mipmap-xxxhdpi-v4/ic_launcher_round.png
+		File: res/xml/backup_rules.xml
+		File: res/xml/data_extraction_rules.xml
+		File: root/META-INF/com/android/build/gradle/app-metadata.properties
+		File: root/META-INF/version-control-info.textproto

@@ -1,0 +1,40 @@
+[04:06:38] booted: 16 sdk 36
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::arrayBaseOffset has been called by com.google.protobuf.UnsafeUtil$MemoryAccessor (file:/home/runner/work/meadow--sculpt/meadow--sculpt/bt.jar)
+WARNING: Please consider reporting this to the maintainers of class com.google.protobuf.UnsafeUtil$MemoryAccessor
+WARNING: sun.misc.Unsafe::arrayBaseOffset will be removed in a future release
+The APKs have been extracted in the directory: /tmp/4265765120937520695
+Starting: Intent { cmp=com.dm.meadowsculpt/com.dartmeadow.sculpt.MeadowActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.dm.meadowsculpt/com.dartmeadow.sculpt.MeadowActivity
+TotalTime: 1842
+WaitTime: 1844
+Complete
+[04:07:37] shot t1-start
+    versionCode=48 minSdk=26 targetSdk=36
+    versionName=6.0.0
+[04:08:05] shot t2-after-back
+  mCurrentFocus=Window{36fe72d u0 com.dm.meadowsculpt/com.dartmeadow.sculpt.MeadowActivity}
+[04:08:16] shot t3-menu
+[04:08:38] shot t4-back-again
+3388
+12-31 04:07:41.883   686  4309 I am_anr  : [0,3388,com.dm.meadowsculpt,816365124,Input dispatching timed out (36fe72d com.dm.meadowsculpt/com.dartmeadow.sculpt.MeadowActivity is not responding. Waited 5000ms for KeyEvent(deviceId=-1, eventTime=118568000000, source=UNKNOWN, displayId=-1, action=DOWN, flags=0x00000000, keyCode=BACK(4), scanCode=0, metaState=0x00000000, repeatCount=0), policyFlags=0x6b000000).]
+12-31 04:08:24.931   686  4992 I am_anr  : [0,3388,com.dm.meadowsculpt,816365124,Input dispatching timed out (36fe72d com.dm.meadowsculpt/com.dartmeadow.sculpt.MeadowActivity is not responding. Waited 5002ms for KeyEvent(deviceId=-1, eventTime=161624000000, source=UNKNOWN, displayId=-1, action=UP, flags=0x00000000, keyCode=BACK(4), scanCode=0, metaState=0x00000000, repeatCount=0), policyFlags=0x6b000000).]
+Backup Manager now enabled
+Selected transport com.android.localtransport/.LocalTransport (formerly com.google.android.gms/.backup.BackupTransportService)
+Running incremental backup for 1 requested packages.
+=> Event{BACKUP_MANAGER_POLICY / PACKAGE_STOPPED : package = com.dm.meadowsculpt(v48)}
+Package com.dm.meadowsculpt with result: Backup is not allowed
+Package @pm@ with result: Success
+Backup finished with result: Success
+./1/_delta/@pm@/QGFuY2VzdHJhbF9yZWNvcmRA
+./1/_delta/@pm@/QG1ldGFA
+./1/_delta/@pm@/Y29tLmFuZHJvaWQuY3RzLnByaXYuY3Rzc2hpbQ==
+./1/_delta/@pm@/Y29tLmdvb2dsZS5hbmRyb2lkLnlvdXR1YmU=
+./1/_delta/@pm@/Y29tLmFuZHJvaWQuaW50ZXJuYWwuZGlzcGxheS5jdXRvdXQuZW11bGF0aW9uLmNvcm5lcg==
+./1/_delta/@pm@/Y29tLmdvb2dsZS5hbmRyb2lkLmV4dC5zZXJ2aWNlcw==
+./1/_delta/@pm@/Y29tLmFuZHJvaWQuaW50ZXJuYWwuZGlzcGxheS5jdXRvdXQuZW11bGF0aW9uLmRvdWJsZQ==
+./1/_delta/@pm@/Y29tLmFuZHJvaWQucHJvdmlkZXJzLnRlbGVwaG9ueQ==
+./1/_delta/@pm@/Y29tLmdvb2dsZS5hbmRyb2lkLmdvb2dsZXF1aWNrc2VhcmNoYm94
+./1/_delta/@pm@/Y29tLmdvb2dsZS5hbmRyb2lkLm9uZXRpbWVpbml0aWFsaXplcg==
