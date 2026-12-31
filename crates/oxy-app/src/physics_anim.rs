@@ -156,13 +156,17 @@ struct ClothTrack {
     original: Option<Arc<Vec<u32>>>,
 }
 
+/// A piece's own points out of all the simulated ones.
+fn own_points(original: Option<&Vec<u32>>, x: Vec<Vec3>) -> Vec<Vec3> {
+    match original {
+        Some(own) => own.iter().map(|&i| x.get(i as usize).copied().unwrap_or_default()).collect(),
+        None => x,
+    }
+}
+
 impl ClothTrack {
-    /// The piece's own vertices out of all the simulated ones.
     fn own(&self, x: Vec<Vec3>) -> Vec<Vec3> {
-        match &self.original {
-            Some(own) => own.iter().map(|&i| x.get(i as usize).copied().unwrap_or_default()).collect(),
-            None => x,
-        }
+        own_points(self.original.as_deref(), x)
     }
 }
 
@@ -538,25 +542,67 @@ pub(crate) fn restore_bake(ed: &mut Editor, saved: SavedBake) -> String {
     }
 }
 
-/// The live (current, not stale) bake of the open document: its frame range, each baked cloth
-/// piece's positions at every frame after the first, and each hair piece's coat, rig and
-/// headings. For export.
+/// A bake of the open document, for export. It shares the baked frames, so another thread can
+/// read them.
 pub(crate) struct BakeView {
     pub start: u32,
     pub end: u32,
-    pub cloth: Vec<(u64, Vec<Vec<Vec3>>)>,
+    pub cloth: Vec<BakedCloth>,
     pub hair: Vec<BakedHair>,
+}
+
+/// A cloth piece's positions at every frame after the first.
+pub(crate) struct BakedCloth {
+    pub piece: u64,
+    frames: Arc<Vec<Quantized>>,
+    /// The finer mesh it was simulated on, when its own has too few points for folds.
+    pub finer: Option<Mesh>,
+    /// Where the piece's own points are in the finer mesh.
+    original: Option<Arc<Vec<u32>>>,
+}
+
+impl BakedCloth {
+    /// The piece's own points at every frame after the first.
+    pub fn own(&self) -> Vec<Vec<Vec3>> {
+        (0..self.frames.len()).filter_map(|k| self.own_at(k)).collect()
+    }
+
+    pub fn own_at(&self, k: usize) -> Option<Vec<Vec3>> {
+        Some(own_points(self.original.as_deref(), self.frames.get(k)?.decode()))
+    }
+
+    /// Every simulated point at every frame after the first.
+    pub fn all(&self) -> Vec<Vec<Vec3>> {
+        self.frames.iter().map(Quantized::decode).collect()
+    }
 }
 
 /// A hair piece's id, coat, rig and baked headings.
 pub(crate) type BakedHair = (u64, Arc<Coat>, GuideRig, Arc<Vec<Vec<Vec2>>>);
 
-pub(crate) fn live_bake(ed: &Editor) -> Option<BakeView> {
-    let cache = ed.live_cache()?;
+/// The bake that still fits its pieces. Settings changed since then don't matter here: they
+/// change the next bake, not the frames of this one.
+pub(crate) fn fitting_bake(ed: &Editor) -> Option<BakeView> {
+    let cache = ed.timeline.cache.as_ref().filter(|c| c.document == ed.id && c.end > c.start)?;
+    let cloth =
+        cache.cloth.iter().all(|t| ed.scene.get(t.piece).is_some_and(|p| p.mesh.positions == t.own((*t.rest).clone())));
+    let hair = cache.hair.iter().all(|t| ed.scene.get(t.piece).is_some_and(|p| t.coat.fits(&p.mesh)));
+    if !(cloth && hair) {
+        return None;
+    }
     Some(BakeView {
         start: cache.start,
         end: cache.end,
-        cloth: cache.cloth.iter().map(|t| (t.piece, t.frames.iter().map(|f| t.own(f.decode())).collect())).collect(),
+        cloth: cache
+            .cloth
+            .iter()
+            .map(|t| BakedCloth {
+                piece: t.piece,
+                frames: Arc::clone(&t.frames),
+                finer: t.original.is_some().then(|| t.template.clone()),
+                original: t.original.clone(),
+            })
+            .collect(),
         hair: cache.hair.iter().map(|t| (t.piece, Arc::clone(&t.coat), t.rig.clone(), Arc::clone(&t.frames))).collect(),
     })
 }

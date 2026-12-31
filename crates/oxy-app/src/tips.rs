@@ -80,7 +80,7 @@ commands! {
     Save => "Save", "Ctrl+S", "Save the project to its current file.";
     SaveAs => "Save as…", "Ctrl+Shift+S", "Save the project to a new file.";
     SendBack => "Send back to OxyCharacter", "", "Save to the file OxyCharacter opened, so it picks up your changes. Works even after Save As.";
-    Export => "Export visible pieces…", "Ctrl+E", "Write the visible pieces to a file for other programs or for printing.";
+    Export => "Export everything (.glb)…", "Ctrl+E", "Save everything you made in one .glb file for other programs: pieces, paint, materials, fur, copies, movement, cameras and lights. What the scene doesn't have is left out. Other types are in File > Export as.";
     NewSphere => "New sphere", "", "Start over with a sphere. You are asked before unsaved work is discarded.";
     NewCube => "New cube", "", "Start over with a cube. You are asked before unsaved work is discarded.";
     NewPlane => "New plane", "", "Start over with a flat plane. You are asked before unsaved work is discarded.";

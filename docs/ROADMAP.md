@@ -6,6 +6,8 @@
 > Effort is part-time weeks for one experienced contributor and is an
 > estimate, not a promise.
 >
+> Meadow Sculpt: Export everything in one .glb (materials, textures, fur, copies, movement, cameras, lights), written in the background, with a window that says where the file is and what is in it.
+>
 > Meadow Sculpt: new icon set in silver, gold and navy: the app icon with its Android layers (`packaging/meadow/make-icon.py`), about 100 in-app pictures (`make-icons.py`, `icon_art.rs`), gold choice buttons, switches and sculpted sliders in Midnight Meadow, and a slimmer Touch layout (28 point rows, 46 point strips). Not yet tried on a real tablet. Last updated 2026-12-30.
 >
 > Meadow Sculpt: tablet pass: Transform and Select as strip buttons with panes in the right sidebar, all five selection shapes by finger, every panel and window fitted to the screen (tests in `ui/tablet_tests.rs`), plugin install with a plain-words question, Android file picker / open with / share / clipboard through `MeadowActivity`, Claude in the main menu with a page for each way. Not yet tried with a pen. Last updated 2026-12-30.

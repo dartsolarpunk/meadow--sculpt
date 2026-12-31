@@ -24,6 +24,7 @@
 //! about three quarters for bigger ones, where indices dominate.
 
 use crate::scene::Geometry;
+use glam::Mat4;
 use serde_json::{Value, json};
 
 const ARRAY_BUFFER: u32 = 34962;
@@ -166,8 +167,21 @@ fn first_use(g: &Geometry) -> Geometry {
         animated_normals: g.animated_normals.as_ref().map(|normals| pick(normals)),
         uvs: g.uvs.clone(),
         pins: g.pins.as_ref().map(|p| pick(p)),
-        frame_targets: g.frame_targets,
+        ..beside(g)
+    }
+}
+
+/// What [`first_use`] and [`split_seams`] carry over as it is.
+fn beside(g: &Geometry) -> Geometry {
+    Geometry {
+        frames: g.frames.clone(),
         group_path: g.group_path.clone(),
+        material: g.material,
+        parent: g.parent,
+        copies: g.copies.clone(),
+        short_colors: g.short_colors,
+        node_extras: g.node_extras.clone(),
+        ..Geometry::default()
     }
 }
 
@@ -205,8 +219,7 @@ fn split_seams(g: &Geometry) -> Option<Geometry> {
         animated_normals: g.animated_normals.as_ref().map(|normals| pick(normals)),
         uvs: Some(uvs.clone()),
         pins: g.pins.as_ref().map(|p| pick(p)),
-        frame_targets: g.frame_targets,
-        group_path: g.group_path.clone(),
+        ..beside(g)
     })
 }
 
@@ -223,17 +236,40 @@ fn shorts3(v: impl Iterator<Item = [u16; 3]>) -> Vec<u8> {
     v.flat_map(|[a, b, c]| [a, b, c, 0]).flat_map(u16::to_le_bytes).collect()
 }
 
+/// What a file holds besides its geometry.
+#[derive(Default)]
+pub(crate) struct Around<'a> {
+    pub physics: Option<&'a crate::tessera::PhysicsOut>,
+    /// glTF materials; [`Geometry::material`] counts in them. Their textures name [`Self::images`].
+    pub materials: Vec<Value>,
+    /// PNG files, and the texture made of each.
+    pub images: Vec<Vec<u8>>,
+    /// glTF cameras with their names and places.
+    pub cameras: Vec<(Value, String, Mat4)>,
+    /// `KHR_lights_punctual` lights with their names and places.
+    pub lights: Vec<(Value, String, Mat4)>,
+}
+
+/// A node that puts something at `at`.
+fn placed(name: &str, at: Mat4) -> Value {
+    let (s, r, t) = at.to_scale_rotation_translation();
+    json!({"name": name, "translation": t.to_array(), "rotation": r.normalize().to_array(), "scale": s.to_array()})
+}
+
 /// JSON document and binary buffer for the pieces.
 fn build(
     geoms: &[Geometry],
     buffer_uri: Option<String>,
     compression: GltfCompression,
-    physics: Option<&crate::tessera::PhysicsOut>,
+    around: &Around,
 ) -> (Value, Vec<u8>) {
+    let physics = around.physics;
     let quantized = compression != GltfCompression::None;
     let meshopt = compression == GltfCompression::Meshopt;
     let mut bin = Bin { data: Vec::new(), views: Vec::new(), meshopt, fallback_len: 0 };
     let (mut accessors, mut meshes, mut nodes) = (Vec::new(), Vec::new(), Vec::new());
+    // Nodes of copies, each with the node that holds it.
+    let mut copies: Vec<(usize, Value)> = Vec::new();
     let mut physics_pieces: Vec<Value> = Vec::new();
     for (i, g) in geoms.iter().enumerate() {
         let split = split_seams(g);
@@ -268,7 +304,7 @@ fn build(
                 .normals
                 .iter()
                 .flat_map(|n| {
-                    let n = n.normalize_or_zero();
+                    let n = n.normalize_or(glam::Vec3::Y);
                     let b = |c: f32| (c * 127.0).round().clamp(-127.0, 127.0) as i8 as u8;
                     [b(n.x), b(n.y), b(n.z), 0]
                 })
@@ -277,7 +313,9 @@ fn build(
             accessors.push(json!({"bufferView": v, "componentType": BYTE, "normalized": true,
                                   "count": g.normals.len(), "type": "VEC3"}));
         } else {
-            let v = bin.view(&floats(&g.normals), ARRAY_BUFFER, None, Kind::Vertices(12));
+            // Readers expect unit normals, and a collapsed triangle has none.
+            let unit: Vec<glam::Vec3> = g.normals.iter().map(|n| n.normalize_or(glam::Vec3::Y)).collect();
+            let v = bin.view(&floats(&unit), ARRAY_BUFFER, None, Kind::Vertices(12));
             accessors.push(json!({"bufferView": v, "componentType": FLOAT, "count": g.normals.len(), "type": "VEC3"}));
         }
         // Indices: 16-bit when they fit and compressing.
@@ -296,7 +334,19 @@ fn build(
         if let Some(c) = &g.colors {
             let linear: Vec<glam::Vec3> =
                 c.iter().map(|c| c.clamp(glam::Vec3::ZERO, glam::Vec3::ONE).map(srgb_to_linear)).collect();
-            if quantized {
+            if g.short_colors {
+                let bytes: Vec<u8> = linear
+                    .iter()
+                    .flat_map(|c| {
+                        let b = |x: f32| (x * 65535.0).round() as u16;
+                        [b(c.x), b(c.y), b(c.z), u16::MAX]
+                    })
+                    .flat_map(u16::to_le_bytes)
+                    .collect();
+                let v = bin.view(&bytes, ARRAY_BUFFER, None, Kind::Vertices(8));
+                accessors.push(json!({"bufferView": v, "componentType": UNSIGNED_SHORT, "normalized": true,
+                                      "count": linear.len(), "type": "VEC4"}));
+            } else if quantized {
                 let bytes: Vec<u8> = linear
                     .iter()
                     .flat_map(|c| {
@@ -338,6 +388,9 @@ fn build(
             pin_accessor = Some(accessors.len() - 1);
         }
         let mut primitive = json!({"attributes": attributes, "indices": base + 2, "mode": 4});
+        if let Some(m) = g.material {
+            primitive["material"] = json!(m);
+        }
         let mut mesh = json!({"name": g.name});
         if !g.shapes.is_empty() {
             let mut targets = Vec::new();
@@ -373,7 +426,7 @@ fn build(
                 targets.push(target);
             }
             primitive["targets"] = json!(targets);
-            mesh["weights"] = json!(g.shapes.iter().map(|s| s.2).collect::<Vec<_>>());
+            mesh["weights"] = json!(resting_weights(g));
             mesh["extras"] = json!({"targetNames": g.shapes.iter().map(|s| s.0.as_str()).collect::<Vec<_>>()});
         }
         mesh["primitives"] = json!([primitive]);
@@ -416,10 +469,24 @@ fn build(
             }
             physics_pieces.push(out);
         }
-        let mut node = json!({"name": g.name, "mesh": i});
-        if quantized {
-            node["translation"] = json!(min.to_array());
-            node["scale"] = json!([scale, scale, scale]);
+        let grid = Mat4::from_scale_rotation_translation(glam::Vec3::splat(scale), glam::Quat::IDENTITY, min);
+        let mut node = json!({"name": g.name});
+        if let Some(places) = &g.copies {
+            // The node holds the copies, each a node of its own with the one mesh.
+            copies.extend(places.iter().enumerate().map(|(k, at)| {
+                let mut copy = placed(&format!("{} {}", g.name, k + 1), if quantized { *at * grid } else { *at });
+                copy["mesh"] = json!(i);
+                (i, copy)
+            }));
+        } else {
+            node["mesh"] = json!(i);
+            if quantized {
+                node["translation"] = json!(min.to_array());
+                node["scale"] = json!([scale, scale, scale]);
+            }
+        }
+        if let Some(extras) = &g.node_extras {
+            node["extras"] = extras.clone();
         }
         nodes.push(node);
     }
@@ -437,50 +504,49 @@ fn build(
         json!({"name":"OxyMorph mix", "samplers":[{"input":input, "output":output, "interpolation":"LINEAR"}],
                "channels":[{"sampler":0, "target":{"node":node, "path":"weights"}}]})
     });
-    // Baked cloth: one STEP keyframe per sample on each cloth node's morph weights, sample k
-    // (at time k·step / fps) showing target k alone.
-    let physics_animation = physics.and_then(|p| {
-        let cloth: Vec<usize> =
-            (0..geoms.len()).filter(|&i| geoms[i].frame_targets && !geoms[i].shapes.is_empty()).collect();
-        let keys = cloth.iter().map(|&i| geoms[i].shapes.len()).max()?;
-        let times: Vec<f32> = (0..keys).map(|k| (k as u32 * p.frame_step) as f32 / p.fps.max(1.0)).collect();
-        let view =
-            bin.view(&times.iter().flat_map(|t| t.to_le_bytes()).collect::<Vec<_>>(), 0, None, Kind::Vertices(4));
-        bin.views[view].as_object_mut().expect("binary view").remove("target");
-        let input = accessors.len();
-        accessors.push(json!({"bufferView": view, "componentType": FLOAT, "count": times.len(), "type": "SCALAR",
-            "min": [times[0]], "max": [times[keys - 1]]}));
+    // Baked physics: a keyframe per pose on each node's morph weights, pose k alone at its time.
+    let physics_animation = {
         let mut samplers = Vec::new();
         let mut channels = Vec::new();
-        let mut outputs: Vec<(usize, usize)> = Vec::new();
-        for &node in &cloth {
-            let n = geoms[node].shapes.len();
-            let output = match outputs.iter().find(|(count, _)| *count == n) {
+        let mut inputs: Vec<(&[f32], usize)> = Vec::new();
+        let mut outputs: Vec<((usize, usize), usize)> = Vec::new();
+        for (node, g) in geoms.iter().enumerate() {
+            let Some(track) = g.frames.as_ref().filter(|t| !t.times.is_empty() && g.shapes.len() >= t.times.len())
+            else {
+                continue;
+            };
+            let (keys, shapes) = (track.times.len(), g.shapes.len());
+            let input = match inputs.iter().find(|(times, _)| *times == track.times.as_slice()) {
                 Some(&(_, a)) => a,
                 None => {
-                    // A node with fewer samples holds its last one.
-                    let mut w = vec![0f32; keys * n];
-                    for k in 0..keys {
-                        w[k * n + k.min(n - 1)] = 1.0;
-                    }
-                    let v = bin.view(
-                        &w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>(),
-                        0,
-                        None,
-                        Kind::Vertices(4),
-                    );
-                    bin.views[v].as_object_mut().expect("binary view").remove("target");
-                    accessors
-                        .push(json!({"bufferView": v, "componentType": FLOAT, "count": w.len(), "type": "SCALAR"}));
-                    outputs.push((n, accessors.len() - 1));
-                    accessors.len() - 1
+                    let a = scalars(&mut bin, &mut accessors, &track.times);
+                    accessors[a]["min"] = json!([track.times[0]]);
+                    accessors[a]["max"] = json!([track.times[keys - 1]]);
+                    inputs.push((&track.times, a));
+                    a
+                }
+            };
+            let output = match outputs.iter().find(|(shape, _)| *shape == (keys, shapes)) {
+                Some(&(_, a)) => a,
+                None => {
+                    let mut w = vec![0f32; keys * shapes];
+                    (0..keys).for_each(|k| w[k * shapes + k] = 1.0);
+                    let a = scalars(&mut bin, &mut accessors, &w);
+                    outputs.push(((keys, shapes), a));
+                    a
                 }
             };
             channels.push(json!({"sampler": samplers.len(), "target": {"node": node, "path": "weights"}}));
-            samplers.push(json!({"input": input, "output": output, "interpolation": "STEP"}));
+            samplers.push(json!({"input": input, "output": output,
+                "interpolation": if track.hold { "STEP" } else { "LINEAR" }}));
         }
-        Some(json!({"name": "Meadow physics", "samplers": samplers, "channels": channels}))
-    });
+        (!channels.is_empty()).then(|| json!({"name": "Meadow physics", "samplers": samplers, "channels": channels}))
+    };
+    let images: Vec<Value> = around
+        .images
+        .iter()
+        .map(|png| json!({"mimeType": "image/png", "bufferView": bin.plain_view(png, None)}))
+        .collect();
     while !bin.data.len().is_multiple_of(4) {
         bin.data.push(0);
     }
@@ -495,7 +561,23 @@ fn build(
         buffers.push(json!({"byteLength": bin.fallback_len.next_multiple_of(4),
             "extensions": {"EXT_meshopt_compression": {"fallback": true}}}));
     }
-    let roots = group_nodes(geoms, &mut nodes);
+    // A quantized node carries its grid's scale, which a child would inherit.
+    let mut roots = group_nodes(geoms, &mut nodes, !quantized);
+    for (holder, copy) in copies {
+        let n = nodes.len();
+        nodes.push(copy);
+        add_child(&mut nodes, holder, n);
+    }
+    for (i, (_, name, at)) in around.cameras.iter().enumerate() {
+        roots.push(nodes.len());
+        nodes.push(placed(name, *at));
+        nodes.last_mut().expect("pushed")["camera"] = json!(i);
+    }
+    for (i, (_, name, at)) in around.lights.iter().enumerate() {
+        roots.push(nodes.len());
+        nodes.push(placed(name, *at));
+        nodes.last_mut().expect("pushed")["extensions"] = json!({"KHR_lights_punctual": {"light": i}});
+    }
     let mut doc = json!({
         "asset": {"version": "2.0", "generator": format!("OxyBrush {}", env!("CARGO_PKG_VERSION"))},
         "scene": 0,
@@ -506,14 +588,36 @@ fn build(
         "bufferViews": bin.views,
         "buffers": buffers,
     });
-    let used: Vec<&str> = match compression {
+    let required: Vec<&str> = match compression {
         GltfCompression::None => vec![],
         GltfCompression::Quantized => vec!["KHR_mesh_quantization"],
         GltfCompression::Meshopt => vec!["KHR_mesh_quantization", "EXT_meshopt_compression"],
     };
-    if !used.is_empty() {
-        doc["extensionsUsed"] = json!(used);
-        doc["extensionsRequired"] = json!(used);
+    let mut used: Vec<String> = required.iter().map(|e| (*e).to_owned()).collect();
+    if !required.is_empty() {
+        doc["extensionsRequired"] = json!(required);
+    }
+    if !around.materials.is_empty() {
+        for name in around.materials.iter().filter_map(|m| m["extensions"].as_object()).flat_map(|e| e.keys()) {
+            if !used.contains(name) {
+                used.push(name.clone());
+            }
+        }
+        doc["materials"] = json!(around.materials);
+    }
+    if !images.is_empty() {
+        doc["samplers"] = json!([{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]);
+        doc["textures"] = json!((0..images.len()).map(|i| json!({"sampler": 0, "source": i})).collect::<Vec<_>>());
+        doc["images"] = json!(images);
+    }
+    if !around.cameras.is_empty() {
+        doc["cameras"] = json!(around.cameras.iter().map(|c| &c.0).collect::<Vec<_>>());
+    }
+    let mut extensions = serde_json::Map::new();
+    if !around.lights.is_empty() {
+        let lights: Vec<&Value> = around.lights.iter().map(|l| &l.0).collect();
+        extensions.insert("KHR_lights_punctual".into(), json!({ "lights": lights }));
+        used.push("KHR_lights_punctual".into());
     }
     let animations: Vec<Value> = animation.into_iter().chain(physics_animation).collect();
     if !animations.is_empty() {
@@ -522,13 +626,40 @@ fn build(
     if let Some(p) = physics {
         let mut ext = p.root.clone();
         ext["pieces"] = json!(physics_pieces);
-        doc["extensions"] = json!({ crate::tessera::EXTENSION: ext });
-        let used = doc["extensionsUsed"].as_array().cloned().unwrap_or_default();
-        let mut used: Vec<Value> = used;
-        used.push(json!(crate::tessera::EXTENSION));
+        extensions.insert(crate::tessera::EXTENSION.into(), ext);
+        used.push(crate::tessera::EXTENSION.into());
+    }
+    if !extensions.is_empty() {
+        doc["extensions"] = Value::Object(extensions);
+    }
+    if !used.is_empty() {
         doc["extensionsUsed"] = json!(used);
     }
     (doc, bin.data)
+}
+
+fn add_child(nodes: &mut [Value], parent: usize, child: usize) {
+    let node = nodes[parent].as_object_mut().expect("a node");
+    let children = node.entry("children").or_insert_with(|| json!([]));
+    children.as_array_mut().expect("children").push(json!(child));
+}
+
+/// Append plain numbers, for an animation. RETURNS: their accessor.
+fn scalars(bin: &mut Bin, accessors: &mut Vec<Value>, v: &[f32]) -> usize {
+    let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let view = bin.view(&bytes, 0, None, Kind::Vertices(4));
+    bin.views[view].as_object_mut().expect("binary view").remove("target");
+    accessors.push(json!({"bufferView": view, "componentType": FLOAT, "count": v.len(), "type": "SCALAR"}));
+    accessors.len() - 1
+}
+
+/// Each shape's weight while nothing plays. A frame holds the whole surface, so with one
+/// showing the other shapes are off.
+fn resting_weights(g: &Geometry) -> Vec<f32> {
+    match g.frames.as_ref().and_then(|t| t.shown) {
+        Some(k) => (0..g.shapes.len()).map(|i| if i == k { 1.0 } else { 0.0 }).collect(),
+        None => g.shapes.iter().map(|s| s.2).collect(),
+    }
 }
 
 /// The pieces' groups as nodes without a mesh, holding their pieces' nodes
@@ -536,15 +667,27 @@ fn build(
 /// (so a piece's node is still its geometry's place). Returns the scene's
 /// root nodes: top groups and pieces in no group, in the order they first
 /// appear. Groups have no transform, so every piece stays where it is.
-fn group_nodes(geoms: &[Geometry], nodes: &mut Vec<Value>) -> Vec<usize> {
+///
+/// With `nest`, a piece in the same group as its parent hangs from it (in another group it
+/// stays there, since a node has one place).
+fn group_nodes(geoms: &[Geometry], nodes: &mut Vec<Value>, nest: bool) -> Vec<usize> {
     let mut groups: Vec<(Vec<String>, usize)> = Vec::new();
     let mut roots = Vec::new();
-    let add_child = |nodes: &mut Vec<Value>, parent: usize, child: usize| {
-        let node = nodes[parent].as_object_mut().expect("group node");
-        let children = node.entry("children").or_insert_with(|| json!([]));
-        children.as_array_mut().expect("children").push(json!(child));
+    // Up from a parent there must be an end, or a broken file's loop would leave the scene.
+    let ends = |mut at: usize| {
+        for _ in 0..=geoms.len() {
+            match geoms[at].parent {
+                Some(p) => at = p,
+                None => return true,
+            }
+        }
+        false
     };
     for (i, g) in geoms.iter().enumerate() {
+        if let Some(p) = g.parent.filter(|&p| nest && geoms[p].group_path == g.group_path && ends(p)) {
+            add_child(nodes, p, i);
+            continue;
+        }
         let mut parent: Option<usize> = None;
         for depth in 1..=g.group_path.len() {
             let path = &g.group_path[..depth];
@@ -573,54 +716,52 @@ fn group_nodes(geoms: &[Geometry], nodes: &mut Vec<Value>) -> Vec<usize> {
 
 /// Binary glTF (`.glb`).
 pub(crate) fn write_glb(geoms: &[Geometry], compression: GltfCompression) -> Vec<u8> {
-    write_glb_with(geoms, compression, None)
+    glb_parts(geoms, compression, &Around::default()).expect("under 4 GB").concat()
 }
 
-/// [`write_glb`] with the Meadow ⇄ Tessera physics extension.
-pub(crate) fn write_glb_with(
+/// A `.glb` in two parts (header with the JSON, then the data), so a big one needn't be copied
+/// together before it is written. Fails past 4 GB, which the format can't hold.
+pub(crate) fn glb_parts(
     geoms: &[Geometry],
     compression: GltfCompression,
-    physics: Option<&crate::tessera::PhysicsOut>,
-) -> Vec<u8> {
-    let (doc, mut bin) = build(geoms, None, compression, physics);
+    around: &Around,
+) -> crate::Result<[Vec<u8>; 2]> {
+    let (doc, bin) = build(geoms, None, compression, around);
+    debug_assert!(bin.len().is_multiple_of(4));
     let mut json = serde_json::to_vec(&doc).expect("serializable");
     while json.len() % 4 != 0 {
         json.push(b' ');
     }
-    while bin.len() % 4 != 0 {
-        bin.push(0);
-    }
-    let total = 12 + 8 + json.len() + 8 + bin.len();
-    let mut out = Vec::with_capacity(total);
-    out.extend_from_slice(b"glTF");
-    out.extend_from_slice(&2u32.to_le_bytes());
-    out.extend_from_slice(&(total as u32).to_le_bytes());
-    out.extend_from_slice(&(json.len() as u32).to_le_bytes());
-    out.extend_from_slice(b"JSON");
-    out.extend_from_slice(&json);
-    out.extend_from_slice(&(bin.len() as u32).to_le_bytes());
-    out.extend_from_slice(b"BIN\0");
-    out.extend_from_slice(&bin);
-    out
+    let size = |n: usize| {
+        u32::try_from(n)
+            .map(u32::to_le_bytes)
+            .map_err(|_| crate::Error::Format("the file would pass 4 GB, more than a .glb can hold".into()))
+    };
+    let mut head = Vec::with_capacity(28 + json.len());
+    head.extend_from_slice(b"glTF");
+    head.extend_from_slice(&2u32.to_le_bytes());
+    head.extend_from_slice(&size(12 + 8 + json.len() + 8 + bin.len())?);
+    head.extend_from_slice(&size(json.len())?);
+    head.extend_from_slice(b"JSON");
+    head.extend_from_slice(&json);
+    head.extend_from_slice(&size(bin.len())?);
+    head.extend_from_slice(b"BIN\0");
+    Ok([head, bin])
 }
 
 /// Text glTF with the buffer embedded (`.gltf`, one self-contained file).
 pub(crate) fn write_gltf_embedded(geoms: &[Geometry], compression: GltfCompression) -> String {
-    write_gltf_embedded_with(geoms, compression, None)
+    write_gltf_embedded_with(geoms, compression, &Around::default())
 }
 
-/// [`write_gltf_embedded`] with the Meadow ⇄ Tessera physics extension.
-pub(crate) fn write_gltf_embedded_with(
-    geoms: &[Geometry],
-    compression: GltfCompression,
-    physics: Option<&crate::tessera::PhysicsOut>,
-) -> String {
-    let (doc, _) = build(geoms, Some("data:application/octet-stream;base64,".into()), compression, physics);
+/// [`write_gltf_embedded`] with what goes around the geometry.
+pub(crate) fn write_gltf_embedded_with(geoms: &[Geometry], compression: GltfCompression, around: &Around) -> String {
+    let (doc, _) = build(geoms, Some("data:application/octet-stream;base64,".into()), compression, around);
     serde_json::to_string_pretty(&doc).expect("serializable")
 }
 
 /// sRGB transfer function, decoded (IEC 61966-2-1).
-fn srgb_to_linear(c: f32) -> f32 {
+pub(crate) fn srgb_to_linear(c: f32) -> f32 {
     if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }
 
@@ -729,7 +870,7 @@ mod tests {
         assert_eq!(acc["count"].as_u64().unwrap() as usize, g[0].positions.len());
         assert_eq!(acc["max"], json!([0.0, 0.0, 0.5]));
         // The data: vertex 3's change in the second target.
-        let (_, bin) = build(&g, None, GltfCompression::None, None);
+        let (_, bin) = build(&g, None, GltfCompression::None, &Around::default());
         let view = &doc["bufferViews"][acc["bufferView"].as_u64().unwrap() as usize];
         let at = view["byteOffset"].as_u64().unwrap() as usize + 3 * 12 + 8;
         assert_eq!(f32::from_le_bytes(bin[at..at + 4].try_into().unwrap()), 0.5);

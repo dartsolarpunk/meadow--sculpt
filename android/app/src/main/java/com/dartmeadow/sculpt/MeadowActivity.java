@@ -20,6 +20,7 @@ import android.provider.OpenableColumns;
 import android.view.ViewGroup;
 import android.webkit.MimeTypeMap;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,6 +42,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 public final class MeadowActivity extends NativeActivity {
     private static final int PICK = 1;
     private static final int PICK_MEDIA = 2;
+    private static final int SAVE = 3;
 
     /** The longest side of a picture for Claude, and of each still of a clip (which come by the dozen). */
     private static final int PICTURE_EDGE = 1568;
@@ -51,6 +53,7 @@ public final class MeadowActivity extends NativeActivity {
     private static final LinkedBlockingQueue<String> opened = new LinkedBlockingQueue<>();
     private static volatile LinkedBlockingQueue<String> picking;
     private static volatile LinkedBlockingQueue<String> pickingMedia;
+    private static volatile LinkedBlockingQueue<Uri> saving;
 
     private TypingView typing;
 
@@ -140,6 +143,14 @@ public final class MeadowActivity extends NativeActivity {
             }
             return;
         }
+        if (request == SAVE) {
+            LinkedBlockingQueue<Uri> reply = saving;
+            List<Uri> place = picked(result, data);
+            if (reply != null) {
+                reply.add(place.isEmpty() ? Uri.EMPTY : place.get(0));
+            }
+            return;
+        }
         if (request != PICK) {
             return;
         }
@@ -154,6 +165,55 @@ public final class MeadowActivity extends NativeActivity {
         // Nobody is waiting when Android restarted the app behind the picker: open the files then.
         LinkedBlockingQueue<String> to = reply != null ? reply : opened;
         new Thread(() -> to.add(copyIn(uris))).start();
+    }
+
+    /**
+     * Asks with Android's save window where to put a copy of this file, and waits until it is there. Not for
+     * the main thread. The reply is "saved", nothing when cancelled, or "!" and what went wrong.
+     */
+    public String saveCopy(String path) throws InterruptedException {
+        File file = new File(path);
+        LinkedBlockingQueue<Uri> reply = new LinkedBlockingQueue<>();
+        saving = reply;
+        runOnUiThread(() -> {
+            // A type Android has a name of its own for would get a second ending on the file's name.
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/octet-stream")
+                    .putExtra(Intent.EXTRA_TITLE, file.getName());
+            try {
+                startActivityForResult(intent, SAVE);
+            } catch (ActivityNotFoundException e) {
+                reply.add(Uri.parse("none:"));
+            }
+        });
+        Uri place;
+        try {
+            place = reply.take();
+        } finally {
+            if (saving == reply) {
+                saving = null;
+            }
+        }
+        if (Uri.EMPTY.equals(place)) {
+            return "";
+        }
+        if (!ContentResolver.SCHEME_CONTENT.equals(place.getScheme())) {
+            return "!This device has no save window";
+        }
+        try (InputStream in = new FileInputStream(file);
+                OutputStream out = getContentResolver().openOutputStream(place, "w")) {
+            if (out == null) {
+                return "!That place didn't take the file";
+            }
+            byte[] buffer = new byte[1 << 16];
+            for (int n; (n = in.read(buffer)) > 0; ) {
+                out.write(buffer, 0, n);
+            }
+        } catch (IOException | RuntimeException e) {
+            return "!" + (e.getMessage() == null ? "That place didn't take the file" : e.getMessage());
+        }
+        return "saved";
     }
 
     private static List<Uri> picked(int result, Intent data) {

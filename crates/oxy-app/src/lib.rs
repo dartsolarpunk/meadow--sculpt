@@ -26,6 +26,8 @@ pub mod dialogs;
 mod document;
 mod drape_ui;
 mod editor;
+mod export_all;
+mod export_ui;
 mod fur;
 mod gizmo_ops;
 mod group_paint;

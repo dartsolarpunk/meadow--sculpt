@@ -651,7 +651,7 @@ pub fn tool_defs() -> Vec<Value> {
             "Export mesh file",
             D,
             true,
-            "Export visible pieces to glTF/GLB, OBJ, STL or PLY (chosen by the extension). Atomic; replaces an existing file at the path, except the open project or a file opened or imported this session, which it refuses to overwrite.",
+            "Export visible pieces; the extension picks the type. .glb (or .gltf) holds everything in the scene: paint, materials, fur, copies, baked movement, cameras and lights. .blend, .obj, .stl, .ply and .3mf hold what they can. Atomic; replaces an existing file at the path, except the open project or a file opened or imported this session, which it refuses to overwrite.",
             &json!({"path": {"type": "string"}}),
             &["path"],
         ),

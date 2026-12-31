@@ -94,7 +94,7 @@ fn a_plain_cube_flattened_to_a_sheet_drapes_over_the_ball_and_a_third_object() {
     assert!(hi > 0.5 && lo < 0.1, "it hangs down round the ball: {lo}..{hi}");
     // The scene's cube is untouched until Apply, which gives it the points its folds need.
     assert_eq!(e.scene.get(ids[1]).unwrap().mesh.vertex_count(), 8);
-    assert_eq!(live_bake(&e).unwrap().cloth[0].1[0].len(), 8, "exports keep the cube's own points");
+    assert_eq!(fitting_bake(&e).unwrap().cloth[0].own_at(0).unwrap().len(), 8, "exports keep the cube's own points");
     e.drape_apply();
     assert_eq!(e.scene.get(ids[1]).unwrap().mesh.vertex_count(), x.len(), "{}", e.status);
     e.undo();

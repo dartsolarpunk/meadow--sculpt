@@ -206,7 +206,10 @@ enum DialogReply {
         path: Option<PathBuf>,
         text: String,
     },
-    Export(Option<PathBuf>),
+    Export {
+        format: ExportFormat,
+        path: Option<PathBuf>,
+    },
     ExportMorph {
         doc_id: u64,
         path: Option<PathBuf>,
@@ -2233,21 +2236,31 @@ impl App {
                 }
                 self.spawn_dialog(dialog.save_file(), DialogReply::ExportKeymap);
             }
-            UiAction::Export => {
+            UiAction::Export | UiAction::ExportAs(_) => {
                 if self.dialog_active {
+                    ed.show_toast("Another file window is still open. Close it first.");
                     return;
                 }
-                let format = ed.export_format;
-                let name = ed
+                let format = if let UiAction::ExportAs(f) = action { f } else { ExportFormat::Glb };
+                let stem = ed
                     .path
                     .as_ref()
                     .and_then(|p| p.file_stem())
-                    .map(|s| format!("{}.{}", s.to_string_lossy(), format.extension()))
-                    .unwrap_or_else(|| format!("sculpt.{}", format.extension()));
+                    .map_or_else(|| "sculpt".into(), |s| s.to_string_lossy().into_owned());
                 let mut dialog = crate::dialogs::AsyncFileDialog::new();
-                if cfg!(target_os = "macos") {
-                    // macOS save panels have no file type list: offer only the
-                    // type chosen in File > Export type.
+                if cfg!(target_os = "android") {
+                    dialog = dialog.set_title(format!("Export .{}", format.extension()));
+                }
+                // Android's chooser doesn't ask before replacing a file, so offer a name that is free.
+                #[cfg(target_os = "android")]
+                let name = crate::export_all::free_name(&crate::dialogs::folder(), &stem, format.extension())
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                #[cfg(not(target_os = "android"))]
+                let name = format!("{stem}.{}", format.extension());
+                if cfg!(any(target_os = "macos", target_os = "android")) {
+                    // These have no file type list: offer only the type picked in the menu.
                     dialog = dialog.add_filter(format.label(), &[format.extension()]);
                 } else {
                     for f in std::iter::once(format).chain(ExportFormat::ALL.into_iter().filter(|&f| f != format)) {
@@ -2258,7 +2271,7 @@ impl App {
                 if let Some(g) = &self.gfx {
                     dialog = dialog.set_parent(&g.window);
                 }
-                self.spawn_dialog(dialog.save_file(), DialogReply::Export);
+                self.spawn_dialog(dialog.save_file(), move |path| DialogReply::Export { format, path });
             }
             UiAction::ExportMorph => {
                 if self.dialog_active {
@@ -2517,9 +2530,8 @@ impl App {
                         Err(e) => format!("Could not export: {e}"),
                     };
                 }
-                DialogReply::Export(Some(p)) => {
-                    let p = self.editor.export_format.with_default_extension(&p);
-                    self.editor.export(&p);
+                DialogReply::Export { format, path: Some(p) } => {
+                    self.editor.export_in_background(&format.with_default_extension(&p));
                 }
                 DialogReply::ExportMorph { doc_id, path: Some(path) } => {
                     let ed = &mut self.editor;
@@ -2801,7 +2813,7 @@ impl App {
 /// Keep worker results and autosave moving even when no frame is due.
 /// Return true only for changes that need to become visible.
 fn poll_background(ed: &mut Editor) -> bool {
-    let finished = ed.poll_job();
+    let finished = ed.poll_job() | ed.poll_export();
     let update_changed = ed.updater.tick(crate::updates::now_secs());
     let had_error = ed.autosaver.last_error.is_some();
     ed.tick_autosave();
@@ -2896,7 +2908,8 @@ impl ApplicationHandler for App {
         let mut wait = if self.editor.deform_busy() || self.editor.scene_stamp_busy() {
             // A deform or stamp preview is catching up: look for it often.
             Duration::from_millis(15)
-        } else if self.editor.documents.iter().any(|d| d.job.is_some())
+        } else if self.editor.export_run.is_some()
+            || self.editor.documents.iter().any(|d| d.job.is_some())
             || self.shot_reply.is_some()
             || self.screenshot_request.is_some()
             || self.screenshot_result.is_some()

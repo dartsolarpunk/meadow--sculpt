@@ -98,7 +98,7 @@ fn commands_always(ed: &Editor) -> Vec<Entry> {
         ui_cmd(ed, Cmd::Import, "obj stl file", UiAction::Import),
         ui_cmd(ed, Cmd::Save, "file project", UiAction::Save),
         ui_cmd(ed, Cmd::SaveAs, "file project", UiAction::SaveAs),
-        ui_cmd(ed, Cmd::Export, "obj stl gltf glb ply print file", UiAction::Export),
+        ui_cmd(ed, Cmd::Export, "obj stl gltf glb ply print file visible save as", UiAction::Export),
         cmd(ed, Cmd::NewSphere, "file document start", |e| e.request(Pending::New("sphere"))),
         cmd(ed, Cmd::NewCube, "file document start", |e| e.request(Pending::New("cube"))),
         cmd(ed, Cmd::NewPlane, "file document start", |e| e.request(Pending::New("plane"))),

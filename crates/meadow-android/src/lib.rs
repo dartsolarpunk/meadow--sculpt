@@ -6,7 +6,7 @@ use jni::refs::Global;
 use jni::{JavaVM, jni_sig, jni_str};
 use oxy_app::dialogs::Media;
 use oxy_app::soft_keyboard::{Field, Typed};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use winit::platform::android::activity::AndroidApp;
 
 #[unsafe(no_mangle)]
@@ -190,6 +190,24 @@ impl oxy_app::dialogs::System for Java {
     fn next_typed(&self) -> Result<Typed, String> {
         let answer = self.text(jni_str!("nextTyped"), jni_sig!(() -> JString), &[])?;
         typed(&answer).ok_or_else(|| "an answer of an unknown kind".into())
+    }
+
+    fn save_copy(&self, file: &Path) -> Result<bool, String> {
+        let vm = JavaVM::singleton().map_err(|e| e.to_string())?;
+        let answer = vm
+            .attach_current_thread(|env| {
+                let path = JString::new(env, file.to_string_lossy())?;
+                let sig = jni_sig!((path: JString) -> JString);
+                let args = [JValue::Object(&path)];
+                let text = env.call_method(&self.activity, jni_str!("saveCopy"), sig, &args)?.l()?;
+                let text = env.cast_local::<JString>(text)?;
+                text.try_to_string(env)
+            })
+            .map_err(|e: jni::errors::Error| e.to_string())?;
+        match answer.strip_prefix('!') {
+            Some(why) => Err(why.to_owned()),
+            None => Ok(answer == "saved"),
+        }
     }
 
     fn send_to_claude_app(&self, source: &str) -> Result<(), String> {

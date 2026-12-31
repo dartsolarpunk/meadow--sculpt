@@ -23,6 +23,7 @@ pub mod bridge;
 pub mod extrusion;
 mod extrusion_profile;
 mod fbx_import;
+pub mod full;
 mod gltf;
 mod gltf_import;
 mod groups;

@@ -24,10 +24,10 @@ means for those copies.
 
 | Class | Files |
 |---|---:|
-| OxyBrush | 678 |
-| Meadow | 295 |
-| Mixed | 105 |
-| **All** | 1078 |
+| OxyBrush | 677 |
+| Meadow | 303 |
+| Mixed | 106 |
+| **All** | 1086 |
 
 ## Crates
 
@@ -79,38 +79,38 @@ LICENSE-MEADOW (and are not published).
 | `.github/workflows/release.yml` | +3 / -1 lines |
 | `.gitignore` | +6 / -0 lines |
 | `AGENTS.md` | +41 / -5 lines |
-| `CHANGELOG.md` | +44 / -0 lines |
+| `CHANGELOG.md` | +46 / -0 lines |
 | `Cargo.lock` | +110 / -1 lines |
 | `Cargo.toml` | +9 / -0 lines |
-| `README.md` | +313 / -449 lines |
+| `README.md` | +315 / -449 lines |
 | `crates/oxy-app/Cargo.toml` | +20 / -4 lines |
 | `crates/oxy-app/build.rs` | +6 / -3 lines |
 | `crates/oxy-app/src/agent.rs` | +170 / -28 lines |
-| `crates/oxy-app/src/app.rs` | +354 / -189 lines |
+| `crates/oxy-app/src/app.rs` | +382 / -204 lines |
 | `crates/oxy-app/src/atelier.rs` | +4 / -4 lines |
 | `crates/oxy-app/src/brush_docks.rs` | +53 / -3 lines |
 | `crates/oxy-app/src/cloth_ui.rs` | +50 / -18 lines |
 | `crates/oxy-app/src/color_filter_ui.rs` | +3 / -1 lines |
 | `crates/oxy-app/src/deform_ui.rs` | +13 / -3 lines |
 | `crates/oxy-app/src/document.rs` | +19 / -0 lines |
-| `crates/oxy-app/src/editor.rs` | +675 / -70 lines |
+| `crates/oxy-app/src/editor.rs` | +673 / -139 lines |
 | `crates/oxy-app/src/fur.rs` | +127 / -20 lines |
 | `crates/oxy-app/src/fur/styles.rs` | +2 / -1 lines |
 | `crates/oxy-app/src/gizmo_ops.rs` | +209 / -0 lines |
-| `crates/oxy-app/src/guide.rs` | +12 / -1 lines |
+| `crates/oxy-app/src/guide.rs` | +14 / -3 lines |
 | `crates/oxy-app/src/instances.rs` | +4 / -2 lines |
-| `crates/oxy-app/src/keymap.rs` | +16 / -13 lines |
+| `crates/oxy-app/src/keymap.rs` | +17 / -14 lines |
 | `crates/oxy-app/src/lib.rs` | split off OxyBrush's crates/oxy-app/src/main.rs in 117fc64 (90% alike), changed since |
 | `crates/oxy-app/src/lights_ui.rs` | +5 / -4 lines |
 | `crates/oxy-app/src/live_boolean_ui.rs` | +1 / -0 lines |
 | `crates/oxy-app/src/living_ui.rs` | +3 / -2 lines |
 | `crates/oxy-app/src/main.rs` | +2 / -335 lines |
 | `crates/oxy-app/src/measure_ui.rs` | +2 / -1 lines |
-| `crates/oxy-app/src/menu_model.rs` | +37 / -23 lines |
+| `crates/oxy-app/src/menu_model.rs` | +45 / -36 lines |
 | `crates/oxy-app/src/native_menu.rs` | +4 / -4 lines |
 | `crates/oxy-app/src/oxymorph.rs` | +8 / -5 lines |
 | `crates/oxy-app/src/oxyspheres_ui.rs` | +4 / -3 lines |
-| `crates/oxy-app/src/palette.rs` | +26 / -1 lines |
+| `crates/oxy-app/src/palette.rs` | +27 / -2 lines |
 | `crates/oxy-app/src/parts_ui.rs` | +2 / -1 lines |
 | `crates/oxy-app/src/pieces_ops.rs` | +91 / -2 lines |
 | `crates/oxy-app/src/plugins.rs` | +4 / -0 lines |
@@ -128,10 +128,10 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-app/src/support.rs` | +9 / -3 lines |
 | `crates/oxy-app/src/surface_noise_ui.rs` | +5 / -2 lines |
 | `crates/oxy-app/src/svg_ui.rs` | +1 / -1 lines |
-| `crates/oxy-app/src/tips.rs` | +73 / -31 lines |
+| `crates/oxy-app/src/tips.rs` | +74 / -32 lines |
 | `crates/oxy-app/src/title_bar.rs` | +38 / -2 lines |
 | `crates/oxy-app/src/tube_ui.rs` | +7 / -5 lines |
-| `crates/oxy-app/src/ui.rs` | +2744 / -1646 lines |
+| `crates/oxy-app/src/ui.rs` | +2734 / -1646 lines |
 | `crates/oxy-app/src/wasm_plugins.rs` | +43 / -106 lines |
 | `crates/oxy-app/src/widgets.rs` | +1049 / -75 lines |
 | `crates/oxy-cli/Cargo.toml` | +2 / -1 lines |
@@ -144,10 +144,10 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-history/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-history/src/lib.rs` | +73 / -1 lines |
 | `crates/oxy-io/Cargo.toml` | +6 / -1 lines |
-| `crates/oxy-io/src/gltf.rs` | +198 / -7 lines |
-| `crates/oxy-io/src/gltf_import.rs` | +40 / -3 lines |
-| `crates/oxy-io/src/lib.rs` | +47 / -2 lines |
-| `crates/oxy-io/src/scene.rs` | +34 / -3 lines |
+| `crates/oxy-io/src/gltf.rs` | +366 / -34 lines |
+| `crates/oxy-io/src/gltf_import.rs` | +51 / -3 lines |
+| `crates/oxy-io/src/lib.rs` | +48 / -2 lines |
+| `crates/oxy-io/src/scene.rs` | +70 / -6 lines |
 | `crates/oxy-mcp/Cargo.toml` | +2 / -1 lines |
 | `crates/oxy-mcp/src/lib.rs` | +4 / -2 lines |
 | `crates/oxy-mcp/src/protocol.rs` | +8 / -1 lines |
@@ -170,7 +170,7 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-topo/src/lib.rs` | +4 / -0 lines |
 | `docs/CLEAN_ROOM.md` | +12 / -0 lines |
 | `docs/OXYBRUSH_README.md` | copied from README.md (98% alike) and changed |
-| `docs/ROADMAP.md` | +27 / -1 lines |
+| `docs/ROADMAP.md` | +29 / -1 lines |
 | `docs/TESTING_GUIDE.md` | +1 / -1 lines |
 | `docs/mcp.md` | +63 / -1 lines |
 | `docs/plugins/README.md` | +7 / -5 lines |
@@ -180,13 +180,14 @@ LICENSE-MEADOW (and are not published).
 | `packaging/macos/Info.plist.in` | +1 / -1 lines |
 | `packaging/macos/make_app.sh` | +1 / -1 lines |
 | `packaging/windows/oxybrush.iss` | +2 / -0 lines |
+| `python/oxybrush/client.py` | +2 / -2 lines |
 
 ## Meadow Sculpt's own files (LICENSE-MEADOW)
 
-295 files, by folder.
+303 files, by folder.
 
 - **`./`** (2): `LICENSE-MEADOW`, `NOTICE`
-- **`.github/workflows/`** (2): `android.yml`, `relay.yml`
+- **`.github/workflows/`** (3): `android.yml`, `joined-check.yml`, `relay.yml`
 - **`android/`** (3): `build.gradle.kts`, `gradle.properties`, `settings.gradle.kts`
 - **`android/app/`** (1): `build.gradle.kts`
 - **`android/app/src/main/`** (1): `AndroidManifest.xml`
@@ -212,7 +213,7 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-app/assets/icons/`** (97): `brush_amplify.webp`, `brush_clay.webp`, `brush_clay_strips.webp`, `brush_crease.webp`, `brush_curve_move.webp`, `brush_cut_away.webp`, `brush_draw.webp`, `brush_flatten.webp`, `brush_grab.webp`, `brush_inflate.webp`, `brush_insert_primitive.webp`, `brush_kelvin_grab.webp`, `brush_kelvin_scale.webp`, `brush_kelvin_twist.webp`, `brush_layer.webp`, `brush_line_split.webp`, `brush_mask.webp`, `brush_noise.webp`, `brush_paint.webp`, `brush_paint_groups.webp`, `brush_pinch.webp`, `brush_planar_trim.webp`, `brush_plane_clip.webp`, `brush_polish.webp`, `brush_scene_project.webp`, `brush_sharp_crease.webp`, `brush_smooth.webp`, `brush_snake_hook.webp`, `brush_topo_move.webp`, `brush_tube.webp`, `cone.webp`, `cube.webp`, `cut_line.webp`, `cylinder.webp`, `disc.webp`, `empty.webp`, `export.webp`, `eye.webp`, `eye_off.webp`, `first_frame.webp`, `floor.webp`, `frame.webp`, `gear.webp`, `groups.webp`, `handle.webp`, `help.webp`, `hide_ui.webp`, `human_female.webp`, `human_male.webp`, `import.webp`, `invert.webp`, `last_frame.webp`, `lens.webp`, `levels.webp`, `live.webp`, `loop.webp`, `mask.webp`, `mirror.webp`, `mode_auto.webp`, `mode_edges.webp`, `mode_faces.webp`, `mode_points.webp`, `open.webp`, `orbit.webp`, `ortho.webp`, `paint_stroke.webp`, `pan.webp`, `panel_left.webp`, `panel_right.webp`, `pause.webp`, `plane.webp`, `play.webp`, `plus.webp`, `redo.webp`, `save.webp`, `sculpt.webp`, `select_circle.webp`, `select_curve.webp`, `select_ellipse.webp`, `select_lasso.webp`, `select_rectangle.webp`, `shading.webp`, `show_ui.webp`, `smooth.webp`, `solo.webp`, `sphere.webp`, `spheres.webp`, `step_back.webp`, `step_forward.webp`, `stop.webp`, `text.webp`, `torus.webp`, `transform.webp`, `undo.webp`, `wireframe.webp`, `xray.webp`, `zoom.webp`
 - **`crates/oxy-app/assets/intro/`** (6): `bfly_a.webp`, `bfly_b.webp`, `bird.webp`, `bloom.webp`, `meadow.webp`, `tree.webp`
 - **`crates/oxy-app/assets/licenses/`** (1): `third_party.json.z`
-- **`crates/oxy-app/src/`** (30): `activity.rs`, `agent_control.rs`, `agent_screen.rs`, `blend_export.rs`, `boolean_ops.rs`, `chrome_icons.rs`, `claude_attach.rs`, `claude_host.rs`, `claude_panel.rs`, `claude_remote.rs`, `dialogs.rs`, `drape_ui.rs`, `gimbal_ui.rs`, `groups_ops.rs`, `groups_ui.rs`, `icon_art.rs`, `licenses.rs`, `panel_kit.rs`, `physics_anim.rs`, `physics_interop.rs`, `physics_ui.rs`, `pin_paint.rs`, `plugins_ui.rs`, `select_tool.rs`, `select_ui.rs`, `soft_keyboard.rs`, `splash.rs`, `tessera_ui.rs`, `touch_input.rs`, `transform_ui.rs`
+- **`crates/oxy-app/src/`** (32): `activity.rs`, `agent_control.rs`, `agent_screen.rs`, `blend_export.rs`, `boolean_ops.rs`, `chrome_icons.rs`, `claude_attach.rs`, `claude_host.rs`, `claude_panel.rs`, `claude_remote.rs`, `dialogs.rs`, `drape_ui.rs`, `export_all.rs`, `export_ui.rs`, `gimbal_ui.rs`, `groups_ops.rs`, `groups_ui.rs`, `icon_art.rs`, `licenses.rs`, `panel_kit.rs`, `physics_anim.rs`, `physics_interop.rs`, `physics_ui.rs`, `pin_paint.rs`, `plugins_ui.rs`, `select_tool.rs`, `select_ui.rs`, `soft_keyboard.rs`, `splash.rs`, `tessera_ui.rs`, `touch_input.rs`, `transform_ui.rs`
 - **`crates/oxy-app/src/physics_anim/`** (3): `cases.rs`, `live.rs`, `sim.rs`
 - **`crates/oxy-app/src/ui/`** (1): `tablet_tests.rs`
 - **`crates/oxy-claude/`** (1): `Cargo.toml`
@@ -222,7 +223,7 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-connector/examples/`** (1): `fake_device.rs`
 - **`crates/oxy-connector/src/`** (6): `config.rs`, `device.rs`, `lib.rs`, `net.rs`, `run.rs`, `ws.rs`
 - **`crates/oxy-doc/src/`** (3): `bake.rs`, `groups.rs`, `physics.rs`
-- **`crates/oxy-io/src/`** (4): `blend.rs`, `blend_write.rs`, `groups.rs`, `tessera.rs`
+- **`crates/oxy-io/src/`** (5): `blend.rs`, `blend_write.rs`, `full.rs`, `groups.rs`, `tessera.rs`
 - **`crates/oxy-mcp/src/`** (2): `activity.rs`, `control.rs`
 - **`crates/oxy-mesh/src/fur/`** (2): `dynamics.rs`, `settle.rs`
 - **`crates/oxy-relay/`** (1): `Cargo.toml`
@@ -241,10 +242,11 @@ LICENSE-MEADOW (and are not published).
 - **`relay/src/`** (8): `device.ts`, `directory.ts`, `icon.ts`, `index.ts`, `mcp.ts`, `page.ts`, `pages.ts`, `util.ts`
 - **`relay/test/`** (3): `e2e.mjs`, `env.d.ts`, `relay.test.ts`
 - **`scripts/`** (3): `blender_blend_check.py`, `license_record.py`, `third_party_notices.py`
+- **`tablet-check/`** (4): `belt.oxb`, `lib.sh`, `run.sh`, `steps.sh`
 
 ## OxyBrush files, unchanged (MIT OR Apache-2.0)
 
-678 files, by folder.
+677 files, by folder.
 
 - **`./`** (9): `CLAUDE.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `LICENSE-APACHE`, `LICENSE-MIT`, `index.html`, `performance_notes.md`, `rust-toolchain.toml`, `rustfmt.toml`
 - **`.github/ISSUE_TEMPLATE/`** (4): `bug_report.yml`, `config.yml`, `feature_request.yml`, `feedback.yml`
@@ -328,7 +330,7 @@ LICENSE-MEADOW (and are not published).
 - **`packaging/icons/`** (12): `logo_mark.png`, `make_icons.py`, `oxybrush-1024.png`, `oxybrush-128.png`, `oxybrush-16.png`, `oxybrush-24.png`, `oxybrush-256.png`, `oxybrush-32.png`, `oxybrush-48.png`, `oxybrush-512.png`, `oxybrush-64.png`, `oxybrush.ico`
 - **`packaging/windows/`** (1): `test-installers.ps1`
 - **`python/`** (2): `README.md`, `pyproject.toml`
-- **`python/oxybrush/`** (2): `__init__.py`, `client.py`
+- **`python/oxybrush/`** (1): `__init__.py`
 - **`scripts/`** (3): `blend_meshes.py`, `build_web_preview.sh`, `check_corpus_ip.py`
 - **`test/corpus/zbrush/`** (2): `README.md`, `corpus.config.json`
 - **`third_party/`** (1): `README.md`

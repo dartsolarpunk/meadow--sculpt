@@ -86,6 +86,15 @@ pub(crate) fn send_to_claude_app(_source: &str) -> Result<(), String> {
     Err("Only on Android.".into())
 }
 
+/// Android can put a copy of a file wherever the person picks. On the desktop the save window does that.
+#[cfg(not(target_os = "android"))]
+pub(crate) const SAVE_COPY: bool = false;
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn save_copy(_file: &std::path::Path) -> Result<bool, String> {
+    Err("Only on Android.".into())
+}
+
 /// See [`take_opened`].
 #[derive(Debug, Default)]
 pub(crate) struct Opened {
@@ -131,6 +140,15 @@ pub(crate) mod android {
         fn next_typed(&self) -> Result<Typed, String>;
         /// Open the Claude app with the picture or clip at `source` attached.
         fn send_to_claude_app(&self, source: &str) -> Result<(), String>;
+        /// Ask with the system's save window where to put a copy of `file`, and wait until it is there.
+        /// RETURNS: false when the person cancelled.
+        fn save_copy(&self, file: &Path) -> Result<bool, String>;
+    }
+
+    pub(crate) const SAVE_COPY: bool = true;
+
+    pub(crate) fn save_copy(file: &Path) -> Result<bool, String> {
+        SYSTEM.get().ok_or("Android can't be reached")?.save_copy(file)
     }
 
     pub(crate) const CLIPS: bool = true;

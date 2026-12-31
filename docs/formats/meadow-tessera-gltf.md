@@ -47,15 +47,22 @@ and in Blender's stock importer without the add-on.
    `KHR_mesh_quantization` (then the node has a translation and uniform scale) or
    `EXT_meshopt_compression`.
 2. **Cloth bakes.** A baked cloth piece's mesh has one morph target per sample (POSITION deltas
-   from the rest pose, node space; no NORMAL), named `Frame <n>` in `extras.targetNames`, all
-   default weights 0. One animation, **"Meadow physics"**, has a channel per cloth node on
-   `weights`, with STEP interpolation: keyframe k at time `k·frame_step / fps` has weight 1 on
+   from the rest pose, node space; no NORMAL), named `Frame <n>` in `extras.targetNames`.
+   The default weights are 0, except 1 on the frame the play bar shows, so a viewer that doesn't
+   play animations shows that pose. One animation, **"Meadow physics"**, has a channel per cloth
+   node on `weights`, with STEP interpolation: keyframe k at time `k·frame_step / fps` has weight 1 on
    target k and 0 elsewhere. Blender's importer makes shape keys and an action (Tessera moves the
-   action so time 0 is `frame_start`). A cloth piece's other shape keys (living stroke groups) are
-   left out of a physics export.
+   action so time 0 is `frame_start`). A cloth piece's other shape keys (living stroke groups) come
+   after its frames (`morph_targets` counts only the frames). Each frame is the whole surface, so
+   they are 0 while the frames play, and frame 0 has them at their strengths. A cloth piece with
+   too few points to fold is written with the finer mesh it was simulated on.
 3. **Large bakes.** If samples × (cloth points + hair points) × 12 bytes would pass 256 MiB,
    every Nth frame is written (`frame_step` = N = ⌈bytes / 256 MiB⌉). A reader holds each
    sample until the next.
+   **Fur** is also there for programs without the add-on: a mesh of ribbons named `<piece> fur`, a
+   child of its piece, with `extras.meadow_fur` = the piece's node. Baked fur has its own frames
+   as morph targets with LINEAR interpolation in the same animation, at a wider step to stay under
+   64 MiB. Readers that grow the hair from the extension should leave that node out.
 4. **Extension.** `MEADOW_tessera_physics`, at the document root (`extensions`), listed in
    `extensionsUsed`, never in `extensionsRequired`. Its own accessors (`pin_weights`,
    `rest_points`, `root_face`, `root_bary`, `baked_points`) are always plain, uncompressed

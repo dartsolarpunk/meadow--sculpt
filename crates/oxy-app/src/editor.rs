@@ -31,29 +31,34 @@ pub const MAX_TRIANGLES: usize = 24_000_000;
 /// A file type Export can write.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ExportFormat {
+    /// Everything in the scene (`oxy_io::full`).
     #[default]
     Glb,
+    /// The same as one text file.
     Gltf,
+    /// A Blender file (4.2 LTS and later) with the physics as Tessera settings
+    /// (docs/formats/blend-export.md).
+    Blend,
     Obj,
     Stl,
     Ply,
     /// 3MF Core: separate pieces in millimetres for slicers.
     Threemf,
-    /// glTF binary with the scene's physics and baked animation for Blender's Tessera
-    /// Projection add-on (docs/formats/meadow-tessera-gltf.md).
-    BlenderGlb,
-    /// A Blender file (4.2 LTS and later) with the physics as Tessera settings
-    /// (docs/formats/blend-export.md).
-    Blend,
 }
 
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 8] =
-        [Self::Glb, Self::BlenderGlb, Self::Blend, Self::Gltf, Self::Obj, Self::Stl, Self::Ply, Self::Threemf];
+    pub const ALL: [ExportFormat; 7] =
+        [Self::Glb, Self::Gltf, Self::Blend, Self::Obj, Self::Stl, Self::Ply, Self::Threemf];
+
+    /// The type a file name asks for.
+    pub fn of(path: &Path) -> Option<Self> {
+        let ext = path.extension()?.to_str()?;
+        Self::ALL.into_iter().find(|f| f.extension().eq_ignore_ascii_case(ext))
+    }
 
     pub fn extension(self) -> &'static str {
         match self {
-            Self::Glb | Self::BlenderGlb => "glb",
+            Self::Glb => "glb",
             Self::Gltf => "gltf",
             Self::Obj => "obj",
             Self::Stl => "stl",
@@ -65,14 +70,13 @@ impl ExportFormat {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Glb => "glTF binary (games, engines, Blender)",
-            Self::Gltf => "glTF (single text file)",
-            Self::Obj => "Wavefront OBJ",
-            Self::Stl => "STL (3D printing)",
-            Self::Ply => "PLY",
-            Self::Threemf => "3MF (slicers, millimetres)",
-            Self::BlenderGlb => "Blender (Tessera) .glb: with physics & animation",
-            Self::Blend => "Blender .blend: objects, materials & physics settings",
+            Self::Glb => "GLB: everything in one file",
+            Self::Gltf => "glTF: everything, as one text file",
+            Self::Blend => "Blender .blend: pieces, materials and physics",
+            Self::Obj => "OBJ: pieces, paint and UVs",
+            Self::Stl => "STL: shape only, for 3D printing",
+            Self::Ply => "PLY: shape and paint, as one piece",
+            Self::Threemf => "3MF: pieces for slicers, in millimetres",
         }
     }
 
@@ -1879,11 +1883,12 @@ pub struct Editor {
     pub(crate) agent_origin: u64,
     /// How glTF/GLB exports are compressed (File menu, Preferences > General).
     pub gltf_compression: oxy_io::GltfCompression,
-    /// glTF/GLB exports include the scene's physics and baked animation (for Blender).
-    pub export_physics: bool,
-    /// File type Export proposes. Native macOS save panels (as rfd opens
-    /// them) have no file type list, so the type is chosen here.
-    pub export_format: ExportFormat,
+    /// The export being written, and what came of the last one until its window is closed.
+    pub(crate) export_run: Option<crate::export_all::Run>,
+    pub(crate) export_report: Option<crate::export_all::Report>,
+    /// Android is asking where to put a copy of it, and what came of that.
+    pub(crate) export_copy: Option<mpsc::Receiver<Result<bool, String>>>,
+    pub(crate) export_copied: Option<Result<(), String>>,
     /// The Python plugin running now, by name, for the status bar.
     pub plugin_running: Option<String>,
     /// Document session id that the running Python plugin latched onto.
@@ -2260,8 +2265,10 @@ impl Default for Editor {
             agent_label: oxy_mcp::AGENT_LABEL.to_owned(),
             agent_origin: 0,
             gltf_compression: oxy_io::GltfCompression::None,
-            export_physics: true,
-            export_format: ExportFormat::default(),
+            export_run: None,
+            export_report: None,
+            export_copy: None,
+            export_copied: None,
             plugin_running: None,
             plugin_running_doc: None,
             agent_disconnect: false,
@@ -8091,84 +8098,6 @@ impl Editor {
 
     pub(crate) fn open_screenshot_export(&mut self) {
         self.screenshot_options.get_or_insert_with(Default::default);
-    }
-
-    /// Export the visible pieces (hidden faces left out). glTF/GLB and OBJ
-    /// keep pieces as separate objects; STL and PLY merge them.
-    ///
-    /// glTF/GLB carry each piece's living stroke groups as shape keys
-    /// (morph targets), so the layers can be dialled in Blender or a game
-    /// engine; the file shows the surface as it is now.
-    pub fn export(&mut self, path: &Path) {
-        self.restore_light_pieces(None);
-        if !self.scene.pieces.iter().any(|p| p.visible) {
-            self.status = "Nothing to export: the scene has no visible pieces.".into();
-            return;
-        }
-        self.living_sync();
-        let gltf = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf"));
-        let blend = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("blend"));
-        let visible: Vec<&Piece> = self.scene.pieces.iter().filter(|p| p.visible).collect();
-        let shaped: Vec<Option<(oxy_mesh::Mesh, Vec<oxy_io::ExportShape>)>> =
-            visible.iter().map(|p| if gltf || blend { self.living_export_shapes(p) } else { None }).collect();
-        let mut keys = 0;
-        let pieces: Vec<oxy_io::ExportPiece> = visible
-            .iter()
-            .zip(&shaped)
-            .map(|(p, s)| match s {
-                Some((base, shapes)) => {
-                    keys += shapes.len();
-                    oxy_io::ExportPiece { shapes: shapes.clone(), ..oxy_io::ExportPiece::new(&p.name, base) }
-                }
-                None => oxy_io::ExportPiece::new(&p.name, &p.mesh),
-            })
-            // Groups in the Pieces list go along (glTF nodes, OBJ `g` lines).
-            .zip(&visible)
-            .map(|(e, p)| oxy_io::ExportPiece { group_path: self.export_group_path(p.id), ..e })
-            .collect();
-        if blend {
-            self.status = crate::blend_export::export(self, path, &pieces, &visible, keys)
-                .unwrap_or_else(|e| format!("Export failed: {e}"));
-            return;
-        }
-        if gltf
-            && (self.export_physics || self.export_format == ExportFormat::BlenderGlb)
-            && crate::physics_interop::has_physics(self)
-        {
-            self.status = crate::physics_interop::export(self, path, &pieces, &visible)
-                .unwrap_or_else(|e| format!("Export failed: {e}"));
-            return;
-        }
-        let options = oxy_io::ExportOptions { gltf: self.gltf_compression, mm_per_unit: self.print_scale_mm_per_unit };
-        let compressed = gltf && self.gltf_compression != oxy_io::GltfCompression::None;
-        let threemf = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("3mf"));
-        self.status = match oxy_io::export_pieces_with(&pieces, path, options) {
-            Ok(s) if keys > 0 => format!(
-                "Exported {} ({} pieces, {} triangles, {keys} stroke group(s) as shape keys)",
-                path.display(),
-                s.pieces,
-                s.triangles
-            ),
-            Ok(s) if threemf => format!(
-                "Exported {} ({} pieces, {} triangles, {} mm per unit)",
-                path.display(),
-                s.pieces,
-                s.triangles,
-                self.print_scale_mm_per_unit
-            ),
-            Ok(s) => format!("Exported {} ({} pieces, {} triangles)", path.display(), s.pieces, s.triangles),
-            Err(e) => format!("Export failed: {e}"),
-        };
-        if compressed && self.status.starts_with("Exported") {
-            let how = match self.gltf_compression {
-                oxy_io::GltfCompression::Meshopt => ", meshopt-compressed",
-                _ => ", quantized",
-            };
-            self.status.insert_str(self.status.len() - 1, how);
-        }
     }
 
     /// Call once per frame: when a piece's triangles were rebuilt (remesh,

@@ -1,7 +1,7 @@
 # Blender `.blend` export
 
 Meadow Sculpt writes Blender files itself (`crates/oxy-io/src/blend_write.rs`, pure Rust, no
-Blender needed): **File > Export type > Blender .blend** in the app, or
+Blender needed): **File > Export as > Blender .blend** in the app, or
 `oxybrush-cli convert scene.oxb scene.blend`. Blender **4.2 LTS and later** open them with
 File > Open. Verified with Blender 4.2.23 LTS and 5.3.1 (the `bpy` packages from PyPI) by
 `scripts/blender_blend_check.py`; the Rust tests check the file structure without Blender.

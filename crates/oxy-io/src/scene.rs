@@ -45,7 +45,19 @@ pub struct ExportShape {
     pub weight: f32,
 }
 
+/// The first shapes of a [`Geometry`] are poses over time, played by an animation.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FrameTrack {
+    /// Seconds of each pose: shape `k` alone is on at `times[k]`.
+    pub times: Vec<f32>,
+    /// Hold each pose until the next (cloth), or blend from one to the next (fur).
+    pub hold: bool,
+    /// The pose shown when nothing plays; `None` shows the surface without any.
+    pub shown: Option<usize>,
+}
+
 /// Visible geometry of one piece, with unused vertices dropped.
+#[derive(Default)]
 pub(crate) struct Geometry {
     pub name: String,
     pub positions: Vec<Vec3>,
@@ -64,10 +76,22 @@ pub(crate) struct Geometry {
     pub uvs: Option<Vec<[oxy_mesh::Vec2; 3]>>,
     /// Cloth pin weight per vertex (in `x`), for physics exports.
     pub pins: Option<Vec<Vec3>>,
-    /// The shapes are baked physics frames, played by a STEP animation.
-    pub frame_targets: bool,
+    /// The first shapes are baked physics frames. The shapes after them are ordinary ones,
+    /// already part of each frame, so they are off while the frames play.
+    pub frames: Option<FrameTrack>,
     /// The groups the piece is in, outermost first.
     pub group_path: Vec<String>,
+    /// Its place in the file's list of materials.
+    pub material: Option<usize>,
+    /// The geometry it hangs from (a piece's parent, or the piece a coat of fur grows on).
+    pub parent: Option<usize>,
+    /// Copies of it, each with its transform, in place of the geometry itself.
+    pub copies: Option<Vec<glam::Mat4>>,
+    /// Vertex colors as 16-bit numbers: a third smaller than floats and still smooth in the
+    /// dark, for fur, which has a great many points.
+    pub short_colors: bool,
+    /// Extra data for its node, for Meadow Sculpt itself.
+    pub node_extras: Option<serde_json::Value>,
 }
 
 pub(crate) fn visible_geometry(piece: &ExportPiece) -> Geometry {
@@ -98,8 +122,8 @@ pub(crate) fn visible_geometry_mapped(
         animated_normals: end_normals.map(|_| Vec::new()),
         uvs: m.has_uvs().then(Vec::new),
         pins: None,
-        frame_targets: false,
         group_path: piece.group_path.clone(),
+        ..Geometry::default()
     };
     let mut tri_remap = vec![u32::MAX; m.triangles.len()];
     for (t, tri) in m.triangles.iter().enumerate() {
@@ -318,13 +342,22 @@ fn write_obj_objects(geoms: &[Geometry], w: &mut impl Write) -> io::Result<()> {
 
 /// Write `bytes` to `path` via a temporary file and a rename.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_atomic_parts(path, &[bytes])
+}
+
+/// [`write_atomic`] for data in several parts, so a big file isn't put together in memory first.
+pub(crate) fn write_atomic_parts(path: &Path, parts: &[&[u8]]) -> io::Result<()> {
     let name = path.file_name().ok_or_else(|| io::Error::other("no file name"))?;
     let tmp = path.with_file_name(format!("{}.tmp", name.to_string_lossy()));
     {
         let mut f = BufWriter::new(std::fs::File::create(&tmp)?);
-        f.write_all(bytes)?;
-        f.flush()?;
-        f.get_ref().sync_all()?;
+        let written = parts.iter().try_for_each(|part| f.write_all(part));
+        // A full disk shows here. Leave no half file behind.
+        if let Err(e) = written.and_then(|()| f.flush()).and_then(|()| f.get_ref().sync_all()) {
+            drop(f);
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
     }
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);

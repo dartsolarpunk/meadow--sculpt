@@ -393,6 +393,14 @@ pub fn import_gltf_with_physics(path: &Path) -> Result<crate::tessera::PhysicsIm
     import_scene(path, &stem, true)
 }
 
+/// Whether `node` is a coat of fur written as ribbons for other programs ([`crate::full`])
+/// that the file's physics also describes, so it comes back as fur and not as a mesh.
+fn fur_grows_back(doc: &Value, node: &Value) -> bool {
+    let Some(host) = index(get(node, "extras"), "meadow_fur") else { return false };
+    let pieces = get(get(get(doc, "extensions"), crate::tessera::EXTENSION), "pieces");
+    pieces.as_array().into_iter().flatten().any(|p| index(p, "node") == Some(host) && p.get("hair").is_some())
+}
+
 fn import_scene(path: &Path, stem: &str, physics: bool) -> Result<crate::tessera::PhysicsImport> {
     let bytes = std::fs::read(path)?;
     let (doc, bin) = split(&bytes)?;
@@ -445,6 +453,9 @@ fn import_scene(path: &Path, stem: &str, physics: bool) -> Result<crate::tessera
             }
         }
         let Some(mi) = index(node, "mesh") else { continue };
+        if physics && fur_grows_back(&doc, node) {
+            continue;
+        }
         let mesh = &get(&doc, "meshes")[mi];
         let mut positions: Vec<Vec3> = Vec::new();
         let mut tris: Vec<[u32; 3]> = Vec::new();

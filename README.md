@@ -186,18 +186,20 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
 
 ## Blender: send scenes with physics, open .blend files
 
-- **File → Export type → Blender (Tessera) .glb**, or any glTF/GLB export with **Include
-  physics & animation** ticked (on by default), writes standard glTF 2.0 that also carries the
-  physics: baked cloth as one morph target per frame and a STEP animation "Meadow physics",
-  which Blender's own glTF importer turns into shape keys and an action (the cloth plays in
-  plain Blender), plus the `MEADOW_tessera_physics` extension (environment, wind, every piece's
-  role and settings, cloth pin weights, fur guides with their baked motion) that the
-  **Tessera Projection** add-on (0.7.0 and later, Blender 5.2 LTS and 5.3) reads to set the
-  simulation up again, so you can keep going in Blender. The Blender type writes quantized
-  meshes instead of meshopt ones, since some Blender builds (the `bpy` package) have no meshopt
-  decoder. Very large bakes are written every Nth
-  frame to stay under about 256 MB. The format is in
-  [docs/formats/meadow-tessera-gltf.md](docs/formats/meadow-tessera-gltf.md).
+- **File → Export everything (.glb)…** (Ctrl+E) writes one standard glTF 2.0 file with all the
+  scene has: pieces with paint, UVs, materials and textures, groups and parents, sculpt layers
+  as shape keys, fur as ribbons in its colors, copies on surfaces, saved cameras, the viewport
+  lights when they are on, and the physics. What a scene doesn't have is left out. Baked cloth
+  goes as one morph target per frame and a STEP animation "Meadow physics", which Blender's own
+  glTF importer turns into shape keys and an action (the cloth plays in plain Blender), plus the
+  `MEADOW_tessera_physics` extension (environment, wind, every piece's role and settings, cloth
+  pin weights, fur guides with their baked motion) that the **Tessera Projection** add-on (0.7.0
+  and later, Blender 5.2 LTS and 5.3) reads to set the simulation up again, so you can keep
+  going in Blender. Very large bakes are written every Nth frame to stay under about 256 MB. The
+  format is in [docs/formats/meadow-tessera-gltf.md](docs/formats/meadow-tessera-gltf.md).
+- **File → Export as** has the other types; each asks where to save it. Exports run in the
+  background, and a window says where the file is and what is in it, or what went wrong. On
+  Android its **Save a copy…** puts the file in Downloads, Drive or another app.
 - **Importing** a `.glb`/`.gltf` with that extension (from Meadow or from Tessera's "Export for
   Meadow Sculpt") restores the roles and settings (one undo step after the import), grows fur
   combed along the file's guides on hair pieces that have none, turns cloth pins into the mask,
@@ -209,7 +211,7 @@ Projection Blender add-on (XPBD, after Macklin, Müller and Chentanez 2016):
   not, with the classic headers or the larger ones of Blender 5.0+. Tested on files saved by
   Blender 3.0, 5.1 and 5.3. Modifiers,
   shape keys, materials, curves and linked libraries are not applied.
-- **File → Export type → Blender .blend** (and `oxybrush-cli convert in.oxb out.blend`) writes
+- **File → Export as → Blender .blend** (and `oxybrush-cli convert in.oxb out.blend`) writes
   a Blender file that Blender **4.2 LTS and later** opens directly (verified with Blender 4.2.23
   LTS and 5.3.1): one mesh object per visible piece with its name, origin at the centre of its
   bounds, parents, groups as nested collections, quads where Meadow has them, UVs, vertex

@@ -175,8 +175,6 @@ impl TesseraHair {
 pub(crate) struct PhysicsOut {
     pub root: Value,
     pub pieces: Vec<PieceOut>,
-    pub fps: f32,
-    pub frame_step: u32,
 }
 
 pub(crate) struct PieceOut {
@@ -288,13 +286,44 @@ pub fn encode_with_physics(
     ext: &str,
     compression: crate::GltfCompression,
 ) -> Result<(Vec<u8>, ExportStats)> {
+    let posed = pose(pieces, scene, None);
+    let geoms = posed.geoms;
+    if geoms.is_empty() {
+        return Err(Error::Format("nothing to export (no visible faces)".into()));
+    }
+    let stats = ExportStats { pieces: geoms.len(), triangles: geoms.iter().map(|g| g.triangles.len()).sum() };
+    let around = crate::gltf::Around { physics: Some(&posed.physics), ..Default::default() };
+    let bytes = if ext == "gltf" {
+        crate::gltf::write_gltf_embedded_with(&geoms, compression, &around).into_bytes()
+    } else {
+        crate::gltf::glb_parts(&geoms, compression, &around)?.concat()
+    };
+    Ok((bytes, stats))
+}
+
+/// Pieces with their physics, ready for the glTF writer.
+pub(crate) struct Posed {
+    pub geoms: Vec<crate::scene::Geometry>,
+    /// Per geometry, its place in the pieces.
+    pub pieces: Vec<usize>,
+    pub physics: PhysicsOut,
+}
+
+/// The pieces' geometry with baked cloth as shapes, and the extension's data. `shown`: the frame
+/// a file shows when nothing plays (none: the rest pose).
+pub(crate) fn pose(pieces: &[ExportPiece], scene: &TesseraScene, shown: Option<u32>) -> Posed {
     let step = frame_step(scene);
     let total_frames = scene.frame_end.saturating_sub(scene.frame_start) as usize;
     // Samples: frame_start + k·step for k = 0, 1, ... (sample 0 is the rest pose), as the
     // Tessera side reads them (`frame_start, +step, ... <= frame_end`).
     let picked: Vec<usize> = (0..=total_frames).filter(|k| (*k as u32).is_multiple_of(step)).collect();
     let exported_end = scene.frame_start + picked.last().map_or(0, |&k| k as u32);
+    let shown = shown.filter(|&f| f > scene.frame_start && f <= scene.frame_end).and_then(|f| {
+        let k = (f - scene.frame_start) as usize;
+        picked.iter().rposition(|&p| p <= k)
+    });
     let mut geoms = Vec::new();
+    let mut from = Vec::new();
     let mut outs = Vec::new();
     for (i, piece) in pieces.iter().enumerate() {
         let (mut g, remap, tri_remap) = visible_geometry_mapped(piece, None);
@@ -316,21 +345,37 @@ pub fn encode_with_physics(
                         Vec::new()
                     };
                     if !frames.is_empty() {
+                        // The piece's other shapes stay, after the frames. A frame is the whole
+                        // surface, so the first one has them added to the mesh without them.
+                        let others = std::mem::take(&mut g.shapes);
+                        let mut now = vec![Vec3::ZERO; g.positions.len()];
+                        for (_, deltas, w) in &others {
+                            now.iter_mut().zip(deltas).for_each(|(n, d)| *n += *d * *w);
+                        }
                         g.shapes = frames
                             .iter()
                             .enumerate()
                             .map(|(t, f)| {
                                 let mut dense = vec![Vec3::ZERO; g.positions.len()];
-                                for (v, &r) in remap.iter().enumerate() {
-                                    if r != u32::MAX {
-                                        dense[r as usize] = f[v] - m.positions[v];
+                                if picked[t] == 0 {
+                                    dense.clone_from(&now);
+                                } else {
+                                    for (v, &r) in remap.iter().enumerate() {
+                                        if r != u32::MAX {
+                                            dense[r as usize] = f[v] - m.positions[v];
+                                        }
                                     }
                                 }
                                 let frame = scene.frame_start + picked[t] as u32;
                                 (format!("Frame {frame}"), dense, 0.0)
                             })
+                            .chain(others)
                             .collect();
-                        g.frame_targets = true;
+                        g.frames = Some(crate::scene::FrameTrack {
+                            times: picked.iter().map(|&k| k as f32 / scene.fps.max(1) as f32).collect(),
+                            hold: true,
+                            shown,
+                        });
                     }
                     if c.pin_weights.len() == n {
                         let mut pins = vec![Vec3::ZERO; g.positions.len()];
@@ -383,11 +428,8 @@ pub fn encode_with_physics(
             outs.push(PieceOut { geom, json: out, hair: hair_out });
         }
         geoms.push(g);
+        from.push(i);
     }
-    if geoms.is_empty() {
-        return Err(Error::Format("nothing to export (no visible faces)".into()));
-    }
-    let stats = ExportStats { pieces: geoms.len(), triangles: geoms.iter().map(|g| g.triangles.len()).sum() };
     let root = json!({
         "version": VERSION,
         "generator": format!("Meadow Sculpt {}", env!("CARGO_PKG_VERSION")),
@@ -399,13 +441,7 @@ pub fn encode_with_physics(
         "frame_step": step,
         "environment": environment_json(&scene.environment),
     });
-    let physics = PhysicsOut { root, pieces: outs, fps: scene.fps as f32, frame_step: step };
-    let bytes = if ext == "gltf" {
-        crate::gltf::write_gltf_embedded_with(&geoms, compression, Some(&physics)).into_bytes()
-    } else {
-        crate::gltf::write_glb_with(&geoms, compression, Some(&physics))
-    };
-    Ok((bytes, stats))
+    Posed { geoms, pieces: from, physics: PhysicsOut { root, pieces: outs } }
 }
 
 /// What the importer knows about each piece it made, to place the extension's data.

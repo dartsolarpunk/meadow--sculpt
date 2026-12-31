@@ -2,10 +2,9 @@
 //! physics settings, piece roles and baked frames as the `MEADOW_tessera_physics` glTF
 //! extension (`oxy_io::tessera`, specified in docs/formats/meadow-tessera-gltf.md).
 //!
-//! Export: File > Export with "Include physics & animation" (or the "Blender (Tessera) .glb"
-//! export type) writes the bake as morph targets plus a STEP animation, so the cloth plays
-//! in Blender without the add-on, and the extension, so the add-on can set the simulation up
-//! again. Import: a `.glb`/`.gltf` with the extension gets its roles and settings back (one
+//! Export: every `.glb` and `.gltf` (see `export_all`) has the bake as morph targets plus a
+//! STEP animation, so the cloth plays in Blender without the add-on, and the extension, so the
+//! add-on can set the simulation up again. Import: a `.glb`/`.gltf` with the extension gets its roles and settings back (one
 //! undo step after the import), fur grown on hair pieces that have none, combed along the
 //! file's guides, and its baked frames on the timeline.
 
@@ -30,7 +29,7 @@ fn preset_key(preset: u8) -> String {
 /// Whether the scene has anything for the extension: a cloth or hair role, or a bake.
 pub(crate) fn has_physics(ed: &Editor) -> bool {
     ed.scene.physics.as_ref().is_some_and(|p| p.roles.iter().any(|(_, r)| matches!(r, Role::Cloth(_) | Role::Hair(_))))
-        || ed.live_cache().is_some()
+        || ed.timeline.cache.as_ref().is_some_and(|_| physics_anim::fitting_bake(ed).is_some())
 }
 
 fn environment(p: &Physics<u64>) -> TesseraEnvironment {
@@ -74,12 +73,15 @@ fn strands_for(coat: &Coat, mesh: &oxy_mesh::Mesh, rig: &GuideRig, directions: &
     posed.rest_strands(coat, mesh).concat()
 }
 
-/// The scene's physics for the pieces in `visible` (in that order, as exported).
-pub(crate) fn tessera_scene(ed: &Editor, visible: &[&Piece]) -> TesseraScene {
-    let physics = ed.physics();
-    let up = physics_anim::environment(&physics).up;
-    let bake = physics_anim::live_bake(ed);
-    let (start, end) = match &bake {
+/// The physics for the pieces in `visible` (in that order, as exported). A cloth piece may be
+/// there with the finer mesh its bake was simulated on in place of its own.
+pub(crate) fn tessera_scene(
+    physics: &Physics<u64>,
+    bake: Option<&physics_anim::BakeView>,
+    visible: &[&Piece],
+) -> TesseraScene {
+    let up = physics_anim::environment(physics).up;
+    let (start, end) = match bake {
         Some(b) => (b.start, b.end),
         None => (physics.start, physics.end),
     };
@@ -90,10 +92,13 @@ pub(crate) fn tessera_scene(ed: &Editor, visible: &[&Piece]) -> TesseraScene {
             Role::Collider => TesseraRole::Collider,
             Role::Cloth(c) => {
                 let f = crate::physics_anim::cloth_fabric(&c);
+                let points = p.mesh.vertex_count();
                 let frames = bake
-                    .as_ref()
-                    .and_then(|b| b.cloth.iter().find(|(id, _)| *id == p.id))
-                    .map(|(_, f)| f.clone())
+                    .and_then(|b| b.cloth.iter().find(|t| t.piece == p.id))
+                    .map(|t| match &t.finer {
+                        Some(finer) if finer.vertex_count() == points => t.all(),
+                        _ => t.own(),
+                    })
                     .unwrap_or_default();
                 TesseraRole::Cloth(TesseraCloth {
                     preset: preset_key(c.preset),
@@ -117,7 +122,7 @@ pub(crate) fn tessera_scene(ed: &Editor, visible: &[&Piece]) -> TesseraScene {
                 })
             }
             Role::Hair(h) => {
-                let baked = bake.as_ref().and_then(|b| b.hair.iter().find(|t| t.0 == p.id));
+                let baked = bake.and_then(|b| b.hair.iter().find(|t| t.0 == p.id));
                 let rigged = match baked {
                     Some((_, coat, rig, _)) => Some(((**coat).clone(), rig.clone())),
                     None => p.fur.as_ref().and_then(|c| c.with_groom(&p.mesh)).and_then(|coat| {
@@ -156,45 +161,9 @@ pub(crate) fn tessera_scene(ed: &Editor, visible: &[&Piece]) -> TesseraScene {
         fps: u32::from(physics.fps),
         frame_start: start,
         frame_end: end,
-        environment: environment(&physics),
+        environment: environment(physics),
         pieces,
     }
-}
-
-/// Write `pieces` (made from `visible`, in order) with the physics to `path`.
-pub(crate) fn export(
-    ed: &Editor,
-    path: &std::path::Path,
-    pieces: &[oxy_io::ExportPiece],
-    visible: &[&Piece],
-) -> Result<String, String> {
-    let scene = tessera_scene(ed, visible);
-    // The Blender export type avoids meshopt: Blender builds without its decoder library (the
-    // `bpy` Python package) can't open such files. Quantized meshes import everywhere.
-    let compression = match ed.gltf_compression {
-        oxy_io::GltfCompression::Meshopt if ed.export_format == crate::editor::ExportFormat::BlenderGlb => {
-            oxy_io::GltfCompression::Quantized
-        }
-        c => c,
-    };
-    let stats = oxy_io::tessera::export_with_physics(pieces, &scene, path, compression).map_err(|e| e.to_string())?;
-    let cloth =
-        scene.pieces.iter().filter(|p| matches!(&p.role, TesseraRole::Cloth(c) if !c.frames.is_empty())).count();
-    let hair =
-        scene.pieces.iter().filter(|p| matches!(&p.role, TesseraRole::Hair(h) if !h.baked_points.is_empty())).count();
-    let step = oxy_io::tessera::frame_step(&scene);
-    let mut note = if cloth + hair > 0 {
-        format!(
-            ", physics: frames {}–{} of {cloth} cloth and {hair} hair piece(s) for Blender (Tessera)",
-            scene.frame_start, scene.frame_end
-        )
-    } else {
-        ", physics settings for Blender (Tessera); bake first to include the animation".into()
-    };
-    if step > 1 {
-        note.push_str(&format!(", every {step}th frame to keep the file under 256 MB"));
-    }
-    Ok(format!("Exported {} ({} pieces, {} triangles{note})", path.display(), stats.pieces, stats.triangles))
 }
 
 fn nearest_rate(fps: u32) -> u8 {
@@ -472,7 +441,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("meadow-interop-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("scene.glb");
-        e.export_physics = true;
         e.export(&path);
         assert!(e.status.contains("Blender (Tessera)"), "{}", e.status);
         let bytes = std::fs::read(&path).unwrap();
@@ -519,7 +487,6 @@ mod tests {
             e.demo_physics(kind, None);
             assert!(e.timeline.cache.is_some(), "{kind}: {}", e.status);
             let name = if kind == "hair" { "furry_ball" } else { "clothesline" };
-            e.export_physics = true;
             for (compression, suffix) in [
                 (oxy_io::GltfCompression::None, ""),
                 (oxy_io::GltfCompression::Quantized, "_quantized"),

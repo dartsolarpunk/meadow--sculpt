@@ -551,7 +551,7 @@ const COMMANDS: &[CommandMeta] = &[
     CommandMeta { id: CommandId::Import, name: "Import mesh", group: "File", defaults: &["ctrl+i"] },
     CommandMeta { id: CommandId::Save, name: "Save", group: "File", defaults: &["ctrl+s"] },
     CommandMeta { id: CommandId::SaveAs, name: "Save as", group: "File", defaults: &["ctrl+shift+s"] },
-    CommandMeta { id: CommandId::Export, name: "Export visible pieces", group: "File", defaults: &["ctrl+e"] },
+    CommandMeta { id: CommandId::Export, name: "Export everything (.glb)", group: "File", defaults: &["ctrl+e"] },
     CommandMeta { id: CommandId::Undo, name: "Undo", group: "Edit", defaults: &["ctrl+z"] },
     CommandMeta { id: CommandId::Redo, name: "Redo", group: "Edit", defaults: &["ctrl+shift+z", "ctrl+y"] },
     CommandMeta { id: CommandId::UndoPiece, name: "Undo on this piece", group: "Edit", defaults: &["ctrl+alt+z"] },

@@ -339,12 +339,12 @@ class Session:
         return res["content"][0]["text"]
 
     def export_file(self, path: str) -> str:
-        """Export visible pieces to glTF (.glb), OBJ, STL or PLY."""
+        """Export visible pieces: everything in the scene as .glb, or .gltf, .blend, .obj, .stl, .ply or .3mf."""
         res = self.call_tool("export", path=path)
         return res["content"][0]["text"]
 
     def export_mesh(self, path: str, format: Optional[str] = None) -> str:
-        """Export visible pieces to glTF (.glb), OBJ, STL or PLY."""
+        """Export visible pieces: everything in the scene as .glb, or .gltf, .blend, .obj, .stl, .ply or .3mf."""
         if format and not os.path.splitext(path)[1]:
             path = f"{path}.{format.lstrip('.')}"
         return self.export_file(path=path)

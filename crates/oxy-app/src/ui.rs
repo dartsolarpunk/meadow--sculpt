@@ -24,7 +24,9 @@ pub enum UiAction {
     Import,
     Save,
     SaveAs,
+    /// Export everything as a `.glb`.
     Export,
+    ExportAs(crate::editor::ExportFormat),
     ExportMorph,
     ExportScreenshot(crate::snapshot::Options),
     ExportCameraViewport,
@@ -1047,6 +1049,7 @@ pub fn draw(ui: &mut Ui, ed: &mut Editor) -> (Option<UiAction>, egui::Rect) {
     crate::licenses::window(ui.ctx(), ed);
     crate::plugins_ui::review_window(ui.ctx(), ed);
     file_problem_window(ui.ctx(), ed);
+    crate::export_ui::window(ui.ctx(), ed);
     if crate::surface_noise_ui::surface_noise_window(ui.ctx(), ed) {
         action = Some(UiAction::LoadSurfaceNoiseAlpha);
     }
@@ -1223,33 +1226,20 @@ fn main_menus(ui: &mut Ui, ed: &mut Editor, action: &mut Option<UiAction>, busy:
                 ed.send_back_link(true);
             }
         }
-        if tips::button_on_km(ui, &ed.keymap, ed.scene.pieces.iter().any(|p| p.visible), "Export visible…", Cmd::Export)
-            .clicked()
-        {
+        let visible = ed.scene.pieces.iter().any(|p| p.visible);
+        if tips::button_on_km(ui, &ed.keymap, visible, "Export everything (.glb)…", Cmd::Export).clicked() {
             *action = Some(UiAction::Export);
         }
-        ui.menu_button(format!("Export type: .{}", ed.export_format.extension()), |ui| {
-            for f in crate::editor::ExportFormat::ALL {
-                ui.radio_value(&mut ed.export_format, f, f.label());
-            }
-            if ed.export_format == crate::editor::ExportFormat::Threemf {
+        ui.add_enabled_ui(visible, |ui| {
+            ui.menu_button("Export as", |ui| {
+                crate::export_ui::types_menu(ui, ed, action);
                 ui.separator();
-                ui.label(format!(
-                    "3MF uses {} mm per unit (Preferences > Units / 3D print).",
-                    ed.print_scale_mm_per_unit
-                ));
-            }
-        })
-        .response
-        .on_hover_text("The file type Export proposes. A different extension typed in the dialog wins.");
-        ui.menu_button(format!("glTF compression: {}", ed.gltf_compression.key()), |ui| {
-            gltf_compression_choice(ui, ed);
-        })
-        .response
-        .on_hover_text("How .glb and .gltf exports are compressed. Also in Preferences > General.");
-        ui.switch(&mut ed.export_physics, "Include physics & animation").on_hover_text(
-            "glTF/GLB exports carry the physics settings, piece roles and baked frames: cloth plays as shape keys in Blender, and the Tessera Projection add-on sets the simulation up again.",
-        );
+                ui.label("Size of .glb and .gltf files");
+                gltf_compression_choice(ui, ed);
+            })
+            .response
+            .on_hover_text("Pick another file type. Each one asks where to save it.");
+        });
         if ui.button("Export screenshot…").clicked() {
             ed.open_screenshot_export();
         }

@@ -27,11 +27,9 @@ pub enum MenuId {
     Cmd(Cmd),
     Recent(usize),
     ClearRecent,
-    ExportFormat(ExportFormat),
+    ExportAs(ExportFormat),
     ExportScreenshot,
     Gltf(oxy_io::GltfCompression),
-    /// Toggle physics & animation in glTF/GLB exports.
-    ExportPhysics,
     /// Send back to the linked app; `true` also closes the document.
     SendBackLink(bool),
     UndoScene,
@@ -338,19 +336,15 @@ fn file_menu(ed: &Editor) -> Vec<Node> {
         v.push(item(MenuId::SendBackLink(false), format!("Send back to {app}")));
         v.push(item(MenuId::SendBackLink(true), format!("Send back to {app} and close")));
     }
-    v.push(cmd_on(Cmd::Export, "Export visible…", ed.scene.pieces.iter().any(|p| p.visible)));
+    v.push(cmd_on(Cmd::Export, "Export everything (.glb)…", ed.scene.pieces.iter().any(|p| p.visible)));
+    v.push(sub("Export as", ExportFormat::ALL.iter().map(|&f| item(MenuId::ExportAs(f), f.label())).collect()));
     v.push(sub(
-        format!("Export type: .{}", ed.export_format.extension()),
-        ExportFormat::ALL.iter().map(|&f| check(MenuId::ExportFormat(f), f.label(), ed.export_format == f)).collect(),
-    ));
-    v.push(sub(
-        format!("glTF compression: {}", ed.gltf_compression.key()),
+        format!("Size of .glb and .gltf files: {}", ed.gltf_compression.key()),
         oxy_io::GltfCompression::ALL
             .iter()
             .map(|&c| check(MenuId::Gltf(c), c.label(), ed.gltf_compression == c))
             .collect(),
     ));
-    v.push(check(MenuId::ExportPhysics, "Include physics & animation (glTF, for Blender)", ed.export_physics));
     v.extend([
         item(MenuId::ExportScreenshot, "Export screenshot…"),
         Node::Separator,
@@ -787,10 +781,9 @@ pub fn activate(ed: &mut Editor, ctx: &egui::Context, id: MenuId) -> Option<UiAc
             }
         }
         MenuId::ClearRecent => ed.recent_files.clear(),
-        MenuId::ExportFormat(f) => ed.export_format = f,
+        MenuId::ExportAs(f) => return Some(UiAction::ExportAs(f)),
         MenuId::ExportScreenshot => ed.open_screenshot_export(),
         MenuId::Gltf(c) => ed.gltf_compression = c,
-        MenuId::ExportPhysics => ed.export_physics = !ed.export_physics,
         MenuId::SendBackLink(close) => ed.send_back_link(close),
         MenuId::UndoScene => ed.undo_scene(),
         MenuId::RedoScene => ed.redo_scene(),
@@ -1053,11 +1046,13 @@ mod tests {
             Some(UiAction::SaveAs)
         );
 
-        // A list item: the export type.
-        let obj = find(&ed, ExportFormat::Obj.label());
-        activate(&mut ed, &ctx, obj.id);
-        assert_eq!(ed.export_format, ExportFormat::Obj);
-        assert_eq!(find(&ed, ExportFormat::Obj.label()).checked, Some(true));
+        // Each file type asks where to save it, at once.
+        for f in ExportFormat::ALL {
+            let id = find(&ed, f.label()).id;
+            assert_eq!(activate(&mut ed, &ctx, id), Some(UiAction::ExportAs(f)));
+        }
+        let id = find(&ed, "Export everything (.glb)…").id;
+        assert_eq!(activate(&mut ed, &ctx, id), Some(UiAction::Export));
 
         // Shading opens directly from View.
         assert!(view_menu(&ed).iter().any(|node| matches!(node, Node::Item(item) if item.id == MenuId::ShadingWindow)));

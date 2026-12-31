@@ -4,9 +4,8 @@
 //! physics: roles and settings as the Tessera add-on's custom properties, a baked cloth as
 //! stepped shape keys, fur guides as hair curves with their baked frames.
 
-use crate::editor::Editor;
 use oxy_doc::Piece;
-use oxy_io::tessera::TesseraRole;
+use oxy_io::tessera::{TesseraRole, TesseraScene};
 
 /// What the `.blend` writer needs for each of `visible` (in order).
 pub(crate) fn piece_info(visible: &[&Piece]) -> Vec<oxy_io::BlendPieceInfo> {
@@ -22,22 +21,21 @@ pub(crate) fn piece_info(visible: &[&Piece]) -> Vec<oxy_io::BlendPieceInfo> {
 }
 
 /// Write `pieces` (made from `visible`, in order, with `keys` living-stroke shape keys) to the
-/// `.blend` at `path`; returns the status line.
+/// `.blend` at `path`. RETURNS: what was written, and what to say about it in the status line.
 pub(crate) fn export(
-    ed: &Editor,
     path: &std::path::Path,
     pieces: &[oxy_io::ExportPiece],
     visible: &[&Piece],
+    physics: Option<&TesseraScene>,
     keys: usize,
-) -> Result<String, String> {
+) -> oxy_io::Result<(oxy_io::ExportStats, String)> {
     let info = piece_info(visible);
-    let physics = crate::physics_interop::has_physics(ed).then(|| crate::physics_interop::tessera_scene(ed, visible));
-    let stats = oxy_io::export_blend(pieces, &info, physics.as_ref(), path).map_err(|e| e.to_string())?;
+    let stats = oxy_io::export_blend(pieces, &info, physics, path)?;
     let mut note = String::new();
     if keys > 0 {
         note = format!(", {keys} stroke group(s) as shape keys");
     }
-    if let Some(scene) = &physics {
+    if let Some(scene) = physics {
         let baked = |p: &&oxy_io::tessera::TesseraPiece| match &p.role {
             TesseraRole::Cloth(c) => !c.frames.is_empty(),
             TesseraRole::Hair(h) => !h.baked_points.is_empty(),
@@ -50,12 +48,7 @@ pub(crate) fn export(
             ", Tessera physics settings (bake first to include the motion)".into()
         });
     }
-    Ok(format!(
-        "Exported {} ({} pieces, {} triangles{note}) for Blender 4.2 or later",
-        path.display(),
-        stats.pieces,
-        stats.triangles
-    ))
+    Ok((stats, note))
 }
 
 #[cfg(test)]
@@ -69,7 +62,6 @@ mod tests {
         assert!(e.timeline.cache.is_some(), "{}", e.status);
         let dir = std::env::temp_dir().join(format!("meadow-blend-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        e.export_format = ExportFormat::Blend;
         let path = ExportFormat::Blend.with_default_extension(&dir.join("line"));
         assert_eq!(path.extension().unwrap(), "blend");
         e.export(&path);
@@ -107,11 +99,9 @@ mod tests {
             let mut e = Editor::for_tests();
             e.demo_physics(kind, None);
             assert!(e.timeline.cache.is_some(), "{kind}: {}", e.status);
-            e.export_format = ExportFormat::Blend;
             e.export(&dir.join(format!("{name}.blend")));
             assert!(e.status.starts_with("Exported"), "{}", e.status);
             eprintln!("{}", e.status);
-            e.export_format = ExportFormat::BlenderGlb;
             e.export(&dir.join(format!("{name}.glb")));
             assert!(e.status.contains("Blender (Tessera)"), "{}", e.status);
         }
