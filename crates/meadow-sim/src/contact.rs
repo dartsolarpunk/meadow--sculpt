@@ -105,6 +105,9 @@ fn closing_bound(edges: bool, d: &[Vec3; 4]) -> f32 {
     if edges { l[0].max(l[1]) + l[2].max(l[3]) } else { l[0] + l[1].max(l[2]).max(l[3]) }
 }
 
+/// Nearer than this, positions are too coarse to tell which side a point is on.
+const NEAREST: f32 = 1e-6;
+
 /// Whether the pair's sides come nearer than `least` (or a tenth of their distance now, if
 /// that is less) while its points go from `p` by `d`. `known` is their distance at `p`, if it is
 /// known. RETURNS: the fraction of the way that is
@@ -112,7 +115,7 @@ fn closing_bound(edges: bool, d: &[Vec3; 4]) -> f32 {
 pub(crate) fn impact(edges: bool, p: &[Vec3; 4], d: &[Vec3; 4], least: f32, known: Option<f32>) -> Option<(f32, Gap)> {
     let bound = closing_bound(edges, d);
     let start = known.unwrap_or_else(|| separation(edges, p));
-    let stop = least.min(0.1 * start).max(1e-7);
+    let stop = least.min(0.1 * start).max(NEAREST);
     if bound <= start - stop || bound <= 1e-12 {
         return None;
     }
@@ -130,7 +133,12 @@ pub(crate) fn impact(edges: bool, p: &[Vec3; 4], d: &[Vec3; 4], least: f32, know
         if there <= stop * 1.5 || step < 1e-4 {
             let hit = if there > 1e-7 { at } else { std::array::from_fn(|i| p[i] + d[i] * t) };
             // Touching already and moving apart is fine.
-            let g = gap(edges, &hit).or_else(|| gap(edges, p))?;
+            let mut g = gap(edges, &hit).or_else(|| gap(edges, p))?;
+            // This near, rounding can put the two on the wrong side of each other. The side they
+            // started on is the one to stay on.
+            if let Some(first) = gap(edges, p).filter(|f| f.normal.dot(g.normal) < 0.0) {
+                g = first;
+            }
             let closing: f32 = (0..4).map(|i| g.weights[i] * d[i].dot(g.normal)).sum();
             if closing >= 0.0 && separation(edges, &std::array::from_fn(|i| p[i] + d[i])) >= start.min(stop) {
                 return None;
@@ -264,8 +272,10 @@ impl Surface {
             && self.near[self.start[a as usize] as usize..self.start[a as usize + 1] as usize].contains(&b)
     }
 
-    /// Where the surface is hardly bent now, with its points at `x`.
-    pub fn calm(&self, x: &[Vec3]) -> Calm {
+    /// Where the surface is hardly bent now, with its points at `x`, and stays that way while each
+    /// goes no further than its `reach`: a triangle whose corners can go more than a third of its
+    /// own height can fold over within that, so it isn't calm.
+    pub fn calm(&self, x: &[Vec3], reach: &[f32]) -> Calm {
         let normals: Vec<Vec3> = self
             .tris
             .par_iter()
@@ -289,7 +299,13 @@ impl Surface {
                 bent[v as usize] |= d <= 0.0 || d * d < 0.6 * m.length_squared();
             }
         }
-        let flat = self.tris.iter().map(|t| t.iter().all(|&v| !bent[v as usize])).collect();
+        let still = |t: &[u32; 3]| {
+            let [a, b, c] = t.map(|i| x[i as usize]);
+            let long = (b - a).length().max((c - b).length()).max((a - c).length());
+            let height = (b - a).cross(c - a).length() / long.max(1e-12);
+            t.iter().all(|&v| reach[v as usize] <= 0.35 * height)
+        };
+        let flat = self.tris.iter().map(|t| t.iter().all(|&v| !bent[v as usize]) && still(t)).collect();
         Calm { normals, flat }
     }
 
@@ -487,6 +503,31 @@ fn crossings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_point_hardly_off_a_triangle_cannot_slip_to_its_other_side() {
+        let t = [Vec3::new(0.3, 0.2, 0.1), Vec3::new(0.32, 0.2, 0.1), Vec3::new(0.3, 0.2, 0.12)];
+        let at = Vec3::new(0.306, 0.2, 0.107);
+        for height in [2e-6f32, 5e-6, 2e-5, 1e-3] {
+            for side in [1.0, -1.0] {
+                let p = [at + Vec3::Y * height * side, t[0], t[1], t[2]];
+                // All go along together, and the point ends a little on the other side.
+                let along = Vec3::new(0.008, 0.003, -0.002);
+                let d = [along - Vec3::Y * (height + 3e-5) * side, along, along, along];
+                let (_, g) = impact(false, &p, &d, 1e-4, None).unwrap_or_else(|| panic!("missed at {height}"));
+                assert!(g.normal.y * side > 0.9, "pushed back to the side it came from: {}", g.normal);
+            }
+        }
+    }
+
+    #[test]
+    fn neighbours_are_only_left_out_while_they_cannot_fold_over() {
+        let (x, t) = crate::cloth::grid(6, 6, 0.6, 0.6, Vec3::ZERO);
+        let s = Surface::new(&x, t, |_| true, |_, _| true);
+        let out = |reach: f32| s.calm(&x, &vec![reach; x.len()]).flat.iter().filter(|f| **f).count();
+        assert!(out(0.01) > 0, "a flat, slow cloth has little to look at");
+        assert_eq!(out(0.1), 0, "one that goes further than its triangles are high can fold");
+    }
 
     #[test]
     fn closest_points_of_edges_and_of_a_vertex_and_a_triangle() {

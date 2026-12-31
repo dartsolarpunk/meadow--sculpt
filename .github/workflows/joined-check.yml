@@ -3,7 +3,7 @@
 name: Joined check (job branch, do not merge)
 on:
   push:
-    branches: [job/joined-check]
+    branches: [job/tablet-do-not-merge]
 concurrency: {group: joined-check, cancel-in-progress: true}
 permissions:
   contents: write

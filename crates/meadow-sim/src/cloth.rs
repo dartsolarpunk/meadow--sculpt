@@ -1023,7 +1023,7 @@ impl Cloth {
         let pairs = if own.len() == 1 && !own[0] {
             Vec::new()
         } else {
-            let calm = self.surface.calm(&at);
+            let calm = self.surface.calm(&at, &reach);
             contact::self_pairs(&side, near, |a, b| {
                 !self.surface.flat(&calm, a, b) && (part(a) != part(b) || own[part(a)])
             })
@@ -1327,6 +1327,12 @@ impl Cloth {
                 return;
             }
             let mut touched = vec![false; n];
+            // Whatever is done about a pair, look at it again.
+            for &i in hits.iter().flat_map(|(p, _, _)| &p.v) {
+                if self.mobility(i) > 0.0 {
+                    touched[i as usize] = true;
+                }
+            }
             if round < PUSHES {
                 for (p, t, g) in &hits {
                     let w = &g.weights;
@@ -1341,7 +1347,6 @@ impl Cloth {
                     for k in 0..4 {
                         if m[k] > 0.0 {
                             self.x[p.v[k] as usize] += g.normal * (undo * m[k] * w[k] / sum);
-                            touched[p.v[k] as usize] = true;
                         }
                     }
                 }
