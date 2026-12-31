@@ -1,0 +1,62 @@
+# Puts a finished build on a Google Play test, only when someone starts it by hand. It can't reach production:
+# the script refuses that track, and its Google account isn't given that right. Off until the owner has run
+# scripts/play/setup.sh and added the two repository variables.
+name: Upload to a Play test
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Build number, as in v6.0.0-build.47
+        required: true
+      track:
+        description: Which test
+        type: choice
+        options: [internal, alpha]
+        default: internal
+      status:
+        description: draft waits for you in Play Console, completed goes to the testers
+        type: choice
+        options: [draft, completed]
+        default: draft
+      notes:
+        description: What's new, up to 500 characters
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main' && vars.PLAY_PROVIDER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get the bundle of that build of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "The build must be a number."; exit 1; }
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&status=success&per_page=100" --jq ".workflow_runs[] | select(.run_number == $BUILD) | .id")
+          [ -n "$run" ] || { echo "No finished build $BUILD of main."; exit 1; }
+          gh run download "$run" -n MeadowSculpt-google-play-bundle -D play
+      - id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.PLAY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 900s
+          create_credentials_file: false
+      - name: Upload
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+          TRACK: ${{ inputs.track }}
+          STATUS: ${{ inputs.status }}
+          NOTES: ${{ inputs.notes }}
+        run: python3 scripts/play/upload.py play/*.aab "$TRACK" "$STATUS" "$NOTES"
