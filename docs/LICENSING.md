@@ -24,9 +24,9 @@ means for those copies.
 
 | Class | Files |
 |---|---:|
-| OxyBrush | 679 |
+| OxyBrush | 678 |
 | Meadow | 295 |
-| Mixed | 104 |
+| Mixed | 105 |
 | **All** | 1078 |
 
 ## Crates
@@ -152,6 +152,7 @@ LICENSE-MEADOW (and are not published).
 | `crates/oxy-mcp/src/lib.rs` | +4 / -2 lines |
 | `crates/oxy-mcp/src/protocol.rs` | +8 / -1 lines |
 | `crates/oxy-mcp/src/session.rs` | +10 / -2 lines |
+| `crates/oxy-mcp/src/state.rs` | +44 / -18 lines |
 | `crates/oxy-mcp/src/strokes.rs` | +11 / -2 lines |
 | `crates/oxy-mcp/src/tools.rs` | +324 / -55 lines |
 | `crates/oxy-mesh/Cargo.toml` | +3 / -1 lines |
@@ -243,7 +244,7 @@ LICENSE-MEADOW (and are not published).
 
 ## OxyBrush files, unchanged (MIT OR Apache-2.0)
 
-679 files, by folder.
+678 files, by folder.
 
 - **`./`** (9): `CLAUDE.md`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `LICENSE-APACHE`, `LICENSE-MIT`, `index.html`, `performance_notes.md`, `rust-toolchain.toml`, `rustfmt.toml`
 - **`.github/ISSUE_TEMPLATE/`** (4): `bug_report.yml`, `config.yml`, `feature_request.yml`, `feedback.yml`
@@ -264,7 +265,7 @@ LICENSE-MEADOW (and are not published).
 - **`crates/oxy-history/src/`** (1): `compress.rs`
 - **`crates/oxy-io/examples/`** (1): `export_sample.rs`
 - **`crates/oxy-io/src/`** (10): `alpha_png.rs`, `bridge.rs`, `extrusion.rs`, `extrusion_profile.rs`, `fbx_import.rs`, `meshopt.rs`, `ply.rs`, `svg.rs`, `text.rs`, `threemf.rs`
-- **`crates/oxy-mcp/src/`** (4): `state.rs`, `stroke.rs`, `transport.rs`, `view.rs`
+- **`crates/oxy-mcp/src/`** (3): `stroke.rs`, `transport.rs`, `view.rs`
 - **`crates/oxy-mesh/examples/`** (9): `deform_timing.rs`, `dyntopo_quality.rs`, `dyntopo_timing.rs`, `instance_timing.rs`, `memory_use.rs`, `multires_timing.rs`, `smooth_timing.rs`, `subdivide_masked_timing.rs`, `tube_shape_timing.rs`
 - **`crates/oxy-mesh/src/`** (26): `aabb.rs`, `adjacency.rs`, `armature.rs`, `catmull_clark.rs`, `cloth.rs`, `color_filter.rs`, `contour.rs`, `deform.rs`, `dyntopo.rs`, `hard_edges.rs`, `instances.rs`, `knife.rs`, `lib.rs`, `morph.rs`, `multires.rs`, `polyedit.rs`, `polyshape.rs`, `primitives.rs`, `raycast.rs`, `render_material.rs`, `retopo.rs`, `scale_plates.rs`, `screen_cut.rs`, `surface_noise.rs`, `symmetry.rs`, `unsubdivide.rs`
 - **`crates/oxy-mesh/src/cloth/`** (1): `size.rs`
