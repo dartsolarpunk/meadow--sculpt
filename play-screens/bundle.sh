@@ -1,4 +1,4 @@
-. play-screens/lib.sh
+PKG=com.dm.meadowsculpt; . play-screens/lib.sh
 boot
 java -jar bt.jar install-apks --apks=/tmp/t.apks --adb="$(which adb)" 2>&1 | tee -a "$OUT/log.txt"
 size 1440x2560 280 1

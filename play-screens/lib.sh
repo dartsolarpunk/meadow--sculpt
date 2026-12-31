@@ -1,5 +1,5 @@
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-OUT="$PWD/out"; mkdir -p "$OUT"; PKG=com.dartmeadow.sculpt; D=/data/data/$PKG/files; N=0
+OUT="$PWD/out"; mkdir -p "$OUT"; PKG=${PKG:-com.dartmeadow.sculpt}; D=/data/data/$PKG/files; N=0
 say() { echo "[$(date +%T)] $*" | tee -a "$OUT/log.txt"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; say "shot $1"; }
 tap() { adb shell "input motionevent DOWN $1 $2; sleep 0.25; input motionevent UP $1 $2"; sleep "${3:-1.5}"; }
@@ -16,7 +16,7 @@ boot() {
   say "booted: $(adb shell getprop ro.build.version.release) sdk $(adb shell getprop ro.build.version.sdk)"
 }
 size() { adb shell wm size "$1"; adb shell wm density "$2"; adb shell settings put system user_rotation "${3:-0}"; sleep 2; }
-start() { adb shell am start -W -n $PKG/.MeadowActivity | tee -a "$OUT/log.txt"; sleep "${1:-12}"; }
+start() { adb shell am start -W -n $PKG/com.dartmeadow.sculpt.MeadowActivity | tee -a "$OUT/log.txt"; sleep "${1:-12}"; }
 stop() { adb shell am force-stop $PKG; sleep 1; }
 own() { local u; u=$(adb shell stat -c %u /data/data/$PKG | tr -d '\r'); adb shell "chown -R $u:$u $D; restorecon -R $D"; }
 getapk() {  # RUN=<Android APK run id>: that run's file (same code, before its release is out); else the latest release

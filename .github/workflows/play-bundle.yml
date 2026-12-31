@@ -21,7 +21,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Bundle checks
         run: |
-          mkdir -p out && gh run download 52696322998 -R "$GITHUB_REPOSITORY" -n MeadowSculpt-google-play-bundle -D aab
+          mkdir -p out && gh run download 52897249619 -R "$GITHUB_REPOSITORY" -n MeadowSculpt-google-play-bundle -D aab
           gh release download -R google/bundletool -p '*.jar' -O bt.jar
           A=$(ls aab/*.aab); ls -la aab; java -jar bt.jar version
           java -jar bt.jar validate --bundle="$A" > out/validate.txt
